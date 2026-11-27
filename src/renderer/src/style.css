@@ -1,0 +1,40 @@
+@import 'tailwindcss';
+
+@theme {
+  --color-surface-950: #0b0e14;
+  --color-surface-900: #11151d;
+  --color-surface-800: #1a2029;
+  --color-surface-700: #252d3a;
+  --color-accent-500: #4f8cff;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background-color: var(--color-surface-950);
+  color: #e6e9ef;
+  font-family:
+    'Segoe UI',
+    system-ui,
+    -apple-system,
+    sans-serif;
+  overflow: hidden;
+}
+
+/* Slim scrollbars to match the IDE look */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--color-surface-700);
+  border-radius: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
