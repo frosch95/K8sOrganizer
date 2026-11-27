@@ -1,0 +1,55 @@
+import type {
+  ConnectionInfo,
+  KubeContextInfo,
+  LogsChunkPayload,
+  ResourceQuery,
+  ResourceRef,
+  ResourcesChangedPayload,
+} from '@shared/ipc'
+import { IpcChannel, IpcEvent } from '@shared/ipc'
+import { contextBridge, ipcRenderer } from 'electron'
+
+const api = {
+  listContexts: (): Promise<KubeContextInfo[]> => ipcRenderer.invoke(IpcChannel.ListContexts),
+  connect: (contextName: string): Promise<ConnectionInfo> =>
+    ipcRenderer.invoke(IpcChannel.Connect, contextName),
+  disconnect: (): Promise<null> => ipcRenderer.invoke(IpcChannel.Disconnect),
+  getConnection: (): Promise<ConnectionInfo | null> => ipcRenderer.invoke(IpcChannel.GetConnection),
+  listNamespaces: (): Promise<string[]> => ipcRenderer.invoke(IpcChannel.ListNamespaces),
+  listResources: (query: ResourceQuery): Promise<unknown[]> =>
+    ipcRenderer.invoke(IpcChannel.ListResources, query),
+  getResource: (ref: ResourceRef): Promise<unknown> =>
+    ipcRenderer.invoke(IpcChannel.GetResource, ref),
+  applyYaml: (yaml: string): Promise<null> => ipcRenderer.invoke(IpcChannel.ApplyYaml, yaml),
+  deleteResource: (ref: ResourceRef): Promise<null> =>
+    ipcRenderer.invoke(IpcChannel.DeleteResource, ref),
+  getLogs: (args: {
+    pod: string
+    namespace: string
+    container?: string
+    streamId: string
+  }): Promise<unknown> => ipcRenderer.invoke(IpcChannel.GetLogs, args),
+  stopLogs: (): Promise<null> => ipcRenderer.invoke(IpcChannel.StopLogs),
+  startWatch: (query: ResourceQuery): void => ipcRenderer.send('k8s:watch:start', query),
+  stopWatch: (): void => ipcRenderer.send('k8s:watch:stop'),
+  onResourcesChanged: (cb: (payload: ResourcesChangedPayload) => void): (() => void) => {
+    const listener = (_e: Electron.IpcRendererEvent, payload: ResourcesChangedPayload) =>
+      cb(payload)
+    ipcRenderer.on(IpcEvent.ResourcesChanged, listener)
+    return () => ipcRenderer.removeListener(IpcEvent.ResourcesChanged, listener)
+  },
+  onConnectionChanged: (cb: (info: ConnectionInfo | null) => void): (() => void) => {
+    const listener = (_e: Electron.IpcRendererEvent, info: ConnectionInfo | null) => cb(info)
+    ipcRenderer.on(IpcEvent.ConnectionChanged, listener)
+    return () => ipcRenderer.removeListener(IpcEvent.ConnectionChanged, listener)
+  },
+  onLogsChunk: (cb: (payload: LogsChunkPayload) => void): (() => void) => {
+    const listener = (_e: Electron.IpcRendererEvent, payload: LogsChunkPayload) => cb(payload)
+    ipcRenderer.on(IpcEvent.LogsChunk, listener)
+    return () => ipcRenderer.removeListener(IpcEvent.LogsChunk, listener)
+  },
+}
+
+contextBridge.exposeInMainWorld('k8sorganizer', api)
+
+export type K8sOrganizerApi = typeof api
