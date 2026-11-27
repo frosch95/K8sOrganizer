@@ -1,0 +1,337 @@
+import https from 'node:https'
+import { AppsV1Api, CoreV1Api, KubeConfig, VersionApi, Watch } from '@kubernetes/client-node'
+import type {
+  ConnectionInfo,
+  KubeContextInfo,
+  ResourceQuery,
+  ResourcesChangedPayload,
+  ResourceType,
+} from '@shared/ipc'
+
+type WatchCallback = (payload: ResourcesChangedPayload) => void
+type ConnectionCallback = (info: ConnectionInfo | null) => void
+
+/**
+ * Owns the kubeconfig and the active cluster connection.
+ * Runs in the main process; the renderer talks to it over IPC.
+ */
+export class K8sClientManager {
+  private kc = new KubeConfig()
+  private core?: CoreV1Api
+  private apps?: AppsV1Api
+  private connection: ConnectionInfo | null = null
+  private watches = new Map<string, AbortController>()
+  private onConnectionChanged: ConnectionCallback | null = null
+
+  loadKubeConfig(path?: string): void {
+    if (path) {
+      this.kc.loadFromFile(path)
+    } else {
+      this.kc.loadFromDefault()
+    }
+  }
+
+  listContexts(): KubeContextInfo[] {
+    return this.kc.getContexts().map((ctx) => ({
+      name: ctx.name,
+      cluster: ctx.cluster,
+      user: ctx.user,
+      current: ctx.name === this.kc.getCurrentContext(),
+    }))
+  }
+
+  getConnection(): ConnectionInfo | null {
+    return this.connection
+  }
+
+  onConnection(callback: ConnectionCallback): void {
+    this.onConnectionChanged = callback
+  }
+
+  async connect(contextName: string): Promise<ConnectionInfo> {
+    const ctx = this.kc.getContextObject(contextName)
+    if (!ctx) {
+      throw new Error(`Context not found in kubeconfig: ${contextName}`)
+    }
+    this.kc.setCurrentContext(contextName)
+    this.core = this.kc.makeApiClient(CoreV1Api)
+    this.apps = this.kc.makeApiClient(AppsV1Api)
+
+    let version: string | undefined
+    try {
+      const versionApi = this.kc.makeApiClient(VersionApi)
+      const v = await versionApi.getCode()
+      version = v.gitVersion
+    } catch {
+      version = undefined
+    }
+
+    this.connection = {
+      contextName,
+      server: this.kc.getCurrentCluster()?.server ?? '',
+      version,
+    }
+    this.onConnectionChanged?.(this.connection)
+    return this.connection
+  }
+
+  disconnect(): void {
+    this.stopAllWatches()
+    this.core = undefined
+    this.apps = undefined
+    this.connection = null
+    this.onConnectionChanged?.(null)
+  }
+
+  private requireCore(): CoreV1Api {
+    if (!this.core) throw new Error('Not connected to a cluster')
+    return this.core
+  }
+
+  private requireApps(): AppsV1Api {
+    if (!this.apps) throw new Error('Not connected to a cluster')
+    return this.apps
+  }
+
+  async listNamespaces(): Promise<string[]> {
+    const res = await this.requireCore().listNamespace()
+    return (res.items ?? [])
+      .map((ns) => ns.metadata?.name ?? '')
+      .filter(Boolean)
+      .sort()
+  }
+
+  async listResources(query: ResourceQuery): Promise<unknown[]> {
+    const { resourceType, namespace } = query
+    switch (resourceType) {
+      case 'pods':
+        return (await this.requireCore().listPodForAllNamespaces()).items
+      case 'namespaces':
+        return (await this.requireCore().listNamespace()).items
+      case 'nodes':
+        return (await this.requireCore().listNode()).items
+      case 'services':
+        return namespace
+          ? (await this.requireCore().listNamespacedService({ namespace })).items
+          : (await this.requireCore().listServiceForAllNamespaces()).items
+      case 'configmaps':
+        return namespace
+          ? (await this.requireCore().listNamespacedConfigMap({ namespace })).items
+          : (await this.requireCore().listConfigMapForAllNamespaces()).items
+      case 'secrets':
+        return namespace
+          ? (await this.requireCore().listNamespacedSecret({ namespace })).items
+          : (await this.requireCore().listSecretForAllNamespaces()).items
+      case 'persistentvolumeclaims':
+        return namespace
+          ? (await this.requireCore().listNamespacedPersistentVolumeClaim({ namespace })).items
+          : (await this.requireCore().listPersistentVolumeClaimForAllNamespaces()).items
+      case 'deployments':
+        return namespace
+          ? (await this.requireApps().listNamespacedDeployment({ namespace })).items
+          : (await this.requireApps().listDeploymentForAllNamespaces()).items
+      default:
+        throw new Error(`Unsupported resource type: ${resourceType}`)
+    }
+  }
+
+  async getResource(ref: {
+    resourceType: ResourceType
+    namespace?: string
+    name: string
+  }): Promise<unknown> {
+    const { resourceType, namespace, name } = ref
+    switch (resourceType) {
+      case 'pods':
+        return await this.requireCore().readNamespacedPod({
+          name,
+          namespace: namespace ?? 'default',
+        })
+      case 'namespaces':
+        return await this.requireCore().readNamespace({ name })
+      case 'nodes':
+        return await this.requireCore().readNode({ name })
+      case 'services':
+        return await this.requireCore().readNamespacedService({
+          name,
+          namespace: namespace ?? 'default',
+        })
+      case 'configmaps':
+        return await this.requireCore().readNamespacedConfigMap({
+          name,
+          namespace: namespace ?? 'default',
+        })
+      case 'secrets':
+        return await this.requireCore().readNamespacedSecret({
+          name,
+          namespace: namespace ?? 'default',
+        })
+      case 'persistentvolumeclaims':
+        return await this.requireCore().readNamespacedPersistentVolumeClaim({
+          name,
+          namespace: namespace ?? 'default',
+        })
+      case 'deployments':
+        return await this.requireApps().readNamespacedDeployment({
+          name,
+          namespace: namespace ?? 'default',
+        })
+      default:
+        throw new Error(`Unsupported resource type: ${resourceType}`)
+    }
+  }
+
+  async deleteResource(ref: {
+    resourceType: ResourceType
+    namespace?: string
+    name: string
+  }): Promise<void> {
+    const { resourceType, namespace, name } = ref
+    switch (resourceType) {
+      case 'pods':
+        await this.requireCore().deleteNamespacedPod({ name, namespace: namespace ?? 'default' })
+        return
+      case 'services':
+        await this.requireCore().deleteNamespacedService({
+          name,
+          namespace: namespace ?? 'default',
+        })
+        return
+      case 'configmaps':
+        await this.requireCore().deleteNamespacedConfigMap({
+          name,
+          namespace: namespace ?? 'default',
+        })
+        return
+      case 'secrets':
+        await this.requireCore().deleteNamespacedSecret({ name, namespace: namespace ?? 'default' })
+        return
+      case 'deployments':
+        await this.requireApps().deleteNamespacedDeployment({
+          name,
+          namespace: namespace ?? 'default',
+        })
+        return
+      default:
+        throw new Error(`Delete not supported for: ${resourceType}`)
+    }
+  }
+
+  /**
+   * Starts a server-side watch for a resource type and reports the full
+   * item list on every change. Reconnects automatically on stream errors.
+   */
+  startWatch(query: ResourceQuery, onChange: WatchCallback): void {
+    const key = this.watchKey(query)
+    this.stopWatch(key)
+
+    const watch = new Watch(this.kc)
+    let controller: AbortController | undefined
+    const emit = async () => {
+      try {
+        const items = await this.listResources(query)
+        onChange({ resourceType: query.resourceType, namespace: query.namespace, items })
+      } catch (err) {
+        console.error(`Watch refresh failed for ${key}:`, err)
+      }
+    }
+
+    void watch
+      .watch(
+        this.watchPath(query),
+        { watch: true },
+        // On any change event, re-list so the renderer always gets a full snapshot.
+        () => void emit(),
+        (err) => {
+          // An abort we triggered ourselves via stopWatch is not an error.
+          if (controller?.signal.aborted || !this.watches.has(key)) return
+          console.error(`Watch stream error for ${key}, reconnecting:`, err)
+          setTimeout(() => {
+            if (this.watches.get(key) === controller && !controller?.signal.aborted) {
+              this.startWatch(query, onChange)
+            }
+          }, 2000)
+        },
+      )
+      .then((c) => {
+        controller = c
+        this.watches.set(key, c)
+      })
+      .catch((err) => console.error(`Watch setup failed for ${key}:`, err))
+
+    void emit()
+  }
+
+  private watchKey(query: ResourceQuery): string {
+    return `${query.resourceType}:${query.namespace ?? '*'}`
+  }
+
+  private watchPath(query: ResourceQuery): string {
+    const ns = query.namespace
+    const core = (p: string) => (ns ? `/api/v1/namespaces/${ns}/${p}` : `/api/v1/${p}`)
+    switch (query.resourceType) {
+      case 'pods':
+        return core('pods')
+      case 'deployments':
+        return ns ? `/apis/apps/v1/namespaces/${ns}/deployments` : '/apis/apps/v1/deployments'
+      case 'services':
+        return core('services')
+      case 'configmaps':
+        return core('configmaps')
+      case 'secrets':
+        return core('secrets')
+      case 'persistentvolumeclaims':
+        return core('persistentvolumeclaims')
+      case 'nodes':
+        return '/api/v1/nodes'
+      case 'namespaces':
+        return '/api/v1/namespaces'
+      default:
+        throw new Error(`Watch not supported for: ${query.resourceType}`)
+    }
+  }
+
+  stopWatch(key: string): void {
+    const controller = this.watches.get(key)
+    if (controller) {
+      controller.abort()
+      this.watches.delete(key)
+    }
+  }
+
+  stopAllWatches(): void {
+    for (const key of [...this.watches.keys()]) this.stopWatch(key)
+  }
+
+  /**
+   * Streams pod logs (follow=true) over a raw HTTPS request authenticated
+   * via the kubeconfig. Returns a stop function that destroys the stream.
+   */
+  getLogs(
+    pod: string,
+    namespace: string,
+    container: string | undefined,
+    onChunk: (data: string) => void,
+  ): Promise<() => void> {
+    const cluster = this.kc.getCurrentCluster()
+    if (!cluster) throw new Error('Not connected to a cluster')
+
+    const url = new URL(`/api/v1/namespaces/${namespace}/pods/${pod}/log`, cluster.server)
+    url.searchParams.set('follow', 'true')
+    if (container) url.searchParams.set('container', container)
+
+    return (async () => {
+      const options: https.RequestOptions = { method: 'GET' }
+      await this.kc.applyToHTTPSOptions(options)
+      return await new Promise<() => void>((resolve, reject) => {
+        const req = https.request(url, options, (res) => {
+          res.on('data', (chunk: Buffer) => onChunk(chunk.toString('utf8')))
+          res.on('end', () => resolve(() => req.destroy()))
+          resolve(() => req.destroy())
+        })
+        req.on('error', reject)
+        req.end()
+      })
+    })()
+  }
+}
