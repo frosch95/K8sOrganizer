@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { ResourceDetail } from './components/ResourceDetail'
 import { ResourceTable } from './components/ResourceTable'
 import { Sidebar } from './components/Sidebar'
+import { StatusBar } from './components/StatusBar'
 import { useUiStore } from './store/ui'
 
 export default function App() {
@@ -26,16 +27,19 @@ export default function App() {
   }, [queryClient])
 
   return (
-    <div className="flex h-full bg-surface-950">
-      <Sidebar contexts={contexts} />
-      <main className="flex-1 overflow-hidden">
-        <ResourceTable />
-      </main>
-      {connection && (
-        <div className="w-[420px] shrink-0">
-          <ResourceDetail />
-        </div>
-      )}
+    <div className="flex h-full flex-col bg-app text-ink">
+      <div className="flex flex-1 overflow-hidden">
+        <Sidebar contexts={contexts} />
+        <main className="flex-1 overflow-hidden">
+          <ResourceTable />
+        </main>
+        {connection && (
+          <div className="w-[420px] shrink-0 border-l border-line">
+            <ResourceDetail />
+          </div>
+        )}
+      </div>
+      <StatusBar />
     </div>
   )
 }
