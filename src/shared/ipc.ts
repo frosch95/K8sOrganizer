@@ -1,0 +1,73 @@
+/**
+ * Shared IPC contract between the Electron main process and the renderer.
+ * Channel names and payload types live here so both sides stay in sync.
+ */
+
+export const IpcChannel = {
+  ListContexts: 'k8s:list-contexts',
+  Connect: 'k8s:connect',
+  Disconnect: 'k8s:disconnect',
+  GetConnection: 'k8s:get-connection',
+  ListNamespaces: 'k8s:list-namespaces',
+  ListResources: 'k8s:list-resources',
+  GetResource: 'k8s:get-resource',
+  ApplyYaml: 'k8s:apply-yaml',
+  DeleteResource: 'k8s:delete-resource',
+  GetLogs: 'k8s:get-logs',
+  StopLogs: 'k8s:stop-logs',
+} as const
+
+/** Events pushed from main to renderer (watch streams, log streams). */
+export const IpcEvent = {
+  ResourcesChanged: 'k8s:resources-changed',
+  ConnectionChanged: 'k8s:connection-changed',
+  LogsChunk: 'k8s:logs-chunk',
+  LogsEnded: 'k8s:logs-ended',
+} as const
+
+export interface KubeContextInfo {
+  name: string
+  cluster: string
+  user: string
+  current: boolean
+}
+
+export interface ConnectionInfo {
+  contextName: string
+  server: string
+  version?: string
+}
+
+export type ResourceType =
+  | 'pods'
+  | 'deployments'
+  | 'services'
+  | 'configmaps'
+  | 'secrets'
+  | 'nodes'
+  | 'namespaces'
+  | 'persistentvolumeclaims'
+
+export interface ResourceQuery {
+  resourceType: ResourceType
+  namespace?: string
+}
+
+export interface ResourceRef {
+  resourceType: ResourceType
+  namespace?: string
+  name: string
+}
+
+export interface ResourcesChangedPayload {
+  resourceType: ResourceType
+  namespace?: string
+  items: unknown[]
+}
+
+export interface LogsChunkPayload {
+  pod: string
+  namespace: string
+  container?: string
+  data: string
+}
