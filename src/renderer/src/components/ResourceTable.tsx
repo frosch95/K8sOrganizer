@@ -1,12 +1,44 @@
 import type { ResourceQuery } from '@shared/ipc'
 import { useQuery } from '@tanstack/react-query'
+import { Inbox } from 'lucide-react'
 import { useEffect, useMemo } from 'react'
 import { useUiStore } from '../store/ui'
+import { Badge } from './ui/badge'
+import { EmptyState } from './ui/empty-state'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from './ui/table'
 
 interface K8sObject {
   metadata?: { name?: string; namespace?: string; creationTimestamp?: string }
   status?: Record<string, unknown>
   spec?: Record<string, unknown>
+}
+
+type BadgeVariant = 'ok' | 'warn' | 'error' | 'info' | 'neutral'
+
+function statusBadge(
+  resourceType: string,
+  item: K8sObject,
+): { variant: BadgeVariant; label: string } {
+  if (resourceType === 'pods') {
+    const phase = (item.status as { phase?: string } | undefined)?.phase ?? 'Unknown'
+    if (phase === 'Running') return { variant: 'ok', label: phase }
+    if (phase === 'Pending') return { variant: 'warn', label: phase }
+    if (phase === 'Failed') return { variant: 'error', label: phase }
+    return { variant: 'info', label: phase }
+  }
+  if (resourceType === 'nodes') {
+    const ready = (
+      item.status as { conditions?: { type: string; status: string }[] } | undefined
+    )?.conditions?.find((c) => c.type === 'Ready')
+    return ready?.status === 'True'
+      ? { variant: 'ok', label: 'Ready' }
+      : { variant: 'error', label: 'NotReady' }
+  }
+  if (resourceType === 'namespaces') {
+    const phase = (item.status as { phase?: string } | undefined)?.phase ?? 'Unknown'
+    return phase === 'Active' ? { variant: 'ok', label: phase } : { variant: 'warn', label: phase }
+  }
+  return { variant: 'neutral', label: '—' }
 }
 
 function columnsFor(resourceType: string): string[] {
@@ -36,9 +68,8 @@ function rowFor(resourceType: string, item: K8sObject): string[] {
     : '-'
   switch (resourceType) {
     case 'pods': {
-      const phase = (item.status as { phase?: string } | undefined)?.phase ?? '-'
       const node = (item.spec as { nodeName?: string } | undefined)?.nodeName ?? '-'
-      return [name, ns, phase, node, age]
+      return [name, ns, 'STATUS', node, age]
     }
     case 'deployments': {
       const s = item.status ?? {}
@@ -63,14 +94,10 @@ function rowFor(resourceType: string, item: K8sObject): string[] {
       ]
     }
     case 'nodes': {
-      const conditions =
-        (item.status as { conditions?: { type: string; status: string }[] } | undefined)
-          ?.conditions ?? []
-      const ready = conditions.find((c) => c.type === 'Ready')
       const roles = (item.metadata as { labels?: Record<string, string> } | undefined)?.labels ?? {}
       return [
         name,
-        ready?.status === 'True' ? 'Ready' : 'NotReady',
+        'STATUS',
         Object.keys(roles)
           .filter((k) => k.startsWith('node-role.kubernetes.io/'))
           .join(',') || '-',
@@ -80,8 +107,7 @@ function rowFor(resourceType: string, item: K8sObject): string[] {
       ]
     }
     case 'namespaces': {
-      const phase = (item.status as { phase?: string } | undefined)?.phase ?? '-'
-      return [name, phase, age]
+      return [name, 'STATUS', age]
     }
     default:
       return [name, ns, age]
@@ -119,9 +145,11 @@ export function ResourceTable() {
 
   if (!connection) {
     return (
-      <div className="flex h-full items-center justify-center text-sm text-surface-400">
-        Select a cluster on the left to connect.
-      </div>
+      <EmptyState
+        icon={Inbox}
+        title="Not connected"
+        description="Select a cluster on the left to connect."
+      />
     )
   }
 
@@ -130,55 +158,58 @@ export function ResourceTable() {
 
   return (
     <div className="flex h-full flex-col">
-      <div className="flex items-center gap-3 border-b border-surface-700 px-4 py-2">
-        <h2 className="text-sm font-semibold capitalize text-white">{selectedResourceType}</h2>
-        {selectedNamespace && (
-          <span className="rounded bg-surface-800 px-2 py-0.5 text-xs text-surface-200">
-            ns: {selectedNamespace}
-          </span>
-        )}
-        <span className="ml-auto text-xs text-surface-400">{items.length} items</span>
+      <div className="flex items-center gap-3 border-b border-line px-4 py-2">
+        <h2 className="text-sm font-semibold capitalize text-ink">{selectedResourceType}</h2>
+        {selectedNamespace && <Badge variant="info">ns: {selectedNamespace}</Badge>}
+        <span className="ml-auto text-xs text-ink-2 tabular">{items.length} items</span>
       </div>
-      {isLoading && <p className="p-4 text-xs text-surface-400">Loading...</p>}
-      {error && <p className="p-4 text-xs text-red-400">Error: {(error as Error).message}</p>}
+      {isLoading && <p className="p-4 text-xs text-ink-2">Loading...</p>}
+      {error && <p className="p-4 text-xs text-error">Error: {(error as Error).message}</p>}
       <div className="flex-1 overflow-auto">
-        <table className="w-full border-collapse text-xs">
-          <thead className="sticky top-0 bg-surface-900">
-            <tr>
-              {columns.map((c) => (
-                <th
-                  key={c}
-                  className="border-b border-surface-700 px-3 py-2 text-left font-semibold text-surface-300"
-                >
-                  {c}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {items.map((item) => {
-              const row = rowFor(selectedResourceType, item)
-              return (
-                <tr
-                  key={`${item.metadata?.namespace ?? ''}/${item.metadata?.name ?? ''}`}
-                  className="cursor-pointer border-b border-surface-800 hover:bg-surface-800"
-                  onClick={() =>
-                    setSelectedResource({
-                      namespace: item.metadata?.namespace,
-                      name: item.metadata?.name ?? '',
-                    })
-                  }
-                >
-                  {row.map((cell, i) => (
-                    <td key={columns[i]} className="px-3 py-1.5 text-surface-200">
-                      {cell}
-                    </td>
-                  ))}
-                </tr>
-              )
-            })}
-          </tbody>
-        </table>
+        {items.length === 0 && !isLoading ? (
+          <EmptyState
+            icon={Inbox}
+            title="No resources"
+            description={`No ${selectedResourceType} found in this view.`}
+          />
+        ) : (
+          <Table>
+            <TableHeader>
+              <tr>
+                {columns.map((c) => (
+                  <TableHead key={c}>{c}</TableHead>
+                ))}
+              </tr>
+            </TableHeader>
+            <TableBody>
+              {items.map((item) => {
+                const row = rowFor(selectedResourceType, item)
+                const status = statusBadge(selectedResourceType, item)
+                return (
+                  <TableRow
+                    key={`${item.metadata?.namespace ?? ''}/${item.metadata?.name ?? ''}`}
+                    onClick={() =>
+                      setSelectedResource({
+                        namespace: item.metadata?.namespace,
+                        name: item.metadata?.name ?? '',
+                      })
+                    }
+                  >
+                    {row.map((cell, i) => (
+                      <TableCell key={columns[i]}>
+                        {cell === 'STATUS' ? (
+                          <Badge variant={status.variant}>{status.label}</Badge>
+                        ) : (
+                          cell
+                        )}
+                      </TableCell>
+                    ))}
+                  </TableRow>
+                )
+              })}
+            </TableBody>
+          </Table>
+        )}
       </div>
     </div>
   )
