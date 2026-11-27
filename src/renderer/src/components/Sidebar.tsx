@@ -42,7 +42,6 @@ const RESOURCE_GROUPS: {
 export function Sidebar({ contexts }: { contexts: KubeContextInfo[] }) {
   const {
     connection,
-    selectedContext,
     selectedResourceType,
     setSelectedContext,
     setSelectedResourceType,

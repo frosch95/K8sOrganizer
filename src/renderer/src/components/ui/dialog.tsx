@@ -23,7 +23,11 @@ export function DialogContent({
       >
         {children}
         <DialogPrimitive.Close asChild>
-          <button className="absolute right-3 top-3 text-ink-2 hover:text-ink" aria-label="Close">
+          <button
+            type="button"
+            className="absolute right-3 top-3 text-ink-2 hover:text-ink"
+            aria-label="Close"
+          >
             <X className="h-4 w-4" />
           </button>
         </DialogPrimitive.Close>
