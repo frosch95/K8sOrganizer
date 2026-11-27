@@ -1,21 +1,28 @@
 import type { KubeContextInfo, ResourceType } from '@shared/ipc'
+import { type Box, Boxes, ChevronRight, Database, Layers, Network, Server } from 'lucide-react'
 import { useEffect } from 'react'
 import { useUiStore } from '../store/ui'
+import { Badge } from './ui/badge'
+import { Button } from './ui/button'
+import { Separator } from './ui/separator'
 
-const RESOURCE_GROUPS: { label: string; types: { type: ResourceType; label: string }[] }[] = [
+const RESOURCE_GROUPS: {
+  label: string
+  icon: typeof Box
+  types: { type: ResourceType; label: string }[]
+}[] = [
   {
     label: 'Workloads',
+    icon: Boxes,
     types: [
       { type: 'pods', label: 'Pods' },
       { type: 'deployments', label: 'Deployments' },
     ],
   },
-  {
-    label: 'Network',
-    types: [{ type: 'services', label: 'Services' }],
-  },
+  { label: 'Network', icon: Network, types: [{ type: 'services', label: 'Services' }] },
   {
     label: 'Config & Storage',
+    icon: Database,
     types: [
       { type: 'configmaps', label: 'ConfigMaps' },
       { type: 'secrets', label: 'Secrets' },
@@ -24,6 +31,7 @@ const RESOURCE_GROUPS: { label: string; types: { type: ResourceType; label: stri
   },
   {
     label: 'Cluster',
+    icon: Server,
     types: [
       { type: 'nodes', label: 'Nodes' },
       { type: 'namespaces', label: 'Namespaces' },
@@ -58,59 +66,60 @@ export function Sidebar({ contexts }: { contexts: KubeContextInfo[] }) {
   }
 
   return (
-    <aside className="flex h-full w-64 flex-col border-r border-surface-700 bg-surface-900">
-      <div className="border-b border-surface-700 px-4 py-3">
-        <h1 className="text-sm font-semibold tracking-wide text-white">k8sorganizer</h1>
-        {connection && (
-          <p className="mt-1 truncate text-xs text-surface-400" title={connection.server}>
-            {connection.contextName} · {connection.version ?? connection.server}
-          </p>
-        )}
+    <aside className="flex h-full w-60 flex-col border-r border-line bg-panel">
+      <div className="flex items-center gap-2 px-4 py-3">
+        <Layers className="h-4 w-4 text-accent" />
+        <h1 className="text-sm font-semibold tracking-wide text-ink">k8sorganizer</h1>
       </div>
-
-      <div className="border-b border-surface-700 px-2 py-2">
-        <p className="px-2 pb-1 text-[11px] font-semibold uppercase tracking-wider text-surface-400">
+      <Separator />
+      <div className="px-2 py-2">
+        <p className="px-2 pb-1 text-[10px] font-semibold uppercase tracking-wider text-ink-2">
           Clusters
         </p>
         {contexts.length === 0 && (
-          <p className="px-2 text-xs text-surface-400">No contexts found in ~/.kube/config</p>
+          <p className="px-2 py-1 text-xs text-ink-2">No contexts found in ~/.kube/config</p>
         )}
-        {contexts.map((ctx) => (
-          <button
-            key={ctx.name}
-            type="button"
-            onClick={() => void connect(ctx.name)}
-            className={`flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-xs hover:bg-surface-800 ${
-              selectedContext === ctx.name ? 'bg-surface-800 text-white' : 'text-surface-200'
-            }`}
-          >
-            <span
-              className={`h-2 w-2 rounded-full ${connection?.contextName === ctx.name ? 'bg-green-400' : 'bg-surface-500'}`}
-            />
-            <span className="truncate">{ctx.name}</span>
-            {ctx.current && <span className="ml-auto text-[10px] text-surface-400">current</span>}
-          </button>
-        ))}
+        {contexts.map((ctx) => {
+          const active = connection?.contextName === ctx.name
+          return (
+            <Button
+              key={ctx.name}
+              variant="ghost"
+              size="sm"
+              onClick={() => void connect(ctx.name)}
+              className={`w-full justify-start gap-2 ${active ? 'bg-active text-ink' : ''}`}
+            >
+              <span className={`h-2 w-2 shrink-0 rounded-full ${active ? 'bg-ok' : 'bg-line'}`} />
+              <span className="truncate">{ctx.name}</span>
+              {ctx.current && (
+                <Badge variant="info" className="ml-auto">
+                  current
+                </Badge>
+              )}
+            </Button>
+          )
+        })}
       </div>
-
+      <Separator />
       <nav className="flex-1 overflow-y-auto px-2 py-2">
         {connection &&
           RESOURCE_GROUPS.map((group) => (
             <div key={group.label} className="mb-2">
-              <p className="px-2 pb-1 text-[11px] font-semibold uppercase tracking-wider text-surface-400">
+              <p className="flex items-center gap-1.5 px-2 pb-1 text-[10px] font-semibold uppercase tracking-wider text-ink-2">
+                <group.icon className="h-3 w-3" />
                 {group.label}
               </p>
               {group.types.map(({ type, label }) => (
-                <button
+                <Button
                   key={type}
-                  type="button"
+                  variant="ghost"
+                  size="sm"
                   onClick={() => setSelectedResourceType(type)}
-                  className={`w-full rounded px-2 py-1.5 text-left text-xs hover:bg-surface-800 ${
-                    selectedResourceType === type ? 'bg-surface-800 text-white' : 'text-surface-200'
-                  }`}
+                  className={`w-full justify-start ${selectedResourceType === type ? 'bg-active text-ink' : ''}`}
                 >
+                  <ChevronRight className="h-3 w-3 text-ink-2" />
                   {label}
-                </button>
+                </Button>
               ))}
             </div>
           ))}
