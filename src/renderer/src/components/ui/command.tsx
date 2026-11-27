@@ -1,7 +1,8 @@
 import { Command as CommandPrimitive } from 'cmdk'
+import type { ComponentProps } from 'react'
 import { cn } from '../../lib/utils'
 
-export function Command({ className, ...props }: CommandPrimitive.CommandProps) {
+export function Command({ className, ...props }: ComponentProps<typeof CommandPrimitive>) {
   return (
     <CommandPrimitive
       className={cn('rounded-lg border border-line bg-panel text-ink', className)}
