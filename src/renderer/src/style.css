@@ -1,11 +1,51 @@
 @import 'tailwindcss';
 
-@theme {
-  --color-surface-950: #0b0e14;
-  --color-surface-900: #11151d;
-  --color-surface-800: #1a2029;
-  --color-surface-700: #252d3a;
-  --color-accent-500: #4f8cff;
+/* Dark theme (default) */
+:root {
+  --bg-app: #0e0f13;
+  --bg-panel: #14161c;
+  --bg-hover: #1c1f27;
+  --bg-active: #232733;
+  --line: #262a33;
+  --ink: #e8eaee;
+  --ink-2: #9aa0ab;
+  --accent: #5b8def;
+  --ok: #3fb27f;
+  --warn: #e0a83c;
+  --error: #e5534b;
+  --info: #5b8def;
+}
+
+/* Light theme */
+.light {
+  --bg-app: #fafafa;
+  --bg-panel: #ffffff;
+  --bg-hover: #f0f0f2;
+  --bg-active: #e6e9f2;
+  --line: #e4e4e8;
+  --ink: #1a1c20;
+  --ink-2: #6b7078;
+  --accent: #3b6fd4;
+  --ok: #2e9e6b;
+  --warn: #c78a1b;
+  --error: #d64541;
+  --info: #3b6fd4;
+}
+
+/* Map tokens to Tailwind utilities: bg-app, bg-panel, bg-hover, border-line, text-ink, text-ink2, bg-accent, text-ok, ... */
+@theme inline {
+  --color-app: var(--bg-app);
+  --color-panel: var(--bg-panel);
+  --color-hover: var(--bg-hover);
+  --color-active: var(--bg-active);
+  --color-line: var(--line);
+  --color-ink: var(--ink);
+  --color-ink2: var(--ink-2);
+  --color-accent: var(--accent);
+  --color-ok: var(--ok);
+  --color-warn: var(--warn);
+  --color-error: var(--error);
+  --color-info: var(--info);
 }
 
 html,
@@ -16,23 +56,24 @@ body,
 }
 
 body {
-  background-color: var(--color-surface-950);
-  color: #e6e9ef;
-  font-family:
-    'Segoe UI',
-    system-ui,
-    -apple-system,
-    sans-serif;
+  background-color: var(--bg-app);
+  color: var(--ink);
+  font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+  font-size: 13px;
   overflow: hidden;
 }
 
-/* Slim scrollbars to match the IDE look */
+/* tabular numbers for tables and ages */
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
 ::-webkit-scrollbar {
   width: 10px;
   height: 10px;
 }
 ::-webkit-scrollbar-thumb {
-  background: var(--color-surface-700);
+  background: var(--line);
   border-radius: 6px;
 }
 ::-webkit-scrollbar-track {
