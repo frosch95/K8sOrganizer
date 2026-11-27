@@ -1,0 +1,6 @@
+# pnpm 11+ reads build-script permissions from this file. All dependency
+# postinstall scripts are blocked by default; only packages listed here with
+# `true` may run them. Everything else fails loudly with ERR_PNPM_IGNORED_BUILDS.
+allowBuilds:
+  esbuild: true
+  electron-winstaller: true
