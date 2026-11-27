@@ -19,15 +19,15 @@ VS Code (IDE familiarity), Raycast (density) — Linear direction chosen.
 
 Palette:
 
-| Token | Dark | Light |
-|---|---|---|
-| `--bg-app` | `#0e0f13` | `#fafafa` |
-| `--bg-panel` | `#14161c` | `#ffffff` |
-| `--bg-hover` | `#1c1f27` | `#f0f0f2` |
-| `--border` | `#262a33` | `#e4e4e8` |
-| `--text-primary` | `#e8eaee` | `#1a1c20` |
+| Token              | Dark      | Light     |
+| ------------------ | --------- | --------- |
+| `--bg-app`         | `#0e0f13` | `#fafafa` |
+| `--bg-panel`       | `#14161c` | `#ffffff` |
+| `--bg-hover`       | `#1c1f27` | `#f0f0f2` |
+| `--border`         | `#262a33` | `#e4e4e8` |
+| `--text-primary`   | `#e8eaee` | `#1a1c20` |
 | `--text-secondary` | `#9aa0ab` | `#6b7078` |
-| `--accent` | `#5b8def` | `#3b6fd4` |
+| `--accent`         | `#5b8def` | `#3b6fd4` |
 
 Semantic status colors (only place with more color): ok `#3fb27f`,
 warn `#e0a83c`, error `#e5534b`, info `#5b8def` — used as badges.
