@@ -5,7 +5,7 @@ var systemDark = false
 try {
   stored = localStorage.getItem('k8sorganizer-theme')
   systemDark = window.matchMedia('(prefers-color-scheme: dark)').matches
-} catch (e) {
+} catch {
   // private mode etc. — fall through to defaults
 }
 if (stored === 'light' || (stored !== 'dark' && !systemDark)) {
