@@ -38,10 +38,20 @@ export default defineConfig({
   renderer: {
     plugins: [react(), tailwindcss()],
     resolve: {
-      alias: {
-        '@renderer': resolve('src/renderer/src'),
-        '@shared': resolve('src/shared'),
-      },
+      alias: [
+        { find: '@renderer', replacement: resolve('src/renderer/src') },
+        { find: '@shared', replacement: resolve('src/shared') },
+        // rolldown fails to resolve these worker subpath imports through the
+        // packages' exports maps; pin them to the real files and keep ?worker.
+        {
+          find: /^monaco-editor\/esm\/vs\/editor\/editor\.worker\.js(\?.*)?$/,
+          replacement: `${resolve('node_modules/monaco-editor/esm/vs/editor/editor.worker.js')}$1`,
+        },
+        {
+          find: /^monaco-yaml\/yaml\.worker(\?.*)?$/,
+          replacement: `${resolve('node_modules/monaco-yaml/yaml.worker.js')}$1`,
+        },
+      ],
     },
     root: resolve('src/renderer'),
     build: {
