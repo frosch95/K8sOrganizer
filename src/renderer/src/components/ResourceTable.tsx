@@ -139,6 +139,9 @@ function columnsFor(resourceType: string): string[] {
       return ['Name', 'Capacity', 'Access Modes', 'Status', 'Claim', 'Age']
     case 'storageclasses':
       return ['Name', 'Provisioner', 'Reclaim Policy', 'Volume Binding Mode', 'Age']
+    case 'resourcequotas':
+    case 'limitranges':
+      return ['Name', 'Namespace', 'Age']
     case 'services':
       return ['Name', 'Namespace', 'Type', 'Cluster IP', 'Ports', 'Status', 'Age']
     case 'nodes':
@@ -287,6 +290,10 @@ function rowFor(resourceType: string, item: K8sObject): string[] {
         String(spec.volumeBindingMode ?? '-'),
         age,
       ]
+    }
+    case 'resourcequotas':
+    case 'limitranges': {
+      return [name, ns, age]
     }
     case 'daemonsets': {
       const s = item.status ?? {}
