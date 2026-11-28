@@ -1,4 +1,9 @@
-import type { HTMLAttributes, TdHTMLAttributes, ThHTMLAttributes } from 'react'
+import {
+  forwardRef,
+  type HTMLAttributes,
+  type TdHTMLAttributes,
+  type ThHTMLAttributes,
+} from 'react'
 import { cn } from '../../lib/utils'
 
 export function Table({ className, ...props }: HTMLAttributes<HTMLTableElement>) {
@@ -10,17 +15,19 @@ export function TableHeader({ className, ...props }: HTMLAttributes<HTMLTableSec
 export function TableBody({ className, ...props }: HTMLAttributes<HTMLTableSectionElement>) {
   return <tbody className={className} {...props} />
 }
-export function TableRow({ className, ...props }: HTMLAttributes<HTMLTableRowElement>) {
-  return (
+export const TableRow = forwardRef<HTMLTableRowElement, HTMLAttributes<HTMLTableRowElement>>(
+  ({ className, ...props }, ref) => (
     <tr
+      ref={ref}
       className={cn(
         'border-b border-line cursor-pointer hover:bg-hover transition-colors',
         className,
       )}
       {...props}
     />
-  )
-}
+  ),
+)
+TableRow.displayName = 'TableRow'
 export function TableHead({ className, ...props }: ThHTMLAttributes<HTMLTableCellElement>) {
   return (
     <th
