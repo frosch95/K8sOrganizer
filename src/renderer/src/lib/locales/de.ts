@@ -144,4 +144,20 @@ export const de: Messages = {
   resize: {
     aria: 'Detailbereich skalieren',
   },
+  configmap: {
+    tab: 'Daten',
+    key: 'Schlüssel',
+    value: 'Wert',
+    addEntry: 'Eintrag hinzufügen',
+    removeEntry: 'Eintrag entfernen',
+    save: 'Speichern',
+    saving: 'Speichert...',
+    saved: 'Gespeichert',
+    empty: 'Keine Dateneinträge',
+    emptyDesc: 'Diese ConfigMap hat keine Daten. Füge unten ein Schlüssel/Wert-Paar hinzu.',
+    emptyKey: 'Schlüssel darf nicht leer sein',
+    invalidKey: 'Schlüssel "{key}" ist ungültig — erlaubt: Buchstaben, Ziffern, - _ .',
+    duplicateKey: 'Doppelter Schlüssel: {key}',
+    binaryDataNote: 'binaryData ist nur im YAML-Tab bearbeitbar.',
+  },
 }
