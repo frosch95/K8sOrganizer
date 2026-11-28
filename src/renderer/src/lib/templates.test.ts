@@ -6,6 +6,7 @@ import { templateFor } from './templates'
 const ALL_TYPES: ResourceType[] = [
   'pods',
   'deployments',
+  'replicasets',
   'services',
   'configmaps',
   'secrets',
@@ -28,6 +29,7 @@ describe('templateFor', () => {
     const expectedKind: Partial<Record<ResourceType, string>> = {
       pods: 'Pod',
       deployments: 'Deployment',
+      replicasets: 'ReplicaSet',
       services: 'Service',
       configmaps: 'ConfigMap',
       secrets: 'Secret',
