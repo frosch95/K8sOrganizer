@@ -41,6 +41,7 @@ export const RESOURCE_GROUPS: {
     types: [
       { type: 'configmaps', label: 'ConfigMaps' },
       { type: 'secrets', label: 'Secrets' },
+      { type: 'serviceaccounts', label: 'ServiceAccounts' },
       { type: 'persistentvolumeclaims', label: 'PVCs' },
     ],
   },
