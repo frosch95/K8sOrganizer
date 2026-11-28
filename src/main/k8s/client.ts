@@ -365,9 +365,13 @@ export class K8sClientManager {
         })
       })
       req.on('error', (err) => {
+        // A stream we stopped ourselves (stopLogs/disconnect) was already
+        // removed from the map; the resulting socket error is expected.
+        const intentional = !this.logStreams.has(args.streamId)
         this.logStreams.delete(args.streamId)
         onEnd()
-        reject(err)
+        if (intentional) resolve()
+        else reject(err)
       })
       this.logStreams.set(args.streamId, () => req.destroy())
       req.end()
