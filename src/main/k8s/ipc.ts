@@ -2,6 +2,7 @@ import type { HelmInstallArgs, ResourceQuery, ResourceRef } from '@shared/ipc'
 import { IpcChannel, IpcEvent } from '@shared/ipc'
 import { type BrowserWindow, ipcMain } from 'electron'
 import type { K8sClientManager } from './client'
+import { sendToWindow } from './safe-send'
 
 /**
  * Registers all k8s IPC handlers. The renderer never touches Node APIs
@@ -12,7 +13,7 @@ export function registerK8sIpc(
   getWindow: () => BrowserWindow | null,
 ): void {
   const send = (channel: string, payload: unknown) => {
-    getWindow()?.webContents.send(channel, payload)
+    sendToWindow(getWindow(), channel, payload)
   }
 
   manager.onConnection((info) => send(IpcEvent.ConnectionChanged, info))
