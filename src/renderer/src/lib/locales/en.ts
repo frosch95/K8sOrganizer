@@ -142,4 +142,20 @@ export const en = {
   resize: {
     aria: 'Resize detail panel',
   },
+  configmap: {
+    tab: 'Data',
+    key: 'Key',
+    value: 'Value',
+    addEntry: 'Add entry',
+    removeEntry: 'Remove entry',
+    save: 'Save',
+    saving: 'Saving...',
+    saved: 'Saved',
+    empty: 'No data entries',
+    emptyDesc: 'This ConfigMap has no data. Add a key/value pair below.',
+    emptyKey: 'Key must not be empty',
+    invalidKey: 'Key "{key}" is invalid — allowed: letters, digits, - _ .',
+    duplicateKey: 'Duplicate key: {key}',
+    binaryDataNote: 'binaryData is only editable in the YAML tab.',
+  },
 } as const
