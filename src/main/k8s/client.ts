@@ -5,6 +5,7 @@ import {
   CoreV1Api,
   KubeConfig,
   NetworkingV1Api,
+  StorageV1Api,
   VersionApi,
   Watch,
 } from '@kubernetes/client-node'
@@ -30,6 +31,7 @@ export class K8sClientManager {
   private apps?: AppsV1Api
   private batch?: BatchV1Api
   private networking?: NetworkingV1Api
+  private storage?: StorageV1Api
   private connection: ConnectionInfo | null = null
   private watches = new Map<string, AbortController>()
   private logStreams = new Map<string, () => void>()
@@ -70,6 +72,7 @@ export class K8sClientManager {
     this.apps = this.kc.makeApiClient(AppsV1Api)
     this.batch = this.kc.makeApiClient(BatchV1Api)
     this.networking = this.kc.makeApiClient(NetworkingV1Api)
+    this.storage = this.kc.makeApiClient(StorageV1Api)
 
     let version: string | undefined
     try {
@@ -96,6 +99,7 @@ export class K8sClientManager {
     this.apps = undefined
     this.batch = undefined
     this.networking = undefined
+    this.storage = undefined
     this.connection = null
     this.onConnectionChanged?.(null)
   }
@@ -118,6 +122,11 @@ export class K8sClientManager {
   private requireNetworking(): NetworkingV1Api {
     if (!this.networking) throw new Error('Not connected to a cluster')
     return this.networking
+  }
+
+  private requireStorage(): StorageV1Api {
+    if (!this.storage) throw new Error('Not connected to a cluster')
+    return this.storage
   }
 
   async listNamespaces(): Promise<string[]> {
@@ -199,6 +208,8 @@ export class K8sClientManager {
           : (await this.requireCore().listServiceAccountForAllNamespaces()).items
       case 'persistentvolumes':
         return (await this.requireCore().listPersistentVolume()).items
+      case 'storageclasses':
+        return (await this.requireStorage().listStorageClass()).items
       default:
         throw new Error(`Unsupported resource type: ${resourceType}`)
     }
@@ -297,6 +308,8 @@ export class K8sClientManager {
         })
       case 'persistentvolumes':
         return await this.requireCore().readPersistentVolume({ name })
+      case 'storageclasses':
+        return await this.requireStorage().readStorageClass({ name })
       default:
         throw new Error(`Unsupported resource type: ${resourceType}`)
     }
@@ -419,6 +432,9 @@ export class K8sClientManager {
       case 'persistentvolumes':
         await this.requireCore().deletePersistentVolume({ name })
         return
+      case 'storageclasses':
+        await this.requireStorage().deleteStorageClass({ name })
+        return
       case 'namespaces':
         await this.requireCore().deleteNamespace({ name })
         return
@@ -519,6 +535,8 @@ export class K8sClientManager {
         return core('serviceaccounts')
       case 'persistentvolumes':
         return '/api/v1/persistentvolumes'
+      case 'storageclasses':
+        return '/apis/storage.k8s.io/v1/storageclasses'
       case 'services':
         return core('services')
       case 'configmaps':
@@ -706,7 +724,16 @@ export class K8sClientManager {
     if (!plural) throw new Error(`Unsupported kind: ${kind}`)
     const [group, version] = apiVersion.includes('/') ? apiVersion.split('/') : ['', apiVersion]
     const base = group ? `/apis/${group}/${version}` : `/api/${version}`
-    const namespaced = !['node', 'namespace', 'persistentvolume'].includes(kind)
+    const namespaced = ![
+      'node',
+      'namespace',
+      'persistentvolume',
+      'storageclass',
+      'clusterrole',
+      'clusterrolebinding',
+      'customresourcedefinition',
+      'certificatesigningrequest',
+    ].includes(kind)
     return namespaced
       ? `${base}/namespaces/${namespace ?? 'default'}/${plural}/${name}`
       : `${base}/${plural}/${name}`
@@ -746,6 +773,7 @@ const KIND_TO_PLURAL: Record<string, string> = {
   endpoints: 'endpoints',
   serviceaccount: 'serviceaccounts',
   persistentvolume: 'persistentvolumes',
+  storageclass: 'storageclasses',
   service: 'services',
   configmap: 'configmaps',
   secret: 'secrets',
@@ -768,6 +796,7 @@ const RESOURCE_TYPE_TO_KIND: Record<ResourceType, string> = {
   endpoints: 'Endpoints',
   serviceaccounts: 'ServiceAccount',
   persistentvolumes: 'PersistentVolume',
+  storageclasses: 'StorageClass',
   services: 'Service',
   configmaps: 'ConfigMap',
   secrets: 'Secret',

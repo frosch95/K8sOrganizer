@@ -54,6 +54,7 @@ export type ResourceType =
   | 'endpoints'
   | 'serviceaccounts'
   | 'persistentvolumes'
+  | 'storageclasses'
   | 'services'
   | 'configmaps'
   | 'secrets'
