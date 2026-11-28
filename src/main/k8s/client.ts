@@ -133,6 +133,10 @@ export class K8sClientManager {
         return namespace
           ? (await this.requireApps().listNamespacedDeployment({ namespace })).items
           : (await this.requireApps().listDeploymentForAllNamespaces()).items
+      case 'replicasets':
+        return namespace
+          ? (await this.requireApps().listNamespacedReplicaSet({ namespace })).items
+          : (await this.requireApps().listReplicaSetForAllNamespaces()).items
       default:
         throw new Error(`Unsupported resource type: ${resourceType}`)
     }
@@ -176,6 +180,11 @@ export class K8sClientManager {
         })
       case 'deployments':
         return await this.requireApps().readNamespacedDeployment({
+          name,
+          namespace: namespace ?? 'default',
+        })
+      case 'replicasets':
+        return await this.requireApps().readNamespacedReplicaSet({
           name,
           namespace: namespace ?? 'default',
         })
@@ -234,6 +243,12 @@ export class K8sClientManager {
         return
       case 'deployments':
         await this.requireApps().deleteNamespacedDeployment({
+          name,
+          namespace: namespace ?? 'default',
+        })
+        return
+      case 'replicasets':
+        await this.requireApps().deleteNamespacedReplicaSet({
           name,
           namespace: namespace ?? 'default',
         })
@@ -312,6 +327,8 @@ export class K8sClientManager {
         return core('pods')
       case 'deployments':
         return ns ? `/apis/apps/v1/namespaces/${ns}/deployments` : '/apis/apps/v1/deployments'
+      case 'replicasets':
+        return ns ? `/apis/apps/v1/namespaces/${ns}/replicasets` : '/apis/apps/v1/replicasets'
       case 'services':
         return core('services')
       case 'configmaps':
@@ -528,6 +545,7 @@ export class K8sClientManager {
 const KIND_TO_PLURAL: Record<string, string> = {
   pod: 'pods',
   deployment: 'deployments',
+  replicaset: 'replicasets',
   service: 'services',
   configmap: 'configmaps',
   secret: 'secrets',
@@ -539,6 +557,7 @@ const KIND_TO_PLURAL: Record<string, string> = {
 const RESOURCE_TYPE_TO_KIND: Record<ResourceType, string> = {
   pods: 'Pod',
   deployments: 'Deployment',
+  replicasets: 'ReplicaSet',
   services: 'Service',
   configmaps: 'ConfigMap',
   secrets: 'Secret',
