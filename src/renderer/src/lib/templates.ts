@@ -117,6 +117,24 @@ spec:
             - name: app
               image: nginx:latest
 `,
+  replicationcontrollers: `apiVersion: v1
+kind: ReplicationController
+metadata:
+  name: my-rc
+  namespace: default
+spec:
+  replicas: 1
+  selector:
+    app: my-app
+  template:
+    metadata:
+      labels:
+        app: my-app
+    spec:
+      containers:
+        - name: app
+          image: nginx:latest
+`,
   services: `apiVersion: v1
 kind: Service
 metadata:
