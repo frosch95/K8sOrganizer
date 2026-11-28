@@ -1,7 +1,7 @@
 import type { ResourceQuery } from '@shared/ipc'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ChevronDown, Inbox, Plus, Search, X } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { filterResources } from '../lib/filter'
 import { tabKey, useUiStore } from '../store/ui'
 import { Badge } from './ui/badge'
@@ -159,6 +159,13 @@ export function ResourceTable() {
   const queryClient = useQueryClient()
   const [search, setSearch] = useState('')
   const [namespaceFilter, setNamespaceFilter] = useState<string[]>([])
+  const rowRefs = useRef(new Map<string, HTMLTableRowElement>())
+
+  // Keep the row of the resource shown in the detail view scrolled into view.
+  useEffect(() => {
+    if (!activeTab) return
+    rowRefs.current.get(tabKey(activeTab))?.scrollIntoView({ block: 'nearest' })
+  }, [activeTab])
 
   const query: ResourceQuery = useMemo(
     () => ({ resourceType: selectedResourceType, namespace: selectedNamespace ?? undefined }),
@@ -353,6 +360,10 @@ export function ResourceTable() {
                 return (
                   <TableRow
                     key={key}
+                    ref={(el) => {
+                      if (el) rowRefs.current.set(key, el)
+                      else rowRefs.current.delete(key)
+                    }}
                     onClick={() =>
                       openResource({
                         namespace: item.metadata?.namespace,
