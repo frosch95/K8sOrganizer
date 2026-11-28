@@ -75,10 +75,18 @@ export function ResourceDetail() {
   const [applyError, setApplyError] = useState<string | null>(null)
   const [deleteError, setDeleteError] = useState<string | null>(null)
   const tabBarRef = useRef<HTMLDivElement>(null)
+  const tabRefs = useRef(new Map<string, HTMLDivElement>())
 
   const scrollTabs = (direction: 'left' | 'right') => {
     tabBarRef.current?.scrollBy({ left: direction === 'left' ? -240 : 240, behavior: 'smooth' })
   }
+
+  // When the selected resource changes (e.g. a table row was clicked), bring
+  // its tab into the visible area of the tab bar.
+  useEffect(() => {
+    if (!activeTab) return
+    tabRefs.current.get(tabKey(activeTab))?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }, [activeTab])
   const editorRef = useRef<monaco.editor.IStandaloneCodeEditor | null>(null)
   const queryClient = useQueryClient()
 
@@ -186,6 +194,10 @@ export function ResourceDetail() {
               return (
                 <div
                   key={tabKey(tab)}
+                  ref={(el) => {
+                    if (el) tabRefs.current.set(tabKey(tab), el)
+                    else tabRefs.current.delete(tabKey(tab))
+                  }}
                   className={cn(
                     'flex shrink-0 items-center gap-0.5 rounded-md border px-1.5 py-0.5 text-xs',
                     isActive
