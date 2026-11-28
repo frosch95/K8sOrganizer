@@ -1,8 +1,9 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Bell, FileText, MousePointerClick, Pencil, RotateCcw, Save } from 'lucide-react'
+import { Bell, FileText, MousePointerClick, Pencil, RotateCcw, Save, X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { monaco } from '../lib/monaco'
-import { useUiStore } from '../store/ui'
+import { cn } from '../lib/utils'
+import { tabKey, useUiStore } from '../store/ui'
 import { Badge } from './ui/badge'
 import { Button } from './ui/button'
 import { ConfirmDialog } from './ui/dialog'
@@ -11,7 +12,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from './ui/tabs'
 import { YamlEditor } from './YamlEditor'
 
 export function ResourceDetail() {
-  const { selectedResource, selectedResourceType, selectedNamespace } = useUiStore()
+  const { activeTab, tabs, setActiveTab, closeTab, selectedResourceType, selectedNamespace } =
+    useUiStore()
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [editing, setEditing] = useState(false)
   const [applying, setApplying] = useState(false)
@@ -20,21 +22,19 @@ export function ResourceDetail() {
   const queryClient = useQueryClient()
 
   const { data, error, isLoading } = useQuery({
-    queryKey: ['resource', selectedResourceType, selectedNamespace, selectedResource],
+    queryKey: ['resource', selectedResourceType, selectedNamespace, activeTab],
     queryFn: () =>
       window.k8sorganizer.getResource({
         resourceType: selectedResourceType,
-        namespace: selectedResource?.namespace ?? selectedNamespace ?? undefined,
-        name: selectedResource?.name ?? '',
+        namespace: activeTab?.namespace ?? selectedNamespace ?? undefined,
+        name: activeTab?.name ?? '',
       }),
-    enabled: !!selectedResource,
+    enabled: !!activeTab,
   })
 
   const yaml = data ? JSON.stringify(data, null, 2) : ''
 
-  const selectedKey = selectedResource
-    ? `${selectedResource.namespace ?? ''}/${selectedResource.name}`
-    : null
+  const selectedKey = activeTab ? tabKey(activeTab) : null
 
   // Reset edit mode when another resource is selected.
   // biome-ignore lint/correctness/useExhaustiveDependencies: intentional reset on resource change
@@ -79,7 +79,7 @@ export function ResourceDetail() {
     setApplyError(null)
   }
 
-  if (!selectedResource) {
+  if (!activeTab) {
     return (
       <EmptyState
         icon={MousePointerClick}
@@ -91,6 +91,40 @@ export function ResourceDetail() {
 
   return (
     <div className="flex h-full flex-col bg-panel">
+      {tabs.length > 0 && (
+        <div className="flex items-center gap-1 overflow-x-auto border-b border-line px-2 py-1">
+          {tabs.map((tab) => {
+            const isActive = tabKey(tab) === selectedKey
+            return (
+              <div
+                key={tabKey(tab)}
+                className={cn(
+                  'flex shrink-0 items-center gap-0.5 rounded-md border px-1.5 py-0.5 text-xs',
+                  isActive
+                    ? 'border-line bg-active text-ink'
+                    : 'border-transparent text-ink-2 hover:bg-hover hover:text-ink',
+                )}
+              >
+                <button
+                  type="button"
+                  onClick={() => setActiveTab(tab)}
+                  className="max-w-32 cursor-pointer truncate"
+                >
+                  {tab.name}
+                </button>
+                <button
+                  type="button"
+                  aria-label={`Close tab ${tab.name}`}
+                  onClick={() => closeTab(tab)}
+                  className="cursor-pointer rounded p-0.5 hover:bg-line"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              </div>
+            )
+          })}
+        </div>
+      )}
       <Tabs defaultValue="yaml" className="flex h-full flex-col">
         <div className="flex items-center gap-2 border-b border-line px-2">
           <TabsList>
@@ -98,7 +132,7 @@ export function ResourceDetail() {
             <TabsTrigger value="logs">Logs</TabsTrigger>
             <TabsTrigger value="events">Events</TabsTrigger>
           </TabsList>
-          <h3 className="hidden">{selectedResource.name}</h3>
+          <h3 className="hidden">{activeTab.name}</h3>
           <div className="ml-auto flex items-center gap-1.5 my-1">
             {editing && (
               <>
@@ -134,7 +168,8 @@ export function ResourceDetail() {
           </div>
         </div>
         <p className="truncate border-b border-line px-4 py-1.5 text-xs font-medium text-ink">
-          {selectedResource.name}
+          {activeTab.name}
+          {activeTab.namespace && <span className="ml-2 text-ink-2">{activeTab.namespace}</span>}
         </p>
         <TabsContent value="yaml" className="flex flex-col overflow-hidden">
           {isLoading && <p className="p-4 text-xs text-ink-2">Loading...</p>}
@@ -170,15 +205,16 @@ export function ResourceDetail() {
       <ConfirmDialog
         open={confirmOpen}
         onOpenChange={setConfirmOpen}
-        title={`Delete ${selectedResource.name}?`}
+        title={`Delete ${activeTab.name}?`}
         description="This deletes the resource from the cluster and cannot be undone."
         onConfirm={() =>
           window.k8sorganizer
             .deleteResource({
               resourceType: selectedResourceType,
-              namespace: selectedResource.namespace ?? selectedNamespace ?? undefined,
-              name: selectedResource.name,
+              namespace: activeTab.namespace ?? selectedNamespace ?? undefined,
+              name: activeTab.name,
             })
+            .then(() => closeTab(activeTab))
             .catch((err) => console.error('Delete failed:', err))
         }
       />

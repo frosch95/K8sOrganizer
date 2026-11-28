@@ -1,17 +1,30 @@
 import type { ConnectionInfo, ResourceType } from '@shared/ipc'
 import { create } from 'zustand'
 
+export interface ResourceTab {
+  namespace?: string
+  name: string
+}
+
+export const tabKey = (t: ResourceTab) => `${t.namespace ?? ''}/${t.name}`
+
+/** Upper bound on simultaneously open detail tabs; oldest tab is dropped. */
+const MAX_TABS = 10
+
 interface UiState {
   connection: ConnectionInfo | null
   selectedContext: string | null
   selectedResourceType: ResourceType
   selectedNamespace: string | null
-  selectedResource: { namespace?: string; name: string } | null
+  tabs: ResourceTab[]
+  activeTab: ResourceTab | null
   setConnection: (c: ConnectionInfo | null) => void
   setSelectedContext: (name: string | null) => void
   setSelectedResourceType: (t: ResourceType) => void
   setSelectedNamespace: (ns: string | null) => void
-  setSelectedResource: (r: { namespace?: string; name: string } | null) => void
+  openResource: (tab: ResourceTab) => void
+  closeTab: (tab: ResourceTab) => void
+  setActiveTab: (tab: ResourceTab) => void
 }
 
 export const useUiStore = create<UiState>((set) => ({
@@ -19,11 +32,32 @@ export const useUiStore = create<UiState>((set) => ({
   selectedContext: null,
   selectedResourceType: 'pods',
   selectedNamespace: null,
-  selectedResource: null,
+  tabs: [],
+  activeTab: null,
   setConnection: (connection) => set({ connection }),
   setSelectedContext: (selectedContext) => set({ selectedContext }),
   setSelectedResourceType: (selectedResourceType) =>
-    set({ selectedResourceType, selectedResource: null }),
-  setSelectedNamespace: (selectedNamespace) => set({ selectedNamespace, selectedResource: null }),
-  setSelectedResource: (selectedResource) => set({ selectedResource }),
+    set({ selectedResourceType, tabs: [], activeTab: null }),
+  setSelectedNamespace: (selectedNamespace) =>
+    set({ selectedNamespace, tabs: [], activeTab: null }),
+  openResource: (tab) =>
+    set((s) => {
+      const exists = s.tabs.some((t) => tabKey(t) === tabKey(tab))
+      const tabs = exists
+        ? s.tabs
+        : [...(s.tabs.length >= MAX_TABS ? s.tabs.slice(1) : s.tabs), tab]
+      return { tabs, activeTab: tab }
+    }),
+  closeTab: (tab) =>
+    set((s) => {
+      const idx = s.tabs.findIndex((t) => tabKey(t) === tabKey(tab))
+      if (idx === -1) return s
+      const tabs = s.tabs.filter((t) => tabKey(t) !== tabKey(tab))
+      const activeTab =
+        s.activeTab && tabKey(s.activeTab) === tabKey(tab)
+          ? (tabs[Math.min(idx, tabs.length - 1)] ?? null)
+          : s.activeTab
+      return { tabs, activeTab }
+    }),
+  setActiveTab: (activeTab) => set({ activeTab }),
 }))
