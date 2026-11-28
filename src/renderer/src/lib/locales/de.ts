@@ -160,4 +160,10 @@ export const de: Messages = {
     duplicateKey: 'Doppelter Schlüssel: {key}',
     binaryDataNote: 'binaryData ist nur im YAML-Tab bearbeitbar.',
   },
+  secret: {
+    showDecoded: 'Dekodierten Wert anzeigen',
+    showEncoded: 'Base64-Wert anzeigen',
+    invalidBase64: 'Wert ist kein gültiges Base64',
+    stringDataNote: 'stringData ist nur im YAML-Tab bearbeitbar.',
+  },
 }
