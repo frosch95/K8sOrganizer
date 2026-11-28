@@ -183,6 +183,18 @@ metadata:
   name: my-sa
   namespace: default
 `,
+  persistentvolumes: `apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: my-pv
+spec:
+  capacity:
+    storage: 1Gi
+  accessModes:
+    - ReadWriteOnce
+  hostPath:
+    path: /data/my-pv
+`,
   services: `apiVersion: v1
 kind: Service
 metadata:
