@@ -18,6 +18,7 @@ export function YamlEditor({ value }: { value: string }) {
       theme: initialTheme === 'dark' ? 'k8s-dark' : 'k8s-light',
       minimap: { enabled: true },
       folding: true,
+      foldingStrategy: 'indentation',
       fontSize: 12,
       tabSize: 2,
       automaticLayout: true,
