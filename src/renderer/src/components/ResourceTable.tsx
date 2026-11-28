@@ -332,7 +332,7 @@ function rowFor(resourceType: string, item: K8sObject): string[] {
     }
     case 'horizontalpodautoscalers': {
       const spec = item.spec ?? {}
-      const target = (spec.scaleTargetRef as { kind?: string; name?: string } | undefined)
+      const target = spec.scaleTargetRef as { kind?: string; name?: string } | undefined
       const s = item.status ?? {}
       return [
         name,
@@ -359,7 +359,12 @@ function rowFor(resourceType: string, item: K8sObject): string[] {
     case 'customresourcedefinitions': {
       const spec = item.spec ?? {}
       const versions = (spec.versions as { name?: string }[] | undefined) ?? []
-      return [name, String(spec.group ?? '-'), versions.map((v) => v.name ?? '').join(',') || '-', age]
+      return [
+        name,
+        String(spec.group ?? '-'),
+        versions.map((v) => v.name ?? '').join(',') || '-',
+        age,
+      ]
     }
     case 'certificatesigningrequests': {
       const spec = item.spec ?? {}
