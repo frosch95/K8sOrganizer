@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ChevronDown, Inbox, Plus, Search, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { filterResources } from '../lib/filter'
+import { useT } from '../store/i18n'
 import { tabKey, useUiStore } from '../store/ui'
 import { Badge } from './ui/badge'
 import { Button } from './ui/button'
@@ -417,6 +418,7 @@ function rowFor(resourceType: string, item: K8sObject): string[] {
 }
 
 export function ResourceTable() {
+  const t = useT()
   const {
     connection,
     selectedResourceType,
@@ -538,8 +540,8 @@ export function ResourceTable() {
     return (
       <EmptyState
         icon={Inbox}
-        title="Not connected"
-        description="Select a cluster on the left to connect."
+        title={t('table.notConnected')}
+        description={t('table.notConnectedDesc')}
       />
     )
   }
@@ -550,7 +552,9 @@ export function ResourceTable() {
         <h2 className="text-sm font-semibold capitalize text-ink">
           {activeCrd ? `${activeCrd.kind}s` : selectedResourceType}
         </h2>
-        {selectedNamespace && <Badge variant="info">ns: {selectedNamespace}</Badge>}
+        {selectedNamespace && (
+          <Badge variant="info">{t('table.nsBadge', { ns: selectedNamespace })}</Badge>
+        )}
         {selectedResourceType !== 'nodes' && !isCrKey(selectedResourceType) && (
           <Tooltip>
             <TooltipTrigger asChild>
@@ -559,12 +563,12 @@ export function ResourceTable() {
                 size="icon"
                 className="ml-auto h-6 w-6"
                 onClick={() => startDraft()}
-                aria-label={`New ${selectedResourceType}`}
+                aria-label={t('table.newResource', { type: selectedResourceType })}
               >
                 <Plus className="h-3.5 w-3.5" />
               </Button>
             </TooltipTrigger>
-            <TooltipContent>New {selectedResourceType}</TooltipContent>
+            <TooltipContent>{t('table.newResource', { type: selectedResourceType })}</TooltipContent>
           </Tooltip>
         )}
       </div>
@@ -574,14 +578,14 @@ export function ResourceTable() {
           <Input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Filter by name..."
-            aria-label="Filter by name"
+            placeholder={t('table.filterByName')}
+            aria-label={t('table.filterByName')}
             className="pl-7 pr-6"
           />
           {search && (
             <button
               type="button"
-              aria-label="Clear name filter"
+              aria-label={t('table.clearNameFilter')}
               onClick={() => setSearch('')}
               className="absolute right-1 top-1/2 -translate-y-1/2 cursor-pointer rounded p-0.5 text-ink-2 hover:bg-hover hover:text-ink"
             >
@@ -594,26 +598,26 @@ export function ResourceTable() {
             <DropdownMenuTrigger asChild>
               <button
                 type="button"
-                aria-label="Filter by namespace"
+                aria-label={t('table.filterByNamespace')}
                 className="flex h-8 cursor-pointer items-center gap-1.5 rounded-md border border-line bg-panel px-2 text-xs text-ink hover:bg-hover focus-visible:outline-2 focus-visible:outline-accent"
               >
                 <span className="max-w-48 truncate">
                   {namespaceFilter.length === 0
-                    ? 'All namespaces'
+                    ? t('table.allNamespaces')
                     : namespaceFilter.length === 1
                       ? namespaceFilter[0]
-                      : `${namespaceFilter.length} namespaces`}
+                      : t('table.nNamespaces', { count: namespaceFilter.length })}
                 </span>
                 <ChevronDown className="h-3.5 w-3.5 shrink-0 text-ink-2" />
               </button>
             </DropdownMenuTrigger>
             <DropdownMenuContent>
-              <DropdownMenuLabel>Namespaces</DropdownMenuLabel>
+              <DropdownMenuLabel>{t('table.namespaces')}</DropdownMenuLabel>
               <DropdownMenuCheckboxItem
                 checked={namespaceFilter.length === 0}
                 onCheckedChange={() => setNamespaceFilter([])}
               >
-                All namespaces
+                {t('table.allNamespaces')}
               </DropdownMenuCheckboxItem>
               <DropdownMenuSeparator />
               {(namespaces ?? []).map((ns) => (
@@ -630,28 +634,30 @@ export function ResourceTable() {
         )}
         <span className="ml-auto text-xs text-ink-2 tabular">
           {filtered.length === items.length
-            ? `${items.length} items`
-            : `${filtered.length} of ${items.length} items`}
+            ? t('table.items', { count: items.length })
+            : t('table.itemsFiltered', { shown: filtered.length, total: items.length })}
         </span>
       </div>
-      {isLoading && <p className="p-4 text-xs text-ink-2">Loading...</p>}
-      {error && <p className="p-4 text-xs text-error">Error: {(error as Error).message}</p>}
+      {isLoading && <p className="p-4 text-xs text-ink-2">{t('common.loading')}</p>}
+      {error && (
+        <p className="p-4 text-xs text-error">{t('common.error', { message: (error as Error).message })}</p>
+      )}
       <div className="flex-1 overflow-auto">
         {filtered.length === 0 && !isLoading ? (
           <EmptyState
             icon={Inbox}
-            title={items.length === 0 ? 'No resources' : 'No matches'}
+            title={items.length === 0 ? t('table.noResources') : t('table.noMatches')}
             description={
               items.length === 0
-                ? `No ${selectedResourceType} found in this view.`
-                : 'No resources match the current filters.'
+                ? t('table.noResourcesDesc', { type: selectedResourceType })
+                : t('table.noMatchesDesc')
             }
           />
         ) : (
           <Table
             tabIndex={0}
             role="grid"
-            aria-label={`${selectedResourceType} table, arrow keys to navigate, enter to open`}
+            aria-label={t('table.tableAria', { type: selectedResourceType })}
             onKeyDown={onTableKeyDown}
             className="focus-visible:outline-2 focus-visible:outline-accent focus-visible:-outline-offset-2"
           >

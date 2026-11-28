@@ -17,7 +17,9 @@ import {
   Shield,
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { type FlatKey } from '../lib/i18n'
 import { buildNavEntries, collapseKeyFor, isCollapsed } from '../lib/nav'
+import { useT } from '../store/i18n'
 import { type CrdEntry, useUiStore } from '../store/ui'
 import { Badge } from './ui/badge'
 import { Button } from './ui/button'
@@ -107,6 +109,7 @@ export const RESOURCE_GROUPS: {
 ]
 
 export function Sidebar({ contexts }: { contexts: KubeContextInfo[] }) {
+  const t = useT()
   const {
     connection,
     view,
@@ -240,10 +243,10 @@ export function Sidebar({ contexts }: { contexts: KubeContextInfo[] }) {
       <Separator />
       <div className="px-2 py-2">
         <p className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-ink-2">
-          Clusters
+          {t('sidebar.clusters')}
         </p>
         {contexts.length === 0 && (
-          <p className="px-2 py-1 text-xs text-ink-2">No contexts found in ~/.kube/config</p>
+          <p className="px-2 py-1 text-xs text-ink-2">{t('sidebar.noContexts')}</p>
         )}
         {contexts.map((ctx) => {
           const active = connection?.contextName === ctx.name
@@ -259,7 +262,7 @@ export function Sidebar({ contexts }: { contexts: KubeContextInfo[] }) {
               <span className="truncate">{ctx.name}</span>
               {ctx.current && (
                 <Badge variant="info" className="ml-auto">
-                  current
+                  {t('sidebar.current')}
                 </Badge>
               )}
             </Button>
@@ -271,7 +274,7 @@ export function Sidebar({ contexts }: { contexts: KubeContextInfo[] }) {
         <div
           role="tree"
           tabIndex={0}
-          aria-label="Resource navigation, arrow keys to move, enter to select, left/right to collapse groups"
+          aria-label={t('sidebar.navAria')}
           onKeyDown={onNavKeyDown}
           className="focus-visible:outline-2 focus-visible:outline-accent"
         >
@@ -298,7 +301,7 @@ export function Sidebar({ contexts }: { contexts: KubeContextInfo[] }) {
                       <ChevronDown className="h-3 w-3 shrink-0 text-ink-2" />
                     )}
                     <group.icon className="h-3 w-3 text-ink-2" />
-                    {group.label}
+                    {t(`sidebar.group.${group.label}` as FlatKey)}
                   </button>
                   {!isCollapsed && (
                     <div className="ml-3 border-l border-line pl-1">
@@ -330,7 +333,7 @@ export function Sidebar({ contexts }: { contexts: KubeContextInfo[] }) {
           {connection && crByApiVersion.length > 0 && (
             <div className="mt-4">
               <p className="px-2 py-1 text-[11px] font-semibold uppercase tracking-wider text-ink">
-                Custom Resources
+                {t('sidebar.customResources')}
               </p>
               {crByApiVersion.map(([apiVersion, entries]) => {
                 const crCollapsed = isCollapsed(collapsed, `cr:${apiVersion}`)
@@ -403,7 +406,7 @@ export function Sidebar({ contexts }: { contexts: KubeContextInfo[] }) {
                   <ChevronDown className="h-3 w-3 shrink-0 text-ink-2" />
                 )}
                 <Package className="h-3 w-3 text-ink-2" />
-                Helm
+                {t('sidebar.helm')}
               </button>
               {!helmCollapsed && (
                 <div className="ml-3 border-l border-line pl-1">
@@ -418,7 +421,7 @@ export function Sidebar({ contexts }: { contexts: KubeContextInfo[] }) {
                     }}
                     className={`w-full justify-start pl-3 ${view === 'helm' ? 'relative bg-active text-ink before:absolute before:bottom-0 before:left-0 before:top-0 before:w-0.5 before:bg-accent' : ''} ${cursor === entryIndex('helm') && view !== 'helm' ? 'bg-hover outline-1 -outline-offset-1 outline-accent/60' : ''}`}
                   >
-                    Releases
+                    {t('sidebar.releases')}
                   </Button>
                 </div>
               )}

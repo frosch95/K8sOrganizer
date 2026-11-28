@@ -2,6 +2,7 @@ import type { HelmReleaseInfo } from '@shared/ipc'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Inbox, Plus } from 'lucide-react'
 import { useEffect, useState } from 'react'
+import { useT } from '../store/i18n'
 import { useUiStore } from '../store/ui'
 import { HelmInstallDialog } from './HelmInstallDialog'
 import { Badge } from './ui/badge'
@@ -28,6 +29,7 @@ function ageOf(updated?: string): string {
 }
 
 export function HelmReleases() {
+  const t = useT()
   const { connection, setHelmRelease, helmRelease } = useUiStore()
   const queryClient = useQueryClient()
   const [installOpen, setInstallOpen] = useState(false)
@@ -56,8 +58,8 @@ export function HelmReleases() {
     return (
       <EmptyState
         icon={Inbox}
-        title="Not connected"
-        description="Select a cluster on the left to connect."
+        title={t('table.notConnected')}
+        description={t('table.notConnectedDesc')}
       />
     )
   }
@@ -66,7 +68,7 @@ export function HelmReleases() {
   return (
     <div className="flex h-full flex-col">
       <div className="flex items-center gap-2 border-b border-line px-4 py-2">
-        <h2 className="text-sm font-semibold text-ink">Helm Releases</h2>
+        <h2 className="text-sm font-semibold text-ink">{t('helm.releasesTitle')}</h2>
         <Tooltip>
           <TooltipTrigger asChild>
             <Button
@@ -74,24 +76,28 @@ export function HelmReleases() {
               size="icon"
               className="ml-auto h-6 w-6"
               onClick={() => setInstallOpen(true)}
-              aria-label="Install helm release"
+              aria-label={t('helm.installAria')}
             >
               <Plus className="h-3.5 w-3.5" />
             </Button>
           </TooltipTrigger>
-          <TooltipContent>Install release</TooltipContent>
+          <TooltipContent>{t('helm.installRelease')}</TooltipContent>
         </Tooltip>
-        <span className="text-xs text-ink-2 tabular">{releases.length} releases</span>
+        <span className="text-xs text-ink-2 tabular">
+          {t('helm.releasesCount', { count: releases.length })}
+        </span>
       </div>
       <HelmInstallDialog open={installOpen} onOpenChange={setInstallOpen} mode="install" />
-      {isLoading && <p className="p-4 text-xs text-ink-2">Loading...</p>}
-      {error && <p className="p-4 text-xs text-error">Error: {(error as Error).message}</p>}
+      {isLoading && <p className="p-4 text-xs text-ink-2">{t('common.loading')}</p>}
+      {error && (
+        <p className="p-4 text-xs text-error">{t('common.error', { message: (error as Error).message })}</p>
+      )}
       <div className="flex-1 overflow-auto">
         {releases.length === 0 && !isLoading ? (
           <EmptyState
             icon={Inbox}
-            title="No helm releases"
-            description="No secrets with label owner=helm found in this cluster."
+            title={t('helm.noReleases')}
+            description={t('helm.noReleasesDesc')}
           />
         ) : (
           <Table>

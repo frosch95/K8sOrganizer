@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
+import { useT } from '../store/i18n'
 import { useUiStore } from '../store/ui'
 import { HelmInstallDialog } from './HelmInstallDialog'
 import { Badge } from './ui/badge'
@@ -11,6 +12,7 @@ import { YamlEditor } from './YamlEditor'
 type Tab = 'manifest' | 'values' | 'history' | 'notes'
 
 export function HelmReleaseDetail() {
+  const t = useT()
   const { helmRelease, setHelmRelease } = useUiStore()
   const queryClient = useQueryClient()
   const [tab, setTab] = useState<Tab>('manifest')
@@ -42,7 +44,7 @@ export function HelmReleaseDetail() {
   if (!helmRelease) {
     return (
       <div className="flex h-full items-center justify-center p-4 text-xs text-ink-2">
-        Select a release to see its details.
+        {t('helm.selectRelease')}
       </div>
     )
   }
@@ -61,10 +63,10 @@ export function HelmReleaseDetail() {
         )}
         <div className="mt-2 flex gap-2">
           <Button size="sm" variant="ghost" onClick={() => setUpgradeOpen(true)}>
-            Upgrade
+            {t('helm.upgrade')}
           </Button>
           <Button size="sm" variant="danger" onClick={() => setUninstallOpen(true)}>
-            Uninstall
+            {t('helm.uninstall')}
           </Button>
         </div>
         {uninstall.error && (
@@ -79,14 +81,11 @@ export function HelmReleaseDetail() {
       />
       <Dialog open={uninstallOpen} onOpenChange={setUninstallOpen}>
         <DialogContent>
-          <DialogTitle>Uninstall {helmRelease.name}</DialogTitle>
-          <DialogDescription>
-            This removes all resources of release {helmRelease.namespace}/{helmRelease.name} from
-            the cluster.
-          </DialogDescription>
+          <DialogTitle>{t('helm.uninstallTitle', { name: helmRelease.name })}</DialogTitle>
+          <DialogDescription>{t('helm.uninstallDesc')}</DialogDescription>
           <div className="mt-4 flex justify-end gap-2">
             <Button variant="ghost" size="sm" onClick={() => setUninstallOpen(false)}>
-              Cancel
+              {t('common.cancel')}
             </Button>
             <Button
               variant="danger"
@@ -94,13 +93,15 @@ export function HelmReleaseDetail() {
               disabled={uninstall.isPending}
               onClick={() => uninstall.mutate()}
             >
-              {uninstall.isPending ? 'Uninstalling...' : 'Uninstall'}
+              {uninstall.isPending ? t('helm.uninstalling') : t('helm.uninstall')}
             </Button>
           </div>
         </DialogContent>
       </Dialog>
-      {isLoading && <p className="p-4 text-xs text-ink-2">Loading...</p>}
-      {error && <p className="p-4 text-xs text-error">Error: {(error as Error).message}</p>}
+      {isLoading && <p className="p-4 text-xs text-ink-2">{t('common.loading')}</p>}
+      {error && (
+        <p className="p-4 text-xs text-error">{t('common.error', { message: (error as Error).message })}</p>
+      )}
       {data && (
         <Tabs
           value={tab}
@@ -108,10 +109,10 @@ export function HelmReleaseDetail() {
           className="flex min-h-0 flex-1 flex-col"
         >
           <TabsList className="mx-4 mt-2 border-b border-line">
-            <TabsTrigger value="manifest">Manifest</TabsTrigger>
-            <TabsTrigger value="values">Values</TabsTrigger>
-            <TabsTrigger value="history">History</TabsTrigger>
-            <TabsTrigger value="notes">Notes</TabsTrigger>
+            <TabsTrigger value="manifest">{t('helm.manifest')}</TabsTrigger>
+            <TabsTrigger value="values">{t('helm.values')}</TabsTrigger>
+            <TabsTrigger value="history">{t('helm.history')}</TabsTrigger>
+            <TabsTrigger value="notes">{t('helm.notes')}</TabsTrigger>
           </TabsList>
           <TabsContent value="manifest" className="min-h-0 flex-1">
             <YamlEditor value={data.manifest || '# no manifest'} readOnly />
@@ -123,10 +124,10 @@ export function HelmReleaseDetail() {
             <table className="w-full text-xs">
               <thead>
                 <tr className="text-left text-ink-2">
-                  <th className="pb-1">Rev</th>
-                  <th className="pb-1">Status</th>
-                  <th className="pb-1">Chart</th>
-                  <th className="pb-1">Updated</th>
+                  <th className="pb-1">{t('helm.colRev')}</th>
+                  <th className="pb-1">{t('helm.colStatus')}</th>
+                  <th className="pb-1">{t('helm.colChart')}</th>
+                  <th className="pb-1">{t('helm.colUpdated')}</th>
                 </tr>
               </thead>
               <tbody>

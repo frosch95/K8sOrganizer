@@ -4,6 +4,7 @@ import { Terminal } from '@xterm/xterm'
 import '@xterm/xterm/css/xterm.css'
 import { ChevronDown, ChevronUp, Download, Pause, Play, Search } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
+import { useT } from '../store/i18n'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
 
@@ -19,6 +20,7 @@ export function LogViewer({
   namespace: string
   containers: string[]
 }) {
+  const t = useT()
   const termDivRef = useRef<HTMLDivElement>(null)
   const termRef = useRef<Terminal | null>(null)
   const searchRef = useRef<SearchAddon | null>(null)
@@ -197,7 +199,7 @@ export function LogViewer({
       <div className="flex items-center gap-2 border-b border-line px-4 py-2">
         {containers.length > 1 && (
           <select
-            aria-label="Container"
+            aria-label={t('logs.container')}
             value={effectiveContainer ?? ''}
             onChange={(e) => setContainer(e.target.value)}
             className="h-7 cursor-pointer rounded-md border border-line bg-panel px-2 text-xs text-ink focus-visible:outline-2 focus-visible:outline-accent"
@@ -213,11 +215,11 @@ export function LogViewer({
           variant="ghost"
           size="sm"
           onClick={toggleFollow}
-          aria-label={follow ? 'Pause auto-scroll' : 'Resume auto-scroll'}
-          title={follow ? 'Pause auto-scroll' : 'Resume auto-scroll'}
+          aria-label={follow ? t('logs.pauseScroll') : t('logs.resumeScroll')}
+          title={follow ? t('logs.pauseScroll') : t('logs.resumeScroll')}
         >
           {follow ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
-          {follow ? 'Following' : 'Paused'}
+          {follow ? t('logs.following') : t('logs.paused')}
         </Button>
         <div className="relative w-48">
           <Search className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-2" />
@@ -228,15 +230,15 @@ export function LogViewer({
               if (e.key === 'Enter') findNext()
               if (e.key === 'Escape') setSearchTerm('')
             }}
-            placeholder="Search logs..."
-            aria-label="Search logs"
+            placeholder={t('logs.searchLogs')}
+            aria-label={t('logs.searchLogs')}
             className="h-7 pl-7 pr-12"
           />
           {searchTerm && (
             <span className="absolute right-1 top-1/2 flex -translate-y-1/2 items-center">
               <button
                 type="button"
-                aria-label="Previous match"
+                aria-label={t('logs.prevMatch')}
                 onClick={findPrevious}
                 className="cursor-pointer rounded p-0.5 text-ink-2 hover:bg-hover hover:text-ink"
               >
@@ -244,7 +246,7 @@ export function LogViewer({
               </button>
               <button
                 type="button"
-                aria-label="Next match"
+                aria-label={t('logs.nextMatch')}
                 onClick={findNext}
                 className="cursor-pointer rounded p-0.5 text-ink-2 hover:bg-hover hover:text-ink"
               >
@@ -257,14 +259,14 @@ export function LogViewer({
           variant="ghost"
           size="sm"
           onClick={download}
-          aria-label="Download complete log"
-          title="Download complete log"
+          aria-label={t('logs.downloadAria')}
+          title={t('logs.downloadAria')}
         >
-          <Download className="h-3.5 w-3.5" /> Download
+          <Download className="h-3.5 w-3.5" /> {t('logs.download')}
         </Button>
         <span className="ml-auto text-xs text-ink-2">
-          {status === 'live' && <span className="text-ok">live</span>}
-          {status === 'ended' && 'stream ended'}
+          {status === 'live' && <span className="text-ok">{t('logs.live')}</span>}
+          {status === 'ended' && t('logs.streamEnded')}
           {status === 'error' && <span className="text-error">{error ?? 'error'}</span>}
         </span>
       </div>

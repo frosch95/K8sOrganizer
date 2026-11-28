@@ -1,5 +1,7 @@
 import { useEffect, useRef } from 'react'
 
+import { useT } from '../store/i18n'
+
 const STORAGE_KEY = 'k8sorganizer-detail-width'
 const MIN_WIDTH = 280
 /** Space always left for the resource table when the detail panel is maximized. */
@@ -25,6 +27,7 @@ export function ResizeHandle({
   width: number
   onResize: (width: number) => void
 }) {
+  const t = useT()
   const dragging = useRef(false)
 
   useEffect(() => {
@@ -64,7 +67,7 @@ export function ResizeHandle({
       onMouseDown={onMouseDown}
       onDoubleClick={onDoubleClick}
       title="Drag to resize, double-click to maximize/restore"
-      aria-label="Resize detail panel"
+      aria-label={t('resize.aria')}
       className="w-1 shrink-0 cursor-col-resize border-0 bg-line transition-colors hover:bg-accent"
     />
   )

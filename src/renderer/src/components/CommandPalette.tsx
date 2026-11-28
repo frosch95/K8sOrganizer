@@ -1,5 +1,6 @@
 import type { KubeContextInfo, ResourceType } from '@shared/ipc'
 import { useEffect, useState } from 'react'
+import { useT } from '../store/i18n'
 import { useThemeStore } from '../store/theme'
 import { useUiStore } from '../store/ui'
 import { RESOURCE_GROUPS } from './Sidebar'
@@ -14,6 +15,7 @@ import {
 import { Dialog, DialogContent } from './ui/dialog'
 
 export function CommandPalette({ contexts }: { contexts: KubeContextInfo[] }) {
+  const t = useT()
   const [open, setOpen] = useState(false)
   const setSelectedResourceType = useUiStore((s) => s.setSelectedResourceType)
   const setSelectedContext = useUiStore((s) => s.setSelectedContext)
@@ -53,10 +55,10 @@ export function CommandPalette({ contexts }: { contexts: KubeContextInfo[] }) {
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogContent className="top-[15%] w-[480px] translate-y-0 p-0">
         <Command>
-          <CommandInput placeholder="Type a command or search..." />
+          <CommandInput placeholder={t('palette.placeholder')} />
           <CommandList>
-            <CommandEmpty>No results.</CommandEmpty>
-            <CommandGroup heading="Navigate">
+            <CommandEmpty>{t('palette.noResults')}</CommandEmpty>
+            <CommandGroup heading={t('palette.navigate')}>
               {RESOURCE_GROUPS.flatMap((g) => g.types).map(({ type, label }) => (
                 <CommandItem
                   key={type}
@@ -67,7 +69,7 @@ export function CommandPalette({ contexts }: { contexts: KubeContextInfo[] }) {
                 </CommandItem>
               ))}
             </CommandGroup>
-            <CommandGroup heading="Clusters">
+            <CommandGroup heading={t('sidebar.clusters')}>
               {contexts.map((ctx) => (
                 <CommandItem
                   key={ctx.name}
@@ -75,20 +77,20 @@ export function CommandPalette({ contexts }: { contexts: KubeContextInfo[] }) {
                   onSelect={() => connect(ctx.name)}
                 >
                   {ctx.name}
-                  {ctx.current ? ' (current)' : ''}
+                  {ctx.current ? t('palette.currentSuffix') : ''}
                 </CommandItem>
               ))}
             </CommandGroup>
             {selectedResourceType !== 'nodes' && !selectedResourceType.startsWith('cr:') && (
-              <CommandGroup heading="Actions">
+              <CommandGroup heading={t('palette.actions')}>
                 <CommandItem value={`new ${selectedResourceType}`} onSelect={() => run(startDraft)}>
-                  New {selectedResourceType}
+                  {t('palette.newResource', { type: selectedResourceType })}
                 </CommandItem>
               </CommandGroup>
             )}
-            <CommandGroup heading="View">
+            <CommandGroup heading={t('palette.view')}>
               <CommandItem value="view toggle theme" onSelect={() => run(toggleTheme)}>
-                Toggle light/dark theme
+                {t('palette.toggleTheme')}
               </CommandItem>
             </CommandGroup>
           </CommandList>
