@@ -69,6 +69,13 @@ new `k8s:create-yaml` IPC that checks existence first (GET on the resource
 path) and fails with "already exists" instead of patching the existing
 resource; editing an existing resource keeps using `k8s:apply-yaml`.
 
+## I — Events of the selected resource — DONE
+
+Implemented: the "Events" tab in the detail panel lists core/v1 Events for the
+active resource (new `k8s:list-events` IPC, API-side field selector on
+`involvedObject.name/kind`, newest first) with type/reason/count/time, plus a
+10s poll and watch-driven invalidation.
+
 ## H — Pod log viewer — DONE
 
 Implemented: xterm-based log stream in the "Logs" tab of the detail panel

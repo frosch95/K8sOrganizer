@@ -23,9 +23,12 @@ export default function App() {
       .catch((err) => console.error('Failed to list kubeconfig contexts:', err))
   }, [])
 
-  // Watch events invalidate cached resource lists.
+  // Watch events invalidate cached resource lists and event lists.
   useEffect(() => {
-    const handler = () => queryClient.invalidateQueries({ queryKey: ['resources'] })
+    const handler = () => {
+      queryClient.invalidateQueries({ queryKey: ['resources'] })
+      queryClient.invalidateQueries({ queryKey: ['events'] })
+    }
     window.addEventListener('k8s:refresh', handler)
     return () => window.removeEventListener('k8s:refresh', handler)
   }, [queryClient])

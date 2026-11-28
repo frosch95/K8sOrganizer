@@ -184,6 +184,29 @@ export class K8sClientManager {
     }
   }
 
+  /**
+   * Events (core/v1) involving the given resource, newest first.
+   * Uses a field selector on involvedObject so the API does the filtering.
+   */
+  async listEvents(ref: {
+    resourceType: ResourceType
+    namespace?: string
+    name: string
+  }): Promise<unknown[]> {
+    const kind = RESOURCE_TYPE_TO_KIND[ref.resourceType]
+    if (!kind) throw new Error(`Events not supported for: ${ref.resourceType}`)
+    const namespace = ref.namespace ?? 'default'
+    const res = await this.requireCore().listNamespacedEvent({
+      namespace,
+      fieldSelector: `involvedObject.name=${ref.name},involvedObject.kind=${kind}`,
+    })
+    const timeOf = (e: unknown) => {
+      const ev = e as { lastTimestamp?: string; eventTime?: string }
+      return new Date(ev.lastTimestamp ?? ev.eventTime ?? 0).getTime()
+    }
+    return (res.items ?? []).sort((a, b) => timeOf(b) - timeOf(a))
+  }
+
   async deleteResource(ref: {
     resourceType: ResourceType
     namespace?: string
@@ -511,4 +534,15 @@ const KIND_TO_PLURAL: Record<string, string> = {
   persistentvolumeclaim: 'persistentvolumeclaims',
   node: 'nodes',
   namespace: 'namespaces',
+}
+
+const RESOURCE_TYPE_TO_KIND: Record<ResourceType, string> = {
+  pods: 'Pod',
+  deployments: 'Deployment',
+  services: 'Service',
+  configmaps: 'ConfigMap',
+  secrets: 'Secret',
+  persistentvolumeclaims: 'PersistentVolumeClaim',
+  nodes: 'Node',
+  namespaces: 'Namespace',
 }
