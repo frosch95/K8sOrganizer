@@ -12,6 +12,7 @@ export const IpcChannel = {
   ListResources: 'k8s:list-resources',
   GetResource: 'k8s:get-resource',
   ApplyYaml: 'k8s:apply-yaml',
+  CreateYaml: 'k8s:create-yaml',
   DeleteResource: 'k8s:delete-resource',
   GetLogs: 'k8s:get-logs',
   StopLogs: 'k8s:stop-logs',

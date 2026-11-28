@@ -91,7 +91,10 @@ export function ResourceDetail() {
     setApplying(true)
     setApplyError(null)
     try {
-      await window.k8sorganizer.applyYaml(content)
+      // Drafts must create a new resource; editing an existing one goes
+      // through the normal tab flow with applyYaml.
+      if (draft) await window.k8sorganizer.createYaml(content)
+      else await window.k8sorganizer.applyYaml(content)
       setEditing(false)
       await queryClient.invalidateQueries({ queryKey: ['resource'] })
       await queryClient.invalidateQueries({ queryKey: ['resources'] })

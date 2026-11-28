@@ -365,17 +365,7 @@ export class K8sClientManager {
       throw new Error('YAML must contain apiVersion, kind and metadata.name')
     }
 
-    const plural = KIND_TO_PLURAL[kind]
-    if (!plural) throw new Error(`Server-side apply not supported for kind: ${doc.kind}`)
-
-    const [group, version] = apiVersion.includes('/') ? apiVersion.split('/') : ['', apiVersion]
-    const base = group ? `/apis/${group}/${version}` : `/api/${version}`
-    const namespaced = !['node', 'namespace', 'persistentvolume'].includes(kind)
-    const resourcePath = namespaced
-      ? `${base}/namespaces/${namespace ?? 'default'}/${plural}/${name}`
-      : `${base}/${plural}/${name}`
-
-    const url = new URL(resourcePath, cluster.server)
+    const url = new URL(this.resourcePath(apiVersion, kind, name, namespace), cluster.server)
     url.searchParams.set('fieldManager', 'k8sorganizer')
     url.searchParams.set('force', 'true')
 
@@ -399,6 +389,64 @@ export class K8sClientManager {
       })
       req.on('error', reject)
       req.write(yaml)
+      req.end()
+    })
+  }
+
+  /**
+   * Creates a resource from a YAML document. Unlike applyYaml, this never
+   * modifies an existing resource: if the name already exists in the
+   * namespace, an error is thrown so the user edits it via the normal flow.
+   */
+  async createYaml(yaml: string): Promise<void> {
+    const doc = parseYaml(yaml) as {
+      apiVersion?: string
+      kind?: string
+      metadata?: Record<string, unknown> & { name?: string; namespace?: string }
+    }
+    const apiVersion = doc?.apiVersion ?? ''
+    const kind = (doc?.kind ?? '').toLowerCase()
+    const name = doc?.metadata?.name
+    const namespace = doc?.metadata?.namespace
+    if (!apiVersion || !kind || !name) {
+      throw new Error('YAML must contain apiVersion, kind and metadata.name')
+    }
+    const path = this.resourcePath(apiVersion, kind, name, namespace)
+    if (await this.resourceExists(path)) {
+      throw new Error(
+        `${doc.kind} "${namespace ?? 'default'}/${name}" already exists. Open it from the list to edit it.`,
+      )
+    }
+    await this.applyYaml(yaml)
+  }
+
+  /** REST path of a single resource, derived from apiVersion/kind. */
+  private resourcePath(apiVersion: string, kind: string, name: string, namespace?: string): string {
+    const plural = KIND_TO_PLURAL[kind]
+    if (!plural) throw new Error(`Unsupported kind: ${kind}`)
+    const [group, version] = apiVersion.includes('/') ? apiVersion.split('/') : ['', apiVersion]
+    const base = group ? `/apis/${group}/${version}` : `/api/${version}`
+    const namespaced = !['node', 'namespace', 'persistentvolume'].includes(kind)
+    return namespaced
+      ? `${base}/namespaces/${namespace ?? 'default'}/${plural}/${name}`
+      : `${base}/${plural}/${name}`
+  }
+
+  /** GETs a resource path: true on 200, false on 404. */
+  private async resourceExists(path: string): Promise<boolean> {
+    const cluster = this.kc.getCurrentCluster()
+    if (!cluster) throw new Error('Not connected to a cluster')
+    const url = new URL(path, cluster.server)
+    const options: https.RequestOptions = { method: 'GET' }
+    await this.kc.applyToHTTPSOptions(options)
+    return await new Promise<boolean>((resolve, reject) => {
+      const req = https.request(url, options, (res) => {
+        res.resume()
+        if (res.statusCode === 200) resolve(true)
+        else if (res.statusCode === 404) resolve(false)
+        else reject(new Error(`Existence check failed (${res.statusCode})`))
+      })
+      req.on('error', reject)
       req.end()
     })
   }
