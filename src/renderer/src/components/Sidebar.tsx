@@ -22,6 +22,7 @@ export const RESOURCE_GROUPS: {
       { type: 'statefulsets', label: 'StatefulSets' },
       { type: 'jobs', label: 'Jobs' },
       { type: 'cronjobs', label: 'CronJobs' },
+      { type: 'replicationcontrollers', label: 'ReplicationControllers' },
     ],
   },
   { label: 'Network', icon: Network, types: [{ type: 'services', label: 'Services' }] },
