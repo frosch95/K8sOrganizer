@@ -43,6 +43,8 @@ export const RESOURCE_GROUPS: {
       { type: 'secrets', label: 'Secrets' },
       { type: 'serviceaccounts', label: 'ServiceAccounts' },
       { type: 'storageclasses', label: 'StorageClasses' },
+      { type: 'resourcequotas', label: 'ResourceQuotas' },
+      { type: 'limitranges', label: 'LimitRanges' },
       { type: 'persistentvolumeclaims', label: 'PVCs' },
     ],
   },
