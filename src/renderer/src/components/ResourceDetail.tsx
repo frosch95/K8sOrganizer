@@ -260,15 +260,15 @@ export function ResourceDetail() {
         </div>
       )}
       <Tabs defaultValue="overview" className="flex h-full flex-col">
-        <div className="flex items-center gap-2 border-b border-line px-2">
-          <TabsList>
+        <div className="flex items-center gap-2 border-b border-line px-4 py-2">
+          <TabsList className="px-0 pt-0">
             <TabsTrigger value="overview">Overview</TabsTrigger>
             <TabsTrigger value="yaml">YAML</TabsTrigger>
             {selectedResourceType === 'pods' && <TabsTrigger value="logs">Logs</TabsTrigger>}
             <TabsTrigger value="events">Events</TabsTrigger>
           </TabsList>
           <h3 className="hidden">{draft ? `New ${selectedResourceType}` : activeTab?.name}</h3>
-          <div className="ml-auto flex items-center gap-1.5 my-1">
+          <div className="ml-auto flex items-center gap-1.5">
             {editing && (
               <>
                 <Badge variant="warn">editing</Badge>

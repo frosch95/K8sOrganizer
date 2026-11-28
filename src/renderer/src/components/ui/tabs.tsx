@@ -5,7 +5,7 @@ export const Tabs = TabsPrimitive.Root
 export function TabsList({ className, ...props }: TabsPrimitive.TabsListProps) {
   return (
     <TabsPrimitive.List
-      className={cn('flex gap-1 border-b border-line px-2 pt-1', className)}
+      className={cn('flex gap-1 px-2 pt-1', className)}
       {...props}
     />
   )

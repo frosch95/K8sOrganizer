@@ -107,7 +107,7 @@ export function HelmReleaseDetail() {
           onValueChange={(v) => setTab(v as Tab)}
           className="flex min-h-0 flex-1 flex-col"
         >
-          <TabsList className="mx-4 mt-2">
+          <TabsList className="mx-4 mt-2 border-b border-line">
             <TabsTrigger value="manifest">Manifest</TabsTrigger>
             <TabsTrigger value="values">Values</TabsTrigger>
             <TabsTrigger value="history">History</TabsTrigger>
