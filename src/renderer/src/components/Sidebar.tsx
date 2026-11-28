@@ -185,7 +185,6 @@ export function Sidebar({ contexts }: { contexts: KubeContextInfo[] }) {
                       onClick={() => setSelectedResourceType(type)}
                       className={`w-full justify-start ${selectedResourceType === type ? 'bg-active text-ink' : ''}`}
                     >
-                      <ChevronRight className="h-3 w-3 text-ink-2" />
                       {label}
                     </Button>
                   ))}
