@@ -1,7 +1,7 @@
 import { FitAddon } from '@xterm/addon-fit'
 import { Terminal } from '@xterm/xterm'
 import '@xterm/xterm/css/xterm.css'
-import { Eraser, Pause, Play } from 'lucide-react'
+import { Download, Pause, Play } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Button } from './ui/button'
 
@@ -20,6 +20,8 @@ export function LogViewer({
   const termDivRef = useRef<HTMLDivElement>(null)
   const termRef = useRef<Terminal | null>(null)
   const bufferRef = useRef('')
+  /** Complete received log text (also while paused), used for download. */
+  const logDataRef = useRef('')
   const [container, setContainer] = useState<string | undefined>(undefined)
   const [follow, setFollow] = useState(true)
   const [status, setStatus] = useState<StreamStatus>('live')
@@ -67,13 +69,15 @@ export function LogViewer({
   useEffect(() => {
     const streamId = crypto.randomUUID()
     // Fresh stream: drop everything from the previous one, including the
-    // paused buffer and the scrollback.
+    // paused buffer, the complete log text and the scrollback.
     termRef.current?.reset()
     bufferRef.current = ''
+    logDataRef.current = ''
     setStatus('live')
     setError(null)
     const offChunk = window.k8sorganizer.onLogsChunk((p) => {
       if (p.streamId !== streamId) return
+      logDataRef.current += p.data
       if (followRef.current) {
         termRef.current?.write(p.data)
         termRef.current?.scrollToBottom()
@@ -109,9 +113,14 @@ export function LogViewer({
     setFollow(!follow)
   }
 
-  const clear = () => {
-    bufferRef.current = ''
-    termRef.current?.reset()
+  const download = () => {
+    const blob = new Blob([logDataRef.current], { type: 'text/plain' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `${namespace}-${pod}${effectiveContainer ? `-${effectiveContainer}` : ''}.log`
+    a.click()
+    URL.revokeObjectURL(url)
   }
 
   return (
@@ -141,8 +150,14 @@ export function LogViewer({
           {follow ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
           {follow ? 'Following' : 'Paused'}
         </Button>
-        <Button variant="ghost" size="sm" onClick={clear} aria-label="Clear logs" title="Clear">
-          <Eraser className="h-3.5 w-3.5" /> Clear
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={download}
+          aria-label="Download complete log"
+          title="Download complete log"
+        >
+          <Download className="h-3.5 w-3.5" /> Download
         </Button>
         <span className="ml-auto text-xs text-ink-2">
           {status === 'live' && <span className="text-ok">live</span>}
