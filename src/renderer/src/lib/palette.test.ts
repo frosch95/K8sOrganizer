@@ -62,3 +62,9 @@ describe('palette tokens in style.css', () => {
     }
   }
 })
+
+describe('global focus ring', () => {
+  it('style.css defines a theme-aware :focus-visible outline in the accent color', () => {
+    expect(css).toMatch(/:focus-visible\s*\{[^}]*outline:\s*2px solid var\(--accent\)/)
+  })
+})

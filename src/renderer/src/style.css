@@ -48,6 +48,15 @@
   --color-info: var(--info);
 }
 
+/* Keyboard focus ring in the theme's accent color. Without this, focusable
+   elements without their own focus-visible style get the UA default ring,
+   which is light and glaring in dark mode. Utilities like
+   focus-visible:outline-2 have higher specificity and keep their styling. */
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
 html,
 body,
 #root {
