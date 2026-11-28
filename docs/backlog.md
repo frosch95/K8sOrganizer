@@ -2,6 +2,13 @@
 
 Ideas agreed for later discussion, in rough priority order.
 
+## Helm support — DONE
+
+Implemented: releases read from `owner=helm` secrets via the API (no helm
+binary needed for browsing), live updates via a secret watch, detail tabs
+(manifest/values/history/notes), and install/upgrade/uninstall through the
+helm CLI in the main process. Decisions in `docs/adr/0006-helm-support.md`.
+
 ## A2 — Editable YAML editor with Apply — DONE
 
 Implemented: edit toggle in the detail panel, Ctrl+S applies via server-side
