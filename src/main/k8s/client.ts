@@ -6,6 +6,7 @@ import {
   BatchV1Api,
   CertificatesV1Api,
   CoreV1Api,
+  CustomObjectsApi,
   KubeConfig,
   NetworkingV1Api,
   PolicyV1Api,
@@ -14,6 +15,7 @@ import {
   VersionApi,
   Watch,
 } from '@kubernetes/client-node'
+import { isCrKey, parseCrKey } from '@shared/cr'
 import type {
   ConnectionInfo,
   KubeContextInfo,
@@ -43,6 +45,9 @@ export class K8sClientManager {
   private policy?: PolicyV1Api
   private apiextensions?: ApiextensionsV1Api
   private certificates?: CertificatesV1Api
+  private custom?: CustomObjectsApi
+  /** Cache of CRD scopes, keyed by "<plural>.<group>". */
+  private crdScopes = new Map<string, string>()
   private connection: ConnectionInfo | null = null
   private watches = new Map<string, AbortController>()
   private logStreams = new Map<string, () => void>()
@@ -90,6 +95,8 @@ export class K8sClientManager {
     this.policy = this.kc.makeApiClient(PolicyV1Api)
     this.apiextensions = this.kc.makeApiClient(ApiextensionsV1Api)
     this.certificates = this.kc.makeApiClient(CertificatesV1Api)
+    this.custom = this.kc.makeApiClient(CustomObjectsApi)
+    this.crdScopes.clear()
     this.helm = new HelmManager(this.kc)
 
     let version: string | undefined
@@ -123,6 +130,8 @@ export class K8sClientManager {
     this.policy = undefined
     this.apiextensions = undefined
     this.certificates = undefined
+    this.custom = undefined
+    this.crdScopes.clear()
     this.helm?.stopWatch()
     this.helm = undefined
     this.connection = null
@@ -177,6 +186,86 @@ export class K8sClientManager {
   private requireCertificates(): CertificatesV1Api {
     if (!this.certificates) throw new Error('Not connected to a cluster')
     return this.certificates
+  }
+
+  private requireCustom(): CustomObjectsApi {
+    if (!this.custom) throw new Error('Not connected to a cluster')
+    return this.custom
+  }
+
+  /** Scope ("Namespaced" | "Cluster") of a CRD, looked up once and cached. */
+  private async crdScopeOf(plural: string, group: string): Promise<string> {
+    const key = `${plural}.${group}`
+    const cached = this.crdScopes.get(key)
+    if (cached) return cached
+    const crd = await this.requireApiextensions().readCustomResourceDefinition({ name: key })
+    const scope = (crd as { spec?: { scope?: string } }).spec?.scope ?? 'Namespaced'
+    this.crdScopes.set(key, scope)
+    return scope
+  }
+
+  /** Lists a custom resource type given as cr:<group>/<version>/<plural>. */
+  private async listCustom(resourceType: string, namespace?: string): Promise<unknown[]> {
+    const { group, version, plural } = parseCrKey(resourceType)
+    const custom = this.requireCustom()
+    const scope = await this.crdScopeOf(plural, group)
+    if (scope === 'Cluster') {
+      return (await custom.listClusterCustomObject({ group, version, plural })).items
+    }
+    return namespace
+      ? (await custom.listNamespacedCustomObject({ group, version, plural, namespace })).items
+      : (await custom.listCustomObjectForAllNamespaces({ group, version, resourcePlural: plural }))
+          .items
+  }
+
+  private async readCustom(
+    resourceType: string,
+    namespace: string | undefined,
+    name: string,
+  ): Promise<unknown> {
+    const { group, version, plural } = parseCrKey(resourceType)
+    const custom = this.requireCustom()
+    const scope = await this.crdScopeOf(plural, group)
+    if (scope === 'Cluster') {
+      return await custom.getClusterCustomObject({ group, version, plural, name })
+    }
+    return await custom.getNamespacedCustomObject({
+      group,
+      version,
+      plural,
+      namespace: namespace ?? 'default',
+      name,
+    })
+  }
+
+  private async deleteCustom(
+    resourceType: string,
+    namespace: string | undefined,
+    name: string,
+  ): Promise<void> {
+    const { group, version, plural } = parseCrKey(resourceType)
+    const custom = this.requireCustom()
+    const scope = await this.crdScopeOf(plural, group)
+    if (scope === 'Cluster') {
+      await custom.deleteClusterCustomObject({ group, version, plural, name })
+      return
+    }
+    await custom.deleteNamespacedCustomObject({
+      group,
+      version,
+      plural,
+      namespace: namespace ?? 'default',
+      name,
+    })
+  }
+
+  /** Kind of a custom resource type, from its CRD (for the events field selector). */
+  private async customKindOf(resourceType: string): Promise<string> {
+    const { group, plural } = parseCrKey(resourceType)
+    const crd = await this.requireApiextensions().readCustomResourceDefinition({
+      name: `${plural}.${group}`,
+    })
+    return (crd as { spec?: { names?: { kind?: string } } }).spec?.names?.kind ?? plural
   }
 
   /** Helm release access (read via API, mutations via helm CLI). */
@@ -300,6 +389,7 @@ export class K8sClientManager {
       case 'certificatesigningrequests':
         return (await this.requireCertificates().listCertificateSigningRequest()).items
       default:
+        if (isCrKey(resourceType)) return await this.listCustom(resourceType, namespace)
         throw new Error(`Unsupported resource type: ${resourceType}`)
     }
   }
@@ -438,6 +528,7 @@ export class K8sClientManager {
       case 'certificatesigningrequests':
         return await this.requireCertificates().readCertificateSigningRequest({ name })
       default:
+        if (isCrKey(resourceType)) return await this.readCustom(resourceType, namespace, name)
         throw new Error(`Unsupported resource type: ${resourceType}`)
     }
   }
@@ -451,7 +542,9 @@ export class K8sClientManager {
     namespace?: string
     name: string
   }): Promise<unknown[]> {
-    const kind = RESOURCE_TYPE_TO_KIND[ref.resourceType]
+    const kind = isCrKey(ref.resourceType)
+      ? await this.customKindOf(ref.resourceType)
+      : RESOURCE_TYPE_TO_KIND[ref.resourceType]
     if (!kind) throw new Error(`Events not supported for: ${ref.resourceType}`)
     const namespace = ref.namespace ?? 'default'
     const res = await this.requireCore().listNamespacedEvent({
@@ -623,6 +716,10 @@ export class K8sClientManager {
         await this.requireCore().deleteNode({ name })
         return
       default:
+        if (isCrKey(resourceType)) {
+          await this.deleteCustom(resourceType, namespace, name)
+          return
+        }
         throw new Error(`Delete not supported for: ${resourceType}`)
     }
   }
@@ -752,8 +849,15 @@ export class K8sClientManager {
         return '/api/v1/nodes'
       case 'namespaces':
         return '/api/v1/namespaces'
-      default:
-        throw new Error(`Watch not supported for: ${query.resourceType}`)
+      default: {
+        if (!isCrKey(query.resourceType)) {
+          throw new Error(`Watch not supported for: ${query.resourceType}`)
+        }
+        const { group, version, plural } = parseCrKey(query.resourceType)
+        const base = `/apis/${group}/${version}/${plural}`
+        // The UI only sets a namespace for namespaced (CR) types.
+        return ns ? `/apis/${group}/${version}/namespaces/${ns}/${plural}` : base
+      }
     }
   }
 
