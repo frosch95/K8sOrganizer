@@ -10,9 +10,10 @@ import {
   Trash2,
   X,
 } from 'lucide-react'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { parse as parseYaml } from 'yaml'
 import type { monaco } from '../lib/monaco'
+import { overviewSections } from '../lib/overview'
 import { cn } from '../lib/utils'
 import { tabKey, useUiStore } from '../store/ui'
 import { EventList } from './EventList'
@@ -110,6 +111,12 @@ export function ResourceDetail() {
   })
 
   const yaml = draft ? draft.yaml : data ? JSON.stringify(data, null, 2) : ''
+
+  // Overview tab: key facts from the loaded resource (or the draft YAML).
+  const sections = useMemo(() => {
+    const source = draft ? parseYaml(draft.yaml) : data
+    return source ? overviewSections(selectedResourceType, source) : []
+  }, [draft, data, selectedResourceType])
 
   const logContainers = (
     (data as { spec?: { containers?: { name?: string }[] } } | undefined)?.spec?.containers ?? []
@@ -252,9 +259,10 @@ export function ResourceDetail() {
           </button>
         </div>
       )}
-      <Tabs defaultValue="yaml" className="flex h-full flex-col">
+      <Tabs defaultValue="overview" className="flex h-full flex-col">
         <div className="flex items-center gap-2 border-b border-line px-2">
           <TabsList>
+            <TabsTrigger value="overview">Overview</TabsTrigger>
             <TabsTrigger value="yaml">YAML</TabsTrigger>
             {selectedResourceType === 'pods' && <TabsTrigger value="logs">Logs</TabsTrigger>}
             <TabsTrigger value="events">Events</TabsTrigger>
@@ -306,6 +314,29 @@ export function ResourceDetail() {
             <span className="ml-2 text-ink-2">{activeTab.namespace}</span>
           )}
         </p>
+        <TabsContent value="overview" className="flex-1 overflow-auto p-4">
+          {isLoading && <p className="text-xs text-ink-2">Loading...</p>}
+          {error && <p className="text-xs text-error">Error: {(error as Error).message}</p>}
+          <div className="flex flex-col gap-4">
+            {sections.map((section) => (
+              <section key={section.title}>
+                <h4 className="pb-1 text-[10px] font-semibold uppercase tracking-wider text-ink-2">
+                  {section.title}
+                </h4>
+                <dl className="divide-y divide-line rounded-md border border-line">
+                  {section.entries.map((e) => (
+                    <div key={e.label} className="flex gap-3 px-3 py-1.5 text-xs">
+                      <dt className="w-36 shrink-0 text-ink-2">{e.label}</dt>
+                      <dd className="min-w-0 flex-1 truncate text-ink" title={e.value}>
+                        {e.value}
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+              </section>
+            ))}
+          </div>
+        </TabsContent>
         <TabsContent value="yaml" className="flex flex-col overflow-hidden">
           {isLoading && <p className="p-4 text-xs text-ink-2">Loading...</p>}
           {error && <p className="p-4 text-xs text-error">Error: {(error as Error).message}</p>}
