@@ -45,11 +45,16 @@ describe('palette tokens in style.css', () => {
       expect(contrast(t['--ink-2'], t['--bg-app'])).toBeGreaterThanOrEqual(AA)
     })
 
-    it(`${name}: accent passes WCAG AA on the app background`, () => {
+    it(`${name}: accent passes WCAG AA on app and active backgrounds`, () => {
       expect(contrast(t['--accent'], t['--bg-app'])).toBeGreaterThanOrEqual(AA)
+      expect(contrast(t['--accent'], t['--bg-active'])).toBeGreaterThanOrEqual(AA)
     })
 
-    for (const token of ['--ok', '--warn', '--error']) {
+    it(`${name}: info is a distinct hue from accent`, () => {
+      expect(t['--info']).not.toBe(t['--accent'])
+    })
+
+    for (const token of ['--ok', '--warn', '--error', '--info']) {
       it(`${name}: ${token} passes WCAG AA on panel and on its badge background`, () => {
         expect(contrast(t[token], t['--bg-panel'])).toBeGreaterThanOrEqual(AA)
         expect(contrast(t[token], badgeBg(t[token], t['--bg-panel']))).toBeGreaterThanOrEqual(AA)
