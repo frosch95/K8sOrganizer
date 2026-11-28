@@ -43,6 +43,7 @@ export interface ConnectionInfo {
 export type ResourceType =
   | 'pods'
   | 'deployments'
+  | 'replicasets'
   | 'services'
   | 'configmaps'
   | 'secrets'
