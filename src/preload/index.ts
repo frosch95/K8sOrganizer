@@ -1,5 +1,8 @@
 import type {
   ConnectionInfo,
+  HelmInstallArgs,
+  HelmReleaseDetail,
+  HelmReleaseInfo,
   KubeContextInfo,
   LogsChunkPayload,
   LogsEndedPayload,
@@ -34,6 +37,16 @@ const api = {
     streamId: string
   }): Promise<unknown> => ipcRenderer.invoke(IpcChannel.GetLogs, args),
   stopLogs: (streamId: string): Promise<null> => ipcRenderer.invoke(IpcChannel.StopLogs, streamId),
+  listHelmReleases: (namespace?: string): Promise<HelmReleaseInfo[]> =>
+    ipcRenderer.invoke(IpcChannel.ListHelmReleases, namespace),
+  helmReleaseDetail: (args: { name: string; namespace: string }): Promise<HelmReleaseDetail> =>
+    ipcRenderer.invoke(IpcChannel.HelmReleaseDetail, args),
+  helmInstall: (args: HelmInstallArgs): Promise<unknown> =>
+    ipcRenderer.invoke(IpcChannel.HelmInstall, args),
+  helmUpgrade: (args: HelmInstallArgs): Promise<unknown> =>
+    ipcRenderer.invoke(IpcChannel.HelmUpgrade, args),
+  helmUninstall: (args: { name: string; namespace: string }): Promise<unknown> =>
+    ipcRenderer.invoke(IpcChannel.HelmUninstall, args),
   startWatch: (query: ResourceQuery): void => ipcRenderer.send('k8s:watch:start', query),
   stopWatch: (): void => ipcRenderer.send('k8s:watch:stop'),
   onResourcesChanged: (cb: (payload: ResourcesChangedPayload) => void): (() => void) => {
