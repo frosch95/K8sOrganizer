@@ -49,6 +49,7 @@ export type ResourceType =
   | 'jobs'
   | 'cronjobs'
   | 'replicationcontrollers'
+  | 'ingresses'
   | 'services'
   | 'configmaps'
   | 'secrets'

@@ -4,6 +4,7 @@ import {
   BatchV1Api,
   CoreV1Api,
   KubeConfig,
+  NetworkingV1Api,
   VersionApi,
   Watch,
 } from '@kubernetes/client-node'
@@ -28,6 +29,7 @@ export class K8sClientManager {
   private core?: CoreV1Api
   private apps?: AppsV1Api
   private batch?: BatchV1Api
+  private networking?: NetworkingV1Api
   private connection: ConnectionInfo | null = null
   private watches = new Map<string, AbortController>()
   private logStreams = new Map<string, () => void>()
@@ -67,6 +69,7 @@ export class K8sClientManager {
     this.core = this.kc.makeApiClient(CoreV1Api)
     this.apps = this.kc.makeApiClient(AppsV1Api)
     this.batch = this.kc.makeApiClient(BatchV1Api)
+    this.networking = this.kc.makeApiClient(NetworkingV1Api)
 
     let version: string | undefined
     try {
@@ -92,6 +95,7 @@ export class K8sClientManager {
     this.core = undefined
     this.apps = undefined
     this.batch = undefined
+    this.networking = undefined
     this.connection = null
     this.onConnectionChanged?.(null)
   }
@@ -109,6 +113,11 @@ export class K8sClientManager {
   private requireBatch(): BatchV1Api {
     if (!this.batch) throw new Error('Not connected to a cluster')
     return this.batch
+  }
+
+  private requireNetworking(): NetworkingV1Api {
+    if (!this.networking) throw new Error('Not connected to a cluster')
+    return this.networking
   }
 
   async listNamespaces(): Promise<string[]> {
@@ -172,6 +181,10 @@ export class K8sClientManager {
         return namespace
           ? (await this.requireCore().listNamespacedReplicationController({ namespace })).items
           : (await this.requireCore().listReplicationControllerForAllNamespaces()).items
+      case 'ingresses':
+        return namespace
+          ? (await this.requireNetworking().listNamespacedIngress({ namespace })).items
+          : (await this.requireNetworking().listIngressForAllNamespaces()).items
       default:
         throw new Error(`Unsupported resource type: ${resourceType}`)
     }
@@ -245,6 +258,11 @@ export class K8sClientManager {
         })
       case 'replicationcontrollers':
         return await this.requireCore().readNamespacedReplicationController({
+          name,
+          namespace: namespace ?? 'default',
+        })
+      case 'ingresses':
+        return await this.requireNetworking().readNamespacedIngress({
           name,
           namespace: namespace ?? 'default',
         })
@@ -343,6 +361,12 @@ export class K8sClientManager {
           namespace: namespace ?? 'default',
         })
         return
+      case 'ingresses':
+        await this.requireNetworking().deleteNamespacedIngress({
+          name,
+          namespace: namespace ?? 'default',
+        })
+        return
       case 'namespaces':
         await this.requireCore().deleteNamespace({ name })
         return
@@ -429,6 +453,10 @@ export class K8sClientManager {
         return ns ? `/apis/batch/v1/namespaces/${ns}/cronjobs` : '/apis/batch/v1/cronjobs'
       case 'replicationcontrollers':
         return core('replicationcontrollers')
+      case 'ingresses':
+        return ns
+          ? `/apis/networking.k8s.io/v1/namespaces/${ns}/ingresses`
+          : '/apis/networking.k8s.io/v1/ingresses'
       case 'services':
         return core('services')
       case 'configmaps':
@@ -651,6 +679,7 @@ const KIND_TO_PLURAL: Record<string, string> = {
   job: 'jobs',
   cronjob: 'cronjobs',
   replicationcontroller: 'replicationcontrollers',
+  ingress: 'ingresses',
   service: 'services',
   configmap: 'configmaps',
   secret: 'secrets',
@@ -668,6 +697,7 @@ const RESOURCE_TYPE_TO_KIND: Record<ResourceType, string> = {
   jobs: 'Job',
   cronjobs: 'CronJob',
   replicationcontrollers: 'ReplicationController',
+  ingresses: 'Ingress',
   services: 'Service',
   configmaps: 'ConfigMap',
   secrets: 'Secret',
