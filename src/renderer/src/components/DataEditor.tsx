@@ -1,29 +1,49 @@
 import { useQueryClient } from '@tanstack/react-query'
 
-import { Inbox, Plus, Save, Trash2 } from 'lucide-react'
+import { Eye, EyeOff, Inbox, Plus, Save, Trash2 } from 'lucide-react'
 
 import { useEffect, useState } from 'react'
 
 import { stringify as stringifyYaml } from 'yaml'
 
-import { type DataEntry, dataToEntries, entriesToData, validateEntries } from '../lib/configmap'
+import {
+  type DataEntry,
+  dataToEntries,
+  entriesToData,
+  validateEntries,
+} from '../lib/keyvalue'
+import { base64Decode, base64Encode, isValidBase64 } from '../lib/secret'
 import { useT } from '../store/i18n'
 
 import { Badge } from './ui/badge'
 import { Button } from './ui/button'
 import { EmptyState } from './ui/empty-state'
 import { Input } from './ui/input'
+import { Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip'
+
+/** A form row: a data entry, a stable local id, and (for secrets) the encoding state. */
+interface Row extends DataEntry {
+  id: string
+  /** Secrets only: true while the textarea shows the plaintext (decoded) value. */
+  decoded: boolean
+}
+
+const toRows = (list: DataEntry[]): Row[] =>
+  list.map((e) => ({ ...e, id: crypto.randomUUID(), decoded: false }))
 
 /**
- * Form editor for a ConfigMap's `data` map. Saves via server-side apply
- * of the full updated resource YAML (same path as the YAML editor).
+ * Form editor for the `data` map of a ConfigMap or Secret. Secrets add a
+ * per-field toggle to show/edit the value decoded (plaintext) or encoded
+ * (base64); saving always writes base64 into `data`. Saves via server-side
+ * apply of the full updated resource YAML (same path as the YAML editor).
  */
-/** A form row: a data entry plus a stable local id for React keys. */
-type Row = DataEntry & { id: string }
-
-const toRows = (list: DataEntry[]): Row[] => list.map((e) => ({ ...e, id: crypto.randomUUID() }))
-
-export function ConfigMapDataEditor({ resource }: { resource: Record<string, unknown> }) {
+export function DataEditor({
+  resource,
+  secret = false,
+}: {
+  resource: Record<string, unknown>
+  secret?: boolean
+}) {
   const t = useT()
   const queryClient = useQueryClient()
   const [entries, setEntries] = useState<Row[]>(() => toRows(dataToEntries(resource.data)))
@@ -31,19 +51,34 @@ export function ConfigMapDataEditor({ resource }: { resource: Record<string, unk
   const [saved, setSaved] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  // Reset the form when another ConfigMap is selected.
+  // Reset the form when another resource is selected.
   useEffect(() => {
     setEntries(toRows(dataToEntries(resource.data)))
     setSaved(false)
     setError(null)
   }, [resource])
 
-  const hasBinaryData =
-    !!resource.binaryData && Object.keys(resource.binaryData as object).length > 0
+  const extraKey = secret ? 'stringData' : 'binaryData'
+  const hasExtra = !!resource[extraKey] && Object.keys(resource[extraKey] as object).length > 0
+  const extraNote = secret ? t('secret.stringDataNote') : t('configmap.binaryDataNote')
 
-  const updateEntry = (id: string, patch: Partial<DataEntry>) => {
+  const updateEntry = (id: string, patch: Partial<Row>) => {
     setEntries((prev) => prev.map((e) => (e.id === id ? { ...e, ...patch } : e)))
     setSaved(false)
+  }
+
+  const toggleEncoding = (row: Row) => {
+    if (!row.decoded) {
+      const plain = base64Decode(row.value)
+      if (plain === null) {
+        setError(t('secret.invalidBase64'))
+        return
+      }
+      setError(null)
+      updateEntry(row.id, { value: plain, decoded: true })
+    } else {
+      updateEntry(row.id, { value: base64Encode(row.value), decoded: false })
+    }
   }
 
   const validationError = validateEntries(entries)
@@ -57,16 +92,24 @@ export function ConfigMapDataEditor({ resource }: { resource: Record<string, unk
 
   const save = async () => {
     if (validationError) return
+    if (secret && entries.some((e) => !e.decoded && !isValidBase64(e.value))) {
+      setError(t('secret.invalidBase64'))
+      return
+    }
     setSaving(true)
     setError(null)
     try {
+      const data = entriesToData(
+        secret ? entries.map((e) => ({ key: e.key, value: e.decoded ? base64Encode(e.value) : e.value })) : entries,
+      )
       const next: Record<string, unknown> = { ...resource }
-      const data = entriesToData(entries)
       if (data) next.data = data
       else delete next.data
       await window.k8sorganizer.applyYaml(stringifyYaml(next))
       await queryClient.invalidateQueries({ queryKey: ['resource'] })
       await queryClient.invalidateQueries({ queryKey: ['resources'] })
+      // After saving, show the canonical (encoded) form again.
+      setEntries((prev) => prev.map((e) => ({ ...e, decoded: false })))
       setSaved(true)
     } catch (err) {
       setError((err as Error).message)
@@ -81,9 +124,7 @@ export function ConfigMapDataEditor({ resource }: { resource: Record<string, unk
         <span className="text-xs text-ink-2 tabular">
           {t('table.items', { count: entries.length })}
         </span>
-        {hasBinaryData && (
-          <Badge variant="info">{t('configmap.binaryDataNote')}</Badge>
-        )}
+        {hasExtra && <Badge variant="info">{extraNote}</Badge>}
         <div className="ml-auto flex items-center gap-2">
           {saved && <Badge variant="ok">{t('configmap.saved')}</Badge>}
           <Button
@@ -135,6 +176,7 @@ export function ConfigMapDataEditor({ resource }: { resource: Record<string, unk
                     className="text-[10px] font-semibold uppercase tracking-wider text-ink-2"
                   >
                     {t('configmap.value')}
+                    {secret && !entry.decoded && ' (base64)'}
                   </label>
                   <textarea
                     id={`cm-value-${entry.id}`}
@@ -145,6 +187,28 @@ export function ConfigMapDataEditor({ resource }: { resource: Record<string, unk
                     className="w-full overflow-x-auto whitespace-pre rounded-md border border-line bg-app px-2.5 py-1.5 font-mono text-xs text-ink focus-visible:outline-2 focus-visible:outline-accent"
                   />
                 </div>
+                {secret && (
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="mt-4 shrink-0"
+                        aria-label={entry.decoded ? t('secret.showEncoded') : t('secret.showDecoded')}
+                        onClick={() => toggleEncoding(entry)}
+                      >
+                        {entry.decoded ? (
+                          <EyeOff className="h-3.5 w-3.5" />
+                        ) : (
+                          <Eye className="h-3.5 w-3.5" />
+                        )}
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent>
+                      {entry.decoded ? t('secret.showEncoded') : t('secret.showDecoded')}
+                    </TooltipContent>
+                  </Tooltip>
+                )}
                 <Button
                   variant="ghost"
                   size="icon"
@@ -166,7 +230,10 @@ export function ConfigMapDataEditor({ resource }: { resource: Record<string, unk
           size="sm"
           className="mt-3"
           onClick={() => {
-            setEntries((prev) => [...prev, { id: crypto.randomUUID(), key: '', value: '' }])
+            setEntries((prev) => [
+              ...prev,
+              { id: crypto.randomUUID(), key: '', value: '', decoded: false },
+            ])
             setSaved(false)
           }}
         >

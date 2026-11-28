@@ -18,7 +18,7 @@ import { overviewSections } from '../lib/overview'
 import { cn } from '../lib/utils'
 import { useT } from '../store/i18n'
 import { tabKey, useUiStore } from '../store/ui'
-import { ConfigMapDataEditor } from './ConfigMapDataEditor'
+import { DataEditor } from './DataEditor'
 import { EventList } from './EventList'
 import { LogViewer } from './LogViewer'
 import { Badge } from './ui/badge'
@@ -269,7 +269,7 @@ export function ResourceDetail() {
         <div className="flex items-center gap-2 border-b border-line px-4 py-2">
           <TabsList className="px-0 pt-0">
             <TabsTrigger value="overview">{t('detail.tabOverview')}</TabsTrigger>
-            {selectedResourceType === 'configmaps' && (
+            {(selectedResourceType === 'configmaps' || selectedResourceType === 'secrets') && (
               <TabsTrigger value="data">{t('configmap.tab')}</TabsTrigger>
             )}
             <TabsTrigger value="yaml">{t('detail.tabYaml')}</TabsTrigger>
@@ -363,10 +363,13 @@ export function ResourceDetail() {
             ))}
           </div>
         </TabsContent>
-        {selectedResourceType === 'configmaps' && (
+        {(selectedResourceType === 'configmaps' || selectedResourceType === 'secrets') && (
           <TabsContent value="data" className="flex flex-col overflow-hidden">
             {activeTab && !draft && data ? (
-              <ConfigMapDataEditor resource={data as Record<string, unknown>} />
+              <DataEditor
+                resource={data as Record<string, unknown>}
+                secret={selectedResourceType === 'secrets'}
+              />
             ) : (
               <EmptyState
                 icon={Inbox}

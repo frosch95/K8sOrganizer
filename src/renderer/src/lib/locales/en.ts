@@ -158,4 +158,10 @@ export const en = {
     duplicateKey: 'Duplicate key: {key}',
     binaryDataNote: 'binaryData is only editable in the YAML tab.',
   },
+  secret: {
+    showDecoded: 'Show decoded value',
+    showEncoded: 'Show base64 value',
+    invalidBase64: 'Value is not valid base64',
+    stringDataNote: 'stringData is only editable in the YAML tab.',
+  },
 } as const
