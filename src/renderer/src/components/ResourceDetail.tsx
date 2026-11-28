@@ -326,9 +326,9 @@ export function ResourceDetail() {
                 <h4 className="pb-2 text-[10px] font-semibold uppercase tracking-wider text-ink-2">
                   {section.title}
                 </h4>
-                <dl className="divide-y divide-line/60">
+                <dl>
                   {section.entries.map((e) => (
-                    <div key={e.label} className="flex gap-3 py-2 text-xs first:pt-0 last:pb-0">
+                    <div key={e.label} className="flex gap-3 py-2 text-xs">
                       <dt className="w-36 shrink-0 text-ink-2">{e.label}</dt>
                       <dd className="min-w-0 flex-1 truncate text-ink" title={e.value}>
                         {e.value}
