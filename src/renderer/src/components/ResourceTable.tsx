@@ -653,7 +653,6 @@ export function ResourceTable() {
             role="grid"
             aria-label={`${selectedResourceType} table, arrow keys to navigate, enter to open`}
             onKeyDown={onTableKeyDown}
-            className="focus-visible:outline-2 focus-visible:outline-accent"
           >
             <TableHeader>
               <tr>
@@ -682,10 +681,17 @@ export function ResourceTable() {
                         name: item.metadata?.name ?? '',
                       })
                     }}
-                    className={`${isActiveTab ? 'relative bg-active before:absolute before:bottom-0 before:left-0 before:top-0 before:w-0.5 before:bg-accent' : ''} ${!isActiveTab && cursor === i ? 'bg-hover' : ''} ${cursor === i ? 'outline-1 -outline-offset-1 outline-accent/60' : ''}`}
+                    className={`${isActiveTab ? 'bg-active' : ''} ${!isActiveTab && cursor === i ? 'bg-hover' : ''} ${cursor === i ? 'outline-1 -outline-offset-1 outline-accent/60' : ''}`}
                   >
                     {row.map((cell, i) => (
-                      <TableCell key={columns[i]}>
+                      <TableCell
+                        key={columns[i]}
+                        className={
+                          i === 0 && isActiveTab
+                            ? 'relative before:absolute before:bottom-0 before:left-0 before:top-0 before:w-0.5 before:bg-accent'
+                            : undefined
+                        }
+                      >
                         {cell === 'STATUS' ? (
                           <Badge variant={status.variant}>{status.label}</Badge>
                         ) : (
