@@ -3,7 +3,7 @@ import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig, externalizeDepsPlugin } from 'electron-vite'
 
-export default defineConfig({
+export default defineConfig(() => ({
   main: {
     plugins: [externalizeDepsPlugin()],
     resolve: {
@@ -41,11 +41,12 @@ export default defineConfig({
       alias: [
         { find: '@renderer', replacement: resolve('src/renderer/src') },
         { find: '@shared', replacement: resolve('src/shared') },
-        // rolldown fails to resolve these worker subpath imports through the
-        // packages' exports maps; pin them to the real files and keep ?worker.
+        // The monaco-editor exports map does not resolve deep subpaths reliably
+        // (dev resolver and rolldown both fail); map the package prefix to its
+        // real directory instead. Bare 'monaco-editor' still uses its main.
         {
-          find: /^monaco-editor\/esm\/vs\/editor\/editor\.worker\.js(\?.*)?$/,
-          replacement: `${resolve('node_modules/monaco-editor/esm/vs/editor/editor.worker.js')}$1`,
+          find: /^monaco-editor\/(.*)$/,
+          replacement: `${resolve('node_modules/monaco-editor')}/$1`,
         },
       ],
     },
@@ -58,4 +59,4 @@ export default defineConfig({
       },
     },
   },
-})
+}))
