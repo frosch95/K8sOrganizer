@@ -8,6 +8,7 @@ import {
   Gauge,
   Layers,
   Network,
+  Package,
   Server,
   Shield,
 } from 'lucide-react'
@@ -93,9 +94,11 @@ export const RESOURCE_GROUPS: {
 export function Sidebar({ contexts }: { contexts: KubeContextInfo[] }) {
   const {
     connection,
+    view,
     selectedResourceType,
     setSelectedContext,
     setSelectedResourceType,
+    setView,
     setConnection,
   } = useUiStore()
 
@@ -183,7 +186,7 @@ export function Sidebar({ contexts }: { contexts: KubeContextInfo[] }) {
                       variant="ghost"
                       size="sm"
                       onClick={() => setSelectedResourceType(type)}
-                      className={`w-full justify-start ${selectedResourceType === type ? 'bg-active text-ink' : ''}`}
+                      className={`w-full justify-start ${selectedResourceType === type && view === 'resources' ? 'bg-active text-ink' : ''}`}
                     >
                       {label}
                     </Button>
@@ -191,6 +194,22 @@ export function Sidebar({ contexts }: { contexts: KubeContextInfo[] }) {
               </div>
             )
           })}
+        {connection && (
+          <div className="mb-2">
+            <p className="flex items-center gap-1.5 px-2 pb-1 text-[10px] font-semibold uppercase tracking-wider text-ink-2">
+              <Package className="h-3 w-3" />
+              Helm
+            </p>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setView('helm')}
+              className={`w-full justify-start ${view === 'helm' ? 'bg-active text-ink' : ''}`}
+            >
+              Releases
+            </Button>
+          </div>
+        )}
       </nav>
     </aside>
   )

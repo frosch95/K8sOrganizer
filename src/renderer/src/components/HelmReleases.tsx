@@ -1,0 +1,103 @@
+import type { HelmReleaseInfo } from '@shared/ipc'
+import { useQuery } from '@tanstack/react-query'
+import { Inbox } from 'lucide-react'
+import { useUiStore } from '../store/ui'
+import { Badge } from './ui/badge'
+import { EmptyState } from './ui/empty-state'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from './ui/table'
+
+type BadgeVariant = 'ok' | 'warn' | 'error' | 'info' | 'neutral'
+
+function statusBadge(status: string): { variant: BadgeVariant; label: string } {
+  if (status === 'deployed') return { variant: 'ok', label: status }
+  if (status === 'failed') return { variant: 'error', label: status }
+  if (status.startsWith('pending')) return { variant: 'warn', label: status }
+  if (status === 'uninstalled') return { variant: 'neutral', label: status }
+  return { variant: 'info', label: status }
+}
+
+const COLUMNS = ['Name', 'Namespace', 'Revision', 'Status', 'Chart', 'Updated', 'Age']
+
+function ageOf(updated?: string): string {
+  if (!updated) return '-'
+  return `${String(Math.floor((Date.now() - new Date(updated).getTime()) / 60000))}m`
+}
+
+export function HelmReleases() {
+  const { connection, setHelmRelease, helmRelease } = useUiStore()
+  const { data, error, isLoading } = useQuery({
+    queryKey: ['helm-releases'],
+    queryFn: () => window.k8sorganizer.listHelmReleases(),
+    enabled: !!connection,
+  })
+
+  if (!connection) {
+    return (
+      <EmptyState
+        icon={Inbox}
+        title="Not connected"
+        description="Select a cluster on the left to connect."
+      />
+    )
+  }
+
+  const releases = data ?? []
+  return (
+    <div className="flex h-full flex-col">
+      <div className="flex items-center gap-3 border-b border-line px-4 py-2">
+        <h2 className="text-sm font-semibold text-ink">Helm Releases</h2>
+        <span className="ml-auto text-xs text-ink-2 tabular">{releases.length} releases</span>
+      </div>
+      {isLoading && <p className="p-4 text-xs text-ink-2">Loading...</p>}
+      {error && <p className="p-4 text-xs text-error">Error: {(error as Error).message}</p>}
+      <div className="flex-1 overflow-auto">
+        {releases.length === 0 && !isLoading ? (
+          <EmptyState
+            icon={Inbox}
+            title="No helm releases"
+            description="No secrets with label owner=helm found in this cluster."
+          />
+        ) : (
+          <Table>
+            <TableHeader>
+              <tr>
+                {COLUMNS.map((c) => (
+                  <TableHead key={c}>{c}</TableHead>
+                ))}
+              </tr>
+            </TableHeader>
+            <TableBody>
+              {releases.map((r: HelmReleaseInfo) => {
+                const status = statusBadge(r.status)
+                const key = `${r.namespace}/${r.name}`
+                return (
+                  <TableRow
+                    key={key}
+                    onClick={() => setHelmRelease({ name: r.name, namespace: r.namespace })}
+                    className={
+                      helmRelease &&
+                      helmRelease.name === r.name &&
+                      helmRelease.namespace === r.namespace
+                        ? 'bg-active'
+                        : ''
+                    }
+                  >
+                    <TableCell>{r.name}</TableCell>
+                    <TableCell>{r.namespace}</TableCell>
+                    <TableCell>{r.revision}</TableCell>
+                    <TableCell>
+                      <Badge variant={status.variant}>{status.label}</Badge>
+                    </TableCell>
+                    <TableCell>{r.chart}</TableCell>
+                    <TableCell>{r.updated ? new Date(r.updated).toLocaleString() : '-'}</TableCell>
+                    <TableCell>{ageOf(r.updated)}</TableCell>
+                  </TableRow>
+                )
+              })}
+            </TableBody>
+          </Table>
+        )}
+      </div>
+    </div>
+  )
+}
