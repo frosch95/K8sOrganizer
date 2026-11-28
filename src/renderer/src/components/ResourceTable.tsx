@@ -1,10 +1,18 @@
 import type { ResourceQuery } from '@shared/ipc'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Inbox, Search, X } from 'lucide-react'
+import { ChevronDown, Inbox, Search, X } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { filterResources } from '../lib/filter'
 import { useUiStore } from '../store/ui'
 import { Badge } from './ui/badge'
+import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from './ui/dropdown-menu'
 import { EmptyState } from './ui/empty-state'
 import { Input } from './ui/input'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from './ui/table'
@@ -123,7 +131,7 @@ export function ResourceTable() {
   const { connection, selectedResourceType, selectedNamespace, setSelectedResource } = useUiStore()
   const queryClient = useQueryClient()
   const [search, setSearch] = useState('')
-  const [namespaceFilter, setNamespaceFilter] = useState('')
+  const [namespaceFilter, setNamespaceFilter] = useState<string[]>([])
 
   const query: ResourceQuery = useMemo(
     () => ({ resourceType: selectedResourceType, namespace: selectedNamespace ?? undefined }),
@@ -148,8 +156,11 @@ export function ResourceTable() {
   if (lastResourceType !== selectedResourceType) {
     setLastResourceType(selectedResourceType)
     setSearch('')
-    setNamespaceFilter('')
+    setNamespaceFilter([])
   }
+
+  const toggleNamespace = (ns: string) =>
+    setNamespaceFilter((prev) => (prev.includes(ns) ? prev.filter((n) => n !== ns) : [...prev, ns]))
 
   useEffect(() => {
     if (!connection) return
@@ -215,19 +226,43 @@ export function ResourceTable() {
           )}
         </div>
         {showNamespaceFilter && (
-          <select
-            aria-label="Filter by namespace"
-            value={namespaceFilter}
-            onChange={(e) => setNamespaceFilter(e.target.value)}
-            className="h-8 cursor-pointer rounded-md border border-line bg-panel px-2 text-xs text-ink focus-visible:outline-2 focus-visible:outline-accent"
-          >
-            <option value="">All namespaces</option>
-            {(namespaces ?? []).map((ns) => (
-              <option key={ns} value={ns}>
-                {ns}
-              </option>
-            ))}
-          </select>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button
+                type="button"
+                aria-label="Filter by namespace"
+                className="flex h-8 cursor-pointer items-center gap-1.5 rounded-md border border-line bg-panel px-2 text-xs text-ink hover:bg-hover focus-visible:outline-2 focus-visible:outline-accent"
+              >
+                <span className="max-w-40 truncate">
+                  {namespaceFilter.length === 0
+                    ? 'All namespaces'
+                    : namespaceFilter.length === 1
+                      ? namespaceFilter[0]
+                      : `${namespaceFilter.length} namespaces`}
+                </span>
+                <ChevronDown className="h-3.5 w-3.5 shrink-0 text-ink-2" />
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent>
+              <DropdownMenuLabel>Namespaces</DropdownMenuLabel>
+              <DropdownMenuCheckboxItem
+                checked={namespaceFilter.length === 0}
+                onCheckedChange={() => setNamespaceFilter([])}
+              >
+                All namespaces
+              </DropdownMenuCheckboxItem>
+              <DropdownMenuSeparator />
+              {(namespaces ?? []).map((ns) => (
+                <DropdownMenuCheckboxItem
+                  key={ns}
+                  checked={namespaceFilter.includes(ns)}
+                  onCheckedChange={() => toggleNamespace(ns)}
+                >
+                  {ns}
+                </DropdownMenuCheckboxItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
         )}
         <span className="ml-auto text-xs text-ink-2 tabular">
           {filtered.length === items.length

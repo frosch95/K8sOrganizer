@@ -25,6 +25,14 @@ types). Filtering is client-side over the watched snapshot
 the resource type changes; the item count shows "X of Y" while filtering.
 Not done (optional part of the ticket): status/label filters.
 
+## C2 — Multiselect namespace filter — DONE
+
+The namespace dropdown is now a Radix `DropdownMenu` with checkbox items
+(multiple namespaces selectable, menu stays open while toggling). The trigger
+button shows "All namespaces", the single name, or "N namespaces". State is a
+`string[]` in `ResourceTable`, filtering via `filterResources(items, search,
+namespaces)`.
+
 ## D — Multiple resources at once
 
 Tabs in the detail panel and/or split view, so several resources can be
