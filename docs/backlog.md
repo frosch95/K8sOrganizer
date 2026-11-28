@@ -154,3 +154,38 @@ Cluster / API:
 
 - J21 — CustomResourceDefinitions (`apiextensions.k8s.io/v1`) — DONE
 - J22 — CertificateSigningRequests (`certificates.k8s.io/v1`) — DONE
+
+## UI/UX polish — from the UI review (2026-11-28)
+
+Source: full code/UI/UX analysis plus web research on 2025/2026 standards
+(8px grid with 4px half-steps inside small components, WCAG AA contrast per
+theme, one accent color + semantic status colors, dense-but-consistent
+spacing for power-user tools). In rough priority order.
+
+- U1 — Light-theme badge text below WCAG AA. `ok`/`warn`/`error` on the panel
+  background measure only 3.0–3.4:1 in the light theme (AA requires 4.5:1).
+  Darken the status colors in the `.light` block of `style.css` (or raise the
+  badge background opacity from `/15` to `/20`) and re-check both themes.
+  Files: `src/renderer/src/style.css`, `components/ui/badge.tsx`.
+- U2 — More space where it helps most: EmptyState `p-8 gap-2` → `p-12 gap-3`
+  with icon `h-8` → `h-10`; Overview sections `p-3` → `p-4`, entries `py-2` →
+  `py-2.5`, label column `w-36` → `w-40`. Files: `components/ui/empty-state.tsx`,
+  `components/ResourceDetail.tsx`.
+- U3 — Table row height: cells `py-1.5` → `py-2` (header stays `py-2`) for
+  calmer rows and larger click targets. File: `components/ui/table.tsx`.
+- U4 — Remove the double border in the detail panel (wrapper `border-b` plus
+  `TabsList` `border-b`) and unify the header padding to `px-4 py-2.5`.
+  Files: `components/ResourceDetail.tsx`, `components/ui/tabs.tsx`.
+- U5 — Separate `info` from `accent` (both are the same blue today) with a
+  distinct hue (e.g. sky/cyan), and lighten `accent` on `bg-active` in the
+  dark theme (currently 4.6:1, borderline). File: `src/renderer/src/style.css`.
+- U6 — Replace magic numbers with consistent values/tokens: `ml-[13px]` in the
+  Sidebar, `w-56` search input, `max-w-32` tab labels, `max-w-40` namespace
+  trigger. Files: `components/Sidebar.tsx`, `components/ResourceTable.tsx`.
+- U7 — Enforce the 4px spacing scale everywhere: inline gaps `gap-1.5`,
+  component gaps `gap-2`, group gaps `gap-3`/`gap-4`, vertical section spacing
+  `mt-4`/`mt-6`; align Sidebar group spacing and the filter bar to it.
+  Files: all renderer components.
+- U8 — Separate the row states in the resource table: hover only `bg-hover`,
+  active tab `bg-active` + accent bar, keyboard cursor outline only (today
+  cursor and active styling mix). File: `components/ResourceTable.tsx`.
