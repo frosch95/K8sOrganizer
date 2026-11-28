@@ -10,32 +10,41 @@ const items = [
 
 describe('filterResources', () => {
   it('returns all items when no filter is set', () => {
-    expect(filterResources(items, '', '')).toHaveLength(4)
+    expect(filterResources(items, '', [])).toHaveLength(4)
   })
 
   it('filters by name substring, case-insensitive', () => {
-    const result = filterResources(items, 'NGINX', '')
+    const result = filterResources(items, 'NGINX', [])
     expect(result.map((i) => i.metadata?.name)).toEqual(['nginx-deployment-abc'])
   })
 
   it('ignores surrounding whitespace in the search term', () => {
-    expect(filterResources(items, '  postgres  ', '')).toHaveLength(1)
-    expect(filterResources(items, '   ', '')).toHaveLength(4)
+    expect(filterResources(items, '  postgres  ', [])).toHaveLength(1)
+    expect(filterResources(items, '   ', [])).toHaveLength(4)
   })
 
-  it('filters by exact namespace', () => {
-    const result = filterResources(items, '', 'default')
+  it('filters by a single namespace', () => {
+    const result = filterResources(items, '', ['default'])
     expect(result.map((i) => i.metadata?.name)).toEqual(['nginx-deployment-abc', 'postgres'])
   })
 
+  it('filters by multiple namespaces (multiselect)', () => {
+    const result = filterResources(items, '', ['default', 'web'])
+    expect(result.map((i) => i.metadata?.name)).toEqual([
+      'nginx-deployment-abc',
+      'web-frontend-1',
+      'postgres',
+    ])
+  })
+
   it('combines name and namespace filters', () => {
-    const result = filterResources(items, 'postgres', 'web')
+    const result = filterResources(items, 'postgres', ['web'])
     expect(result).toHaveLength(0)
-    expect(filterResources(items, 'web', 'web')).toHaveLength(1)
+    expect(filterResources(items, 'web', ['web'])).toHaveLength(1)
   })
 
   it('matches resources without a namespace only when no namespace filter is set', () => {
-    expect(filterResources(items, '', 'default').some((i) => i.metadata?.name === 'node-1')).toBe(
+    expect(filterResources(items, '', ['default']).some((i) => i.metadata?.name === 'node-1')).toBe(
       false,
     )
   })
