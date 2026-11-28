@@ -96,3 +96,54 @@ the stream closes, and all streams are stopped on disconnect.
 - The watch payload's fresh snapshot is used to close tabs whose resource no
   longer exists in the cluster, so external changes (kubectl delete/scale)
   are reflected in table and editor right away
+
+## More resource types — each resource is its own ticket
+
+Scope per ticket (same pattern for every entry): add the type to the
+`ResourceType` union in `src/shared/ipc.ts`, a sidebar entry in `Sidebar.tsx`,
+the `listResources`/`getResource`/`deleteResource`/`watchPath` cases plus
+`KIND_TO_PLURAL`/`RESOURCE_TYPE_TO_KIND` in `src/main/k8s/client.ts` (needs the
+API group path, e.g. `/apis/apps/v1/...`), columns/`statusBadge`/`rowFor` in
+`ResourceTable.tsx`, and a YAML template in `lib/templates.ts` (unless the type
+is not creatable via apply). Verify with the usual ritual (lint, typecheck,
+tests, build) against the test cluster.
+
+Workloads:
+
+- J1 — ReplicaSets (`apps/v1`) — PENDING
+- J2 — DaemonSets (`apps/v1`) — PENDING
+- J3 — StatefulSets (`apps/v1`) — PENDING
+- J4 — Jobs (`batch/v1`) — PENDING
+- J5 — CronJobs (`batch/v1`) — PENDING
+- J6 — ReplicationControllers (`core/v1`) — PENDING
+
+Network:
+
+- J7 — Ingresses (`networking.k8s.io/v1`) — PENDING
+- J8 — NetworkPolicies (`networking.k8s.io/v1`) — PENDING
+- J9 — Endpoints (`core/v1`) — PENDING
+
+Config & storage:
+
+- J10 — ServiceAccounts (`core/v1`) — PENDING
+- J11 — PersistentVolumes (`core/v1`) — PENDING
+- J12 — StorageClasses (`storage.k8s.io/v1`) — PENDING
+- J13 — ResourceQuotas (`core/v1`) — PENDING
+- J14 — LimitRanges (`core/v1`) — PENDING
+
+RBAC:
+
+- J15 — Roles (`rbac.authorization.k8s.io/v1`) — PENDING
+- J16 — RoleBindings (`rbac.authorization.k8s.io/v1`) — PENDING
+- J17 — ClusterRoles (`rbac.authorization.k8s.io/v1`) — PENDING
+- J18 — ClusterRoleBindings (`rbac.authorization.k8s.io/v1`) — PENDING
+
+Autoscaling & policy:
+
+- J19 — HorizontalPodAutoscalers (`autoscaling/v2`) — PENDING
+- J20 — PodDisruptionBudgets (`policy/v1`) — PENDING
+
+Cluster / API:
+
+- J21 — CustomResourceDefinitions (`apiextensions.k8s.io/v1`) — PENDING
+- J22 — CertificateSigningRequests (`certificates.k8s.io/v1`) — PENDING
