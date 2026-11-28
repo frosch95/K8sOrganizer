@@ -329,7 +329,9 @@ export function ResourceDetail() {
                 <dl>
                   {section.entries.map((e) => (
                     <div key={e.label} className="flex gap-3 py-2 text-xs">
-                      <dt className="w-36 shrink-0 text-ink-2">{e.label}</dt>
+                      <dt className="w-36 shrink-0 truncate text-ink-2" title={e.label}>
+                        {e.label}
+                      </dt>
                       <dd className="min-w-0 flex-1 truncate text-ink" title={e.value}>
                         {e.value}
                       </dd>
