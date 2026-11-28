@@ -133,10 +133,10 @@ Config & storage:
 
 RBAC:
 
-- J15 — Roles (`rbac.authorization.k8s.io/v1`) — PENDING
-- J16 — RoleBindings (`rbac.authorization.k8s.io/v1`) — PENDING
-- J17 — ClusterRoles (`rbac.authorization.k8s.io/v1`) — PENDING
-- J18 — ClusterRoleBindings (`rbac.authorization.k8s.io/v1`) — PENDING
+- J15 — Roles (`rbac.authorization.k8s.io/v1`) — DONE
+- J16 — RoleBindings (`rbac.authorization.k8s.io/v1`) — DONE
+- J17 — ClusterRoles (`rbac.authorization.k8s.io/v1`) — DONE
+- J18 — ClusterRoleBindings (`rbac.authorization.k8s.io/v1`) — DONE
 
 Autoscaling & policy:
 
