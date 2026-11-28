@@ -32,3 +32,8 @@ The action buttons above the YAML editor (Edit/Apply/Revert/Delete) overflow
 when the detail panel is narrow. Switch them to icon-only buttons and show an
 explanatory tooltip on hover (Tooltip component already exists in
 `components/ui/`).
+
+## B — Command palette (Ctrl+K) — DONE
+Implemented: global Ctrl+K/Cmd+K opens a cmdk palette in a Radix dialog with
+fuzzy search over resource types (navigate), kubeconfig contexts (connect)
+and theme toggle.
