@@ -26,9 +26,13 @@ function createWindow(): void {
   mainWindow.on('ready-to-show', () => mainWindow?.show())
 
   // Surface renderer console output and preload errors in the dev terminal.
-  mainWindow.webContents.on('console-message', (_e, _level, message) =>
-    console.log('[renderer]', message),
-  )
+  // Electron >= 45 passes a single WebContentsConsoleMessageEventParams object.
+  mainWindow.webContents.on('console-message', (event) => {
+    const { level, message } = event
+    const line = `[renderer] ${message}`
+    if (level === 'error') console.error(line)
+    else console.log(line)
+  })
   mainWindow.webContents.on('preload-error', (_e, preloadPath, error) =>
     console.error('[preload-error]', preloadPath, error),
   )
