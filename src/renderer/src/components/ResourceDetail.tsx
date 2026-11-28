@@ -1,5 +1,16 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Bell, FileText, MousePointerClick, Pencil, RotateCcw, Save, Trash2, X } from 'lucide-react'
+import {
+  Bell,
+  ChevronLeft,
+  ChevronRight,
+  FileText,
+  MousePointerClick,
+  Pencil,
+  RotateCcw,
+  Save,
+  Trash2,
+  X,
+} from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { parse as parseYaml } from 'yaml'
 import type { monaco } from '../lib/monaco'
@@ -63,6 +74,11 @@ export function ResourceDetail() {
   const [applying, setApplying] = useState(false)
   const [applyError, setApplyError] = useState<string | null>(null)
   const [deleteError, setDeleteError] = useState<string | null>(null)
+  const tabBarRef = useRef<HTMLDivElement>(null)
+
+  const scrollTabs = (direction: 'left' | 'right') => {
+    tabBarRef.current?.scrollBy({ left: direction === 'left' ? -240 : 240, behavior: 'smooth' })
+  }
   const editorRef = useRef<monaco.editor.IStandaloneCodeEditor | null>(null)
   const queryClient = useQueryClient()
 
@@ -152,37 +168,58 @@ export function ResourceDetail() {
   return (
     <div className="flex h-full flex-col bg-panel">
       {!draft && tabs.length > 0 && (
-        <div className="flex items-center gap-1 overflow-x-auto border-b border-line px-2 py-1">
-          {tabs.map((tab) => {
-            const isActive = tabKey(tab) === selectedKey
-            return (
-              <div
-                key={tabKey(tab)}
-                className={cn(
-                  'flex shrink-0 items-center gap-0.5 rounded-md border px-1.5 py-0.5 text-xs',
-                  isActive
-                    ? 'border-line bg-active text-ink'
-                    : 'border-transparent text-ink-2 hover:bg-hover hover:text-ink',
-                )}
-              >
-                <button
-                  type="button"
-                  onClick={() => setActiveTab(tab)}
-                  className="max-w-32 cursor-pointer truncate"
+        <div className="flex items-center gap-1 border-b border-line py-1 pl-1 pr-2">
+          <button
+            type="button"
+            aria-label="Scroll tabs left"
+            onClick={() => scrollTabs('left')}
+            className="shrink-0 cursor-pointer rounded p-0.5 text-ink-2 hover:bg-hover hover:text-ink"
+          >
+            <ChevronLeft className="h-3.5 w-3.5" />
+          </button>
+          <div
+            ref={tabBarRef}
+            className="flex flex-1 items-center gap-1 overflow-x-hidden scroll-smooth"
+          >
+            {tabs.map((tab) => {
+              const isActive = tabKey(tab) === selectedKey
+              return (
+                <div
+                  key={tabKey(tab)}
+                  className={cn(
+                    'flex shrink-0 items-center gap-0.5 rounded-md border px-1.5 py-0.5 text-xs',
+                    isActive
+                      ? 'border-line bg-active text-ink'
+                      : 'border-transparent text-ink-2 hover:bg-hover hover:text-ink',
+                  )}
                 >
-                  {tab.name}
-                </button>
-                <button
-                  type="button"
-                  aria-label={`Close tab ${tab.name}`}
-                  onClick={() => closeTab(tab)}
-                  className="cursor-pointer rounded p-0.5 hover:bg-line"
-                >
-                  <X className="h-3 w-3" />
-                </button>
-              </div>
-            )
-          })}
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab(tab)}
+                    className="max-w-32 cursor-pointer truncate"
+                  >
+                    {tab.name}
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`Close tab ${tab.name}`}
+                    onClick={() => closeTab(tab)}
+                    className="cursor-pointer rounded p-0.5 hover:bg-line"
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                </div>
+              )
+            })}
+          </div>
+          <button
+            type="button"
+            aria-label="Scroll tabs right"
+            onClick={() => scrollTabs('right')}
+            className="shrink-0 cursor-pointer rounded p-0.5 text-ink-2 hover:bg-hover hover:text-ink"
+          >
+            <ChevronRight className="h-3.5 w-3.5" />
+          </button>
         </div>
       )}
       <Tabs defaultValue="yaml" className="flex h-full flex-col">
