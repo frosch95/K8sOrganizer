@@ -52,13 +52,12 @@ export const RESOURCE_GROUPS: {
     ],
   },
   {
-    label: 'Config & Storage',
+    label: 'Config',
     icon: Database,
     types: [
       { type: 'configmaps', label: 'ConfigMaps' },
       { type: 'secrets', label: 'Secrets' },
       { type: 'serviceaccounts', label: 'ServiceAccounts' },
-      { type: 'storageclasses', label: 'StorageClasses' },
       { type: 'resourcequotas', label: 'ResourceQuotas' },
       { type: 'limitranges', label: 'LimitRanges' },
     ],
@@ -67,6 +66,7 @@ export const RESOURCE_GROUPS: {
     label: 'Storage',
     icon: HardDrive,
     types: [
+      { type: 'storageclasses', label: 'StorageClasses' },
       { type: 'persistentvolumeclaims', label: 'PVCs' },
       { type: 'persistentvolumes', label: 'PersistentVolumes' },
     ],
