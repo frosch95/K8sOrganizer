@@ -1,10 +1,14 @@
 import type { HelmReleaseInfo } from '@shared/ipc'
 import { useQuery } from '@tanstack/react-query'
-import { Inbox } from 'lucide-react'
+import { Inbox, Plus } from 'lucide-react'
+import { useState } from 'react'
 import { useUiStore } from '../store/ui'
+import { HelmInstallDialog } from './HelmInstallDialog'
 import { Badge } from './ui/badge'
+import { Button } from './ui/button'
 import { EmptyState } from './ui/empty-state'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from './ui/table'
+import { Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip'
 
 type BadgeVariant = 'ok' | 'warn' | 'error' | 'info' | 'neutral'
 
@@ -25,6 +29,7 @@ function ageOf(updated?: string): string {
 
 export function HelmReleases() {
   const { connection, setHelmRelease, helmRelease } = useUiStore()
+  const [installOpen, setInstallOpen] = useState(false)
   const { data, error, isLoading } = useQuery({
     queryKey: ['helm-releases'],
     queryFn: () => window.k8sorganizer.listHelmReleases(),
@@ -46,8 +51,23 @@ export function HelmReleases() {
     <div className="flex h-full flex-col">
       <div className="flex items-center gap-3 border-b border-line px-4 py-2">
         <h2 className="text-sm font-semibold text-ink">Helm Releases</h2>
-        <span className="ml-auto text-xs text-ink-2 tabular">{releases.length} releases</span>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="ml-auto h-6 w-6"
+              onClick={() => setInstallOpen(true)}
+              aria-label="Install helm release"
+            >
+              <Plus className="h-3.5 w-3.5" />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent>Install release</TooltipContent>
+        </Tooltip>
+        <span className="text-xs text-ink-2 tabular">{releases.length} releases</span>
       </div>
+      <HelmInstallDialog open={installOpen} onOpenChange={setInstallOpen} mode="install" />
       {isLoading && <p className="p-4 text-xs text-ink-2">Loading...</p>}
       {error && <p className="p-4 text-xs text-error">Error: {(error as Error).message}</p>}
       <div className="flex-1 overflow-auto">

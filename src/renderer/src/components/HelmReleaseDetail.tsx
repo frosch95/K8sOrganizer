@@ -1,15 +1,33 @@
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useUiStore } from '../store/ui'
+import { HelmInstallDialog } from './HelmInstallDialog'
 import { Badge } from './ui/badge'
+import { Button } from './ui/button'
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from './ui/tabs'
 import { YamlEditor } from './YamlEditor'
 
 type Tab = 'manifest' | 'values' | 'history' | 'notes'
 
 export function HelmReleaseDetail() {
-  const { helmRelease } = useUiStore()
+  const { helmRelease, setHelmRelease } = useUiStore()
+  const queryClient = useQueryClient()
   const [tab, setTab] = useState<Tab>('manifest')
+  const [upgradeOpen, setUpgradeOpen] = useState(false)
+  const [uninstallOpen, setUninstallOpen] = useState(false)
+
+  const uninstall = useMutation({
+    mutationFn: () =>
+      window.k8sorganizer.helmUninstall({
+        name: helmRelease?.name ?? '',
+        namespace: helmRelease?.namespace ?? '',
+      }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['helm-releases'] })
+      setHelmRelease(null)
+    },
+  })
 
   const { data, error, isLoading } = useQuery({
     queryKey: ['helm-detail', helmRelease?.namespace, helmRelease?.name],
@@ -41,7 +59,46 @@ export function HelmReleaseDetail() {
             {data.appVersion ? ` · app ${data.appVersion}` : ''}
           </p>
         )}
+        <div className="mt-2 flex gap-2">
+          <Button size="sm" variant="ghost" onClick={() => setUpgradeOpen(true)}>
+            Upgrade
+          </Button>
+          <Button size="sm" variant="danger" onClick={() => setUninstallOpen(true)}>
+            Uninstall
+          </Button>
+        </div>
+        {uninstall.error && (
+          <p className="mt-1 text-xs text-error">{(uninstall.error as Error).message}</p>
+        )}
       </div>
+      <HelmInstallDialog
+        open={upgradeOpen}
+        onOpenChange={setUpgradeOpen}
+        mode="upgrade"
+        initial={{ name: helmRelease.name, namespace: helmRelease.namespace, chart: '' }}
+      />
+      <Dialog open={uninstallOpen} onOpenChange={setUninstallOpen}>
+        <DialogContent>
+          <DialogTitle>Uninstall {helmRelease.name}</DialogTitle>
+          <DialogDescription>
+            This removes all resources of release {helmRelease.namespace}/{helmRelease.name} from
+            the cluster.
+          </DialogDescription>
+          <div className="mt-4 flex justify-end gap-2">
+            <Button variant="ghost" size="sm" onClick={() => setUninstallOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              variant="danger"
+              size="sm"
+              disabled={uninstall.isPending}
+              onClick={() => uninstall.mutate()}
+            >
+              {uninstall.isPending ? 'Uninstalling...' : 'Uninstall'}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
       {isLoading && <p className="p-4 text-xs text-ink-2">Loading...</p>}
       {error && <p className="p-4 text-xs text-error">Error: {(error as Error).message}</p>}
       {data && (
