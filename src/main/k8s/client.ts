@@ -185,6 +185,10 @@ export class K8sClientManager {
         return namespace
           ? (await this.requireNetworking().listNamespacedIngress({ namespace })).items
           : (await this.requireNetworking().listIngressForAllNamespaces()).items
+      case 'networkpolicies':
+        return namespace
+          ? (await this.requireNetworking().listNamespacedNetworkPolicy({ namespace })).items
+          : (await this.requireNetworking().listNetworkPolicyForAllNamespaces()).items
       default:
         throw new Error(`Unsupported resource type: ${resourceType}`)
     }
@@ -263,6 +267,11 @@ export class K8sClientManager {
         })
       case 'ingresses':
         return await this.requireNetworking().readNamespacedIngress({
+          name,
+          namespace: namespace ?? 'default',
+        })
+      case 'networkpolicies':
+        return await this.requireNetworking().readNamespacedNetworkPolicy({
           name,
           namespace: namespace ?? 'default',
         })
@@ -367,6 +376,12 @@ export class K8sClientManager {
           namespace: namespace ?? 'default',
         })
         return
+      case 'networkpolicies':
+        await this.requireNetworking().deleteNamespacedNetworkPolicy({
+          name,
+          namespace: namespace ?? 'default',
+        })
+        return
       case 'namespaces':
         await this.requireCore().deleteNamespace({ name })
         return
@@ -457,6 +472,10 @@ export class K8sClientManager {
         return ns
           ? `/apis/networking.k8s.io/v1/namespaces/${ns}/ingresses`
           : '/apis/networking.k8s.io/v1/ingresses'
+      case 'networkpolicies':
+        return ns
+          ? `/apis/networking.k8s.io/v1/namespaces/${ns}/networkpolicies`
+          : '/apis/networking.k8s.io/v1/networkpolicies'
       case 'services':
         return core('services')
       case 'configmaps':
@@ -680,6 +699,7 @@ const KIND_TO_PLURAL: Record<string, string> = {
   cronjob: 'cronjobs',
   replicationcontroller: 'replicationcontrollers',
   ingress: 'ingresses',
+  networkpolicy: 'networkpolicies',
   service: 'services',
   configmap: 'configmaps',
   secret: 'secrets',
@@ -698,6 +718,7 @@ const RESOURCE_TYPE_TO_KIND: Record<ResourceType, string> = {
   cronjobs: 'CronJob',
   replicationcontrollers: 'ReplicationController',
   ingresses: 'Ingress',
+  networkpolicies: 'NetworkPolicy',
   services: 'Service',
   configmaps: 'ConfigMap',
   secrets: 'Secret',
