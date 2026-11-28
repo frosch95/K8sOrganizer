@@ -141,6 +141,10 @@ export class K8sClientManager {
         return namespace
           ? (await this.requireApps().listNamespacedDaemonSet({ namespace })).items
           : (await this.requireApps().listDaemonSetForAllNamespaces()).items
+      case 'statefulsets':
+        return namespace
+          ? (await this.requireApps().listNamespacedStatefulSet({ namespace })).items
+          : (await this.requireApps().listStatefulSetForAllNamespaces()).items
       default:
         throw new Error(`Unsupported resource type: ${resourceType}`)
     }
@@ -194,6 +198,11 @@ export class K8sClientManager {
         })
       case 'daemonsets':
         return await this.requireApps().readNamespacedDaemonSet({
+          name,
+          namespace: namespace ?? 'default',
+        })
+      case 'statefulsets':
+        return await this.requireApps().readNamespacedStatefulSet({
           name,
           namespace: namespace ?? 'default',
         })
@@ -264,6 +273,12 @@ export class K8sClientManager {
         return
       case 'daemonsets':
         await this.requireApps().deleteNamespacedDaemonSet({
+          name,
+          namespace: namespace ?? 'default',
+        })
+        return
+      case 'statefulsets':
+        await this.requireApps().deleteNamespacedStatefulSet({
           name,
           namespace: namespace ?? 'default',
         })
@@ -346,6 +361,8 @@ export class K8sClientManager {
         return ns ? `/apis/apps/v1/namespaces/${ns}/replicasets` : '/apis/apps/v1/replicasets'
       case 'daemonsets':
         return ns ? `/apis/apps/v1/namespaces/${ns}/daemonsets` : '/apis/apps/v1/daemonsets'
+      case 'statefulsets':
+        return ns ? `/apis/apps/v1/namespaces/${ns}/statefulsets` : '/apis/apps/v1/statefulsets'
       case 'services':
         return core('services')
       case 'configmaps':
@@ -564,6 +581,7 @@ const KIND_TO_PLURAL: Record<string, string> = {
   deployment: 'deployments',
   replicaset: 'replicasets',
   daemonset: 'daemonsets',
+  statefulset: 'statefulsets',
   service: 'services',
   configmap: 'configmaps',
   secret: 'secrets',
@@ -577,6 +595,7 @@ const RESOURCE_TYPE_TO_KIND: Record<ResourceType, string> = {
   deployments: 'Deployment',
   replicasets: 'ReplicaSet',
   daemonsets: 'DaemonSet',
+  statefulsets: 'StatefulSet',
   services: 'Service',
   configmaps: 'ConfigMap',
   secrets: 'Secret',
