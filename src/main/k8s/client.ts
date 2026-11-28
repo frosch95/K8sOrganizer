@@ -213,6 +213,18 @@ export class K8sClientManager {
           namespace: namespace ?? 'default',
         })
         return
+      case 'namespaces':
+        await this.requireCore().deleteNamespace({ name })
+        return
+      case 'persistentvolumeclaims':
+        await this.requireCore().deleteNamespacedPersistentVolumeClaim({
+          name,
+          namespace: namespace ?? 'default',
+        })
+        return
+      case 'nodes':
+        await this.requireCore().deleteNode({ name })
+        return
       default:
         throw new Error(`Delete not supported for: ${resourceType}`)
     }
