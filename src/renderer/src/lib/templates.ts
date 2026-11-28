@@ -87,6 +87,20 @@ spec:
         - name: app
           image: nginx:latest
 `,
+  jobs: `apiVersion: batch/v1
+kind: Job
+metadata:
+  name: my-job
+  namespace: default
+spec:
+  backoffLimit: 3
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: app
+          image: nginx:latest
+`,
   services: `apiVersion: v1
 kind: Service
 metadata:
