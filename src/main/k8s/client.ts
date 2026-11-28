@@ -197,6 +197,8 @@ export class K8sClientManager {
         return namespace
           ? (await this.requireCore().listNamespacedServiceAccount({ namespace })).items
           : (await this.requireCore().listServiceAccountForAllNamespaces()).items
+      case 'persistentvolumes':
+        return (await this.requireCore().listPersistentVolume()).items
       default:
         throw new Error(`Unsupported resource type: ${resourceType}`)
     }
@@ -293,6 +295,8 @@ export class K8sClientManager {
           name,
           namespace: namespace ?? 'default',
         })
+      case 'persistentvolumes':
+        return await this.requireCore().readPersistentVolume({ name })
       default:
         throw new Error(`Unsupported resource type: ${resourceType}`)
     }
@@ -412,6 +416,9 @@ export class K8sClientManager {
           namespace: namespace ?? 'default',
         })
         return
+      case 'persistentvolumes':
+        await this.requireCore().deletePersistentVolume({ name })
+        return
       case 'namespaces':
         await this.requireCore().deleteNamespace({ name })
         return
@@ -510,6 +517,8 @@ export class K8sClientManager {
         return core('endpoints')
       case 'serviceaccounts':
         return core('serviceaccounts')
+      case 'persistentvolumes':
+        return '/api/v1/persistentvolumes'
       case 'services':
         return core('services')
       case 'configmaps':
@@ -736,6 +745,7 @@ const KIND_TO_PLURAL: Record<string, string> = {
   networkpolicy: 'networkpolicies',
   endpoints: 'endpoints',
   serviceaccount: 'serviceaccounts',
+  persistentvolume: 'persistentvolumes',
   service: 'services',
   configmap: 'configmaps',
   secret: 'secrets',
@@ -757,6 +767,7 @@ const RESOURCE_TYPE_TO_KIND: Record<ResourceType, string> = {
   networkpolicies: 'NetworkPolicy',
   endpoints: 'Endpoints',
   serviceaccounts: 'ServiceAccount',
+  persistentvolumes: 'PersistentVolume',
   services: 'Service',
   configmaps: 'ConfigMap',
   secrets: 'Secret',

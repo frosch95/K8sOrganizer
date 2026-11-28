@@ -53,6 +53,7 @@ export type ResourceType =
   | 'networkpolicies'
   | 'endpoints'
   | 'serviceaccounts'
+  | 'persistentvolumes'
   | 'services'
   | 'configmaps'
   | 'secrets'
