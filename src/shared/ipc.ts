@@ -55,6 +55,8 @@ export type ResourceType =
   | 'serviceaccounts'
   | 'persistentvolumes'
   | 'storageclasses'
+  | 'resourcequotas'
+  | 'limitranges'
   | 'services'
   | 'configmaps'
   | 'secrets'
