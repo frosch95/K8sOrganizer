@@ -48,13 +48,12 @@
   --color-info: var(--info);
 }
 
-/* Keyboard focus ring in the theme's accent color. Without this, focusable
-   elements without their own focus-visible style get the UA default ring,
-   which is light and glaring in dark mode. Utilities like
-   focus-visible:outline-2 have higher specificity and keep their styling. */
+/* No visible focus ring on any element (explicit product decision). The
+   !important also overrides component-level focus-visible utilities and
+   Monaco's own focus outlines. */
+:focus,
 :focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
+  outline: none !important;
 }
 
 html,
