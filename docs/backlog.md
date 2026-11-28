@@ -110,7 +110,7 @@ tests, build) against the test cluster.
 
 Workloads:
 
-- J1 — ReplicaSets (`apps/v1`) — PENDING
+- J1 — ReplicaSets (`apps/v1`) — DONE
 - J2 — DaemonSets (`apps/v1`) — PENDING
 - J3 — StatefulSets (`apps/v1`) — PENDING
 - J4 — Jobs (`batch/v1`) — PENDING

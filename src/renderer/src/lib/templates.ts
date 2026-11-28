@@ -30,6 +30,25 @@ spec:
         - name: app
           image: nginx:latest
 `,
+  replicasets: `apiVersion: apps/v1
+kind: ReplicaSet
+metadata:
+  name: my-replicaset
+  namespace: default
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: my-app
+  template:
+    metadata:
+      labels:
+        app: my-app
+    spec:
+      containers:
+        - name: app
+          image: nginx:latest
+`,
   services: `apiVersion: v1
 kind: Service
 metadata:
