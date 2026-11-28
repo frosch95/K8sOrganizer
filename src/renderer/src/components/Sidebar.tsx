@@ -17,6 +17,7 @@ import {
   Shield,
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { buildNavEntries, collapseKeyFor } from '../lib/nav'
 import { type CrdEntry, useUiStore } from '../store/ui'
 import { Badge } from './ui/badge'
 import { Button } from './ui/button'
@@ -170,27 +171,13 @@ export function Sidebar({ contexts }: { contexts: KubeContextInfo[] }) {
   const toggleGroup = (label: string) =>
     setCollapsed((prev) => ({ ...prev, [label]: !prev[label] }))
 
-  // Flat list of visible nav entries (groups + their expanded types + helm),
-  // used for arrow-key navigation with a moving cursor.
-  const navEntries = useMemo(() => {
-    if (!connection) return []
-    const entries: (
-      | { kind: 'group'; key: string; label: string }
-      | { kind: 'type'; key: string; type: ResourceType }
-      | { kind: 'helm'; key: string }
-      | { kind: 'cr'; key: string; crd: CrdEntry }
-    )[] = []
-    for (const group of RESOURCE_GROUPS) {
-      entries.push({ kind: 'group', key: `group:${group.label}`, label: group.label })
-      if (!collapsed[group.label]) {
-        for (const t of group.types)
-          entries.push({ kind: 'type', key: `type:${t.type}`, type: t.type })
-      }
-    }
-    entries.push({ kind: 'helm', key: 'helm' })
-    for (const crd of crds) entries.push({ kind: 'cr', key: crd.key, crd })
-    return entries
-  }, [connection, collapsed, crds])
+  // Flat list of visible nav entries in render order, used for arrow-key
+  // navigation with a moving cursor.
+  const navEntries = useMemo(
+    () => (connection ? buildNavEntries(RESOURCE_GROUPS, collapsed, crByApiVersion) : []),
+    [connection, collapsed, crByApiVersion],
+  )
+  const helmCollapsed = collapsed.helm ?? false
 
   const [cursor, setCursor] = useState(0)
   const entryRefs = useRef(new Map<number, HTMLElement | null>(new Map()))
@@ -219,16 +206,17 @@ export function Sidebar({ contexts }: { contexts: KubeContextInfo[] }) {
       })
     } else if (e.key === 'Enter' && entry) {
       e.preventDefault()
-      if (entry.kind === 'group') toggleGroup(entry.label)
+      const key = collapseKeyFor(entry)
+      if (key !== null) toggleGroup(key)
       else if (entry.kind === 'type') setSelectedResourceType(entry.type)
       else if (entry.kind === 'cr') setSelectedResourceType(entry.key as ResourceType)
       else setView('helm')
-    } else if (e.key === 'ArrowRight' && entry?.kind === 'group') {
-      e.preventDefault()
-      setCollapsed((prev) => ({ ...prev, [entry.label]: false }))
-    } else if (e.key === 'ArrowLeft' && entry?.kind === 'group') {
-      e.preventDefault()
-      setCollapsed((prev) => ({ ...prev, [entry.label]: true }))
+    } else if ((e.key === 'ArrowRight' || e.key === 'ArrowLeft') && entry) {
+      const key = collapseKeyFor(entry)
+      if (key !== null) {
+        e.preventDefault()
+        setCollapsed((prev) => ({ ...prev, [key]: e.key === 'ArrowLeft' }))
+      }
     }
   }
 
@@ -344,56 +332,96 @@ export function Sidebar({ contexts }: { contexts: KubeContextInfo[] }) {
               <p className="px-2 py-1 text-[11px] font-semibold uppercase tracking-wider text-ink">
                 Custom Resources
               </p>
-              {crByApiVersion.map(([apiVersion, entries]) => (
-                <div key={apiVersion} className="ml-3 border-l border-line pl-1">
-                  <p className="px-2 pb-0.5 pt-1 text-[10px] font-medium text-ink-2">
-                    {apiVersion}
-                  </p>
-                  {entries.map((crd) => {
-                    const active = selectedResourceType === crd.key && view === 'resources'
-                    const idx = entryIndex('cr', `${crd.group}/${crd.version}/${crd.plural}`)
-                    return (
-                      <Button
-                        key={crd.key}
-                        variant="ghost"
-                        size="sm"
-                        ref={(el) => setEntryRef(idx, el)}
-                        tabIndex={cursor === idx ? 0 : -1}
-                        onClick={() => {
-                          setCursor(idx)
-                          setSelectedResourceType(crd.key as ResourceType)
-                        }}
-                        className={`w-full justify-start pl-3 ${active ? 'bg-active text-ink' : ''} ${active ? 'relative before:absolute before:bottom-0 before:left-0 before:top-0 before:w-0.5 before:bg-accent' : ''} ${cursor === idx && !active ? 'bg-hover outline-1 -outline-offset-1 outline-accent/60' : ''}`}
-                      >
-                        {crd.kind}
-                      </Button>
-                    )
-                  })}
-                </div>
-              ))}
+              {crByApiVersion.map(([apiVersion, entries]) => {
+                const isCollapsed = collapsed[`cr:${apiVersion}`] ?? false
+                const groupIdx = entryIndex('crGroup', apiVersion)
+                return (
+                  <div key={apiVersion}>
+                    <button
+                      type="button"
+                      ref={(el) => setEntryRef(groupIdx, el)}
+                      tabIndex={cursor === groupIdx ? 0 : -1}
+                      onClick={() => {
+                        setCursor(groupIdx)
+                        toggleGroup(`cr:${apiVersion}`)
+                      }}
+                      aria-expanded={!isCollapsed}
+                      className={`flex w-full cursor-pointer items-center gap-1.5 px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-ink-2 hover:text-ink ${cursor === groupIdx ? 'bg-hover outline-1 -outline-offset-1 outline-accent/60' : ''}`}
+                    >
+                      {isCollapsed ? (
+                        <ChevronRight className="h-3 w-3 shrink-0" />
+                      ) : (
+                        <ChevronDown className="h-3 w-3 shrink-0" />
+                      )}
+                      {apiVersion}
+                    </button>
+                    {!isCollapsed && (
+                      <div className="ml-3 border-l border-line pl-1">
+                        {entries.map((crd) => {
+                          const active = selectedResourceType === crd.key && view === 'resources'
+                          const idx = entryIndex('cr', `${crd.group}/${crd.version}/${crd.plural}`)
+                          return (
+                            <Button
+                              key={crd.key}
+                              variant="ghost"
+                              size="sm"
+                              ref={(el) => setEntryRef(idx, el)}
+                              tabIndex={cursor === idx ? 0 : -1}
+                              onClick={() => {
+                                setCursor(idx)
+                                setSelectedResourceType(crd.key as ResourceType)
+                              }}
+                              className={`w-full justify-start pl-3 ${active ? 'bg-active text-ink' : ''} ${active ? 'relative before:absolute before:bottom-0 before:left-0 before:top-0 before:w-0.5 before:bg-accent' : ''} ${cursor === idx && !active ? 'bg-hover outline-1 -outline-offset-1 outline-accent/60' : ''}`}
+                            >
+                              {crd.kind}
+                            </Button>
+                          )
+                        })}
+                      </div>
+                    )}
+                  </div>
+                )
+              })}
             </div>
           )}
           {connection && (
             <div className="mt-4">
-              <p className="flex items-center gap-1.5 px-2 py-1 text-[11px] font-semibold uppercase tracking-wider text-ink">
+              <button
+                type="button"
+                ref={(el) => setEntryRef(entryIndex('helmGroup', 'helm'), el)}
+                tabIndex={cursor === entryIndex('helmGroup', 'helm') ? 0 : -1}
+                onClick={() => {
+                  setCursor(entryIndex('helmGroup', 'helm'))
+                  toggleGroup('helm')
+                }}
+                aria-expanded={!helmCollapsed}
+                className={`flex w-full cursor-pointer items-center gap-1.5 px-2 py-1 text-[11px] font-semibold uppercase tracking-wider text-ink hover:text-ink ${cursor === entryIndex('helmGroup', 'helm') ? 'bg-hover outline-1 -outline-offset-1 outline-accent/60' : ''}`}
+              >
+                {helmCollapsed ? (
+                  <ChevronRight className="h-3 w-3 shrink-0 text-ink-2" />
+                ) : (
+                  <ChevronDown className="h-3 w-3 shrink-0 text-ink-2" />
+                )}
                 <Package className="h-3 w-3 text-ink-2" />
                 Helm
-              </p>
-              <div className="ml-3 border-l border-line pl-1">
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  ref={(el) => setEntryRef(entryIndex('helm'), el)}
-                  tabIndex={cursor === entryIndex('helm') ? 0 : -1}
-                  onClick={() => {
-                    setCursor(entryIndex('helm'))
-                    setView('helm')
-                  }}
-                  className={`w-full justify-start pl-3 ${view === 'helm' ? 'relative bg-active text-ink before:absolute before:bottom-0 before:left-0 before:top-0 before:w-0.5 before:bg-accent' : ''} ${cursor === entryIndex('helm') && view !== 'helm' ? 'bg-hover outline-1 -outline-offset-1 outline-accent/60' : ''}`}
-                >
-                  Releases
-                </Button>
-              </div>
+              </button>
+              {!helmCollapsed && (
+                <div className="ml-3 border-l border-line pl-1">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    ref={(el) => setEntryRef(entryIndex('helm'), el)}
+                    tabIndex={cursor === entryIndex('helm') ? 0 : -1}
+                    onClick={() => {
+                      setCursor(entryIndex('helm'))
+                      setView('helm')
+                    }}
+                    className={`w-full justify-start pl-3 ${view === 'helm' ? 'relative bg-active text-ink before:absolute before:bottom-0 before:left-0 before:top-0 before:w-0.5 before:bg-accent' : ''} ${cursor === entryIndex('helm') && view !== 'helm' ? 'bg-hover outline-1 -outline-offset-1 outline-accent/60' : ''}`}
+                  >
+                    Releases
+                  </Button>
+                </div>
+              )}
             </div>
           )}
         </div>
