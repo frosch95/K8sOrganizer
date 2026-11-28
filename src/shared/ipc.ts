@@ -48,6 +48,7 @@ export type ResourceType =
   | 'statefulsets'
   | 'jobs'
   | 'cronjobs'
+  | 'replicationcontrollers'
   | 'services'
   | 'configmaps'
   | 'secrets'
