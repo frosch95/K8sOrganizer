@@ -682,7 +682,7 @@ export function ResourceTable() {
                         name: item.metadata?.name ?? '',
                       })
                     }}
-                    className={`${isActiveTab ? 'bg-active' : cursor === i ? 'bg-hover' : ''} ${cursor === i ? 'outline-1 -outline-offset-1 outline-accent/60' : ''}`}
+                    className={`${isActiveTab ? 'relative bg-active before:absolute before:bottom-0 before:left-0 before:top-0 before:w-0.5 before:bg-accent' : ''} ${!isActiveTab && cursor === i ? 'bg-hover' : ''} ${cursor === i ? 'outline-1 -outline-offset-1 outline-accent/60' : ''}`}
                   >
                     {row.map((cell, i) => (
                       <TableCell key={columns[i]}>
