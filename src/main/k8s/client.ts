@@ -22,6 +22,7 @@ export class K8sClientManager {
   private apps?: AppsV1Api
   private connection: ConnectionInfo | null = null
   private watches = new Map<string, AbortController>()
+  private logStreams = new Map<string, () => void>()
   private onConnectionChanged: ConnectionCallback | null = null
 
   loadKubeConfig(path?: string): void {
@@ -78,6 +79,7 @@ export class K8sClientManager {
 
   disconnect(): void {
     this.stopAllWatches()
+    for (const streamId of [...this.logStreams.keys()]) this.stopLogs(streamId)
     this.core = undefined
     this.apps = undefined
     this.connection = null
@@ -318,34 +320,66 @@ export class K8sClientManager {
 
   /**
    * Streams pod logs (follow=true) over a raw HTTPS request authenticated
-   * via the kubeconfig. Returns a stop function that destroys the stream.
+   * via the kubeconfig. Chunks are reported via onChunk, onEnd when the
+   * stream closes. The stream is tracked under streamId and can be stopped
+   * with stopLogs.
    */
-  getLogs(
-    pod: string,
-    namespace: string,
-    container: string | undefined,
+  async startLogs(
+    args: { streamId: string; pod: string; namespace: string; container?: string },
     onChunk: (data: string) => void,
-  ): Promise<() => void> {
+    onEnd: () => void,
+  ): Promise<void> {
+    this.stopLogs(args.streamId)
     const cluster = this.kc.getCurrentCluster()
     if (!cluster) throw new Error('Not connected to a cluster')
 
-    const url = new URL(`/api/v1/namespaces/${namespace}/pods/${pod}/log`, cluster.server)
+    const url = new URL(`/api/v1/namespaces/${args.namespace}/pods/${args.pod}/log`, cluster.server)
     url.searchParams.set('follow', 'true')
-    if (container) url.searchParams.set('container', container)
+    if (args.container) url.searchParams.set('container', args.container)
 
-    return (async () => {
-      const options: https.RequestOptions = { method: 'GET' }
-      await this.kc.applyToHTTPSOptions(options)
-      return await new Promise<() => void>((resolve, reject) => {
-        const req = https.request(url, options, (res) => {
-          res.on('data', (chunk: Buffer) => onChunk(chunk.toString('utf8')))
-          res.on('end', () => resolve(() => req.destroy()))
-          resolve(() => req.destroy())
+    const options: https.RequestOptions = { method: 'GET' }
+    await this.kc.applyToHTTPSOptions(options)
+
+    await new Promise<void>((resolve, reject) => {
+      const req = https.request(url, options, (res) => {
+        if (res.statusCode && res.statusCode >= 400) {
+          let body = ''
+          res.on('data', (chunk: Buffer) => (body += chunk.toString('utf8')))
+          res.on('end', () => {
+            this.logStreams.delete(args.streamId)
+            onEnd()
+            reject(new Error(`Log stream failed (${res.statusCode}): ${body}`))
+          })
+          return
+        }
+        res.on('data', (chunk: Buffer) => onChunk(chunk.toString('utf8')))
+        res.on('end', () => {
+          this.logStreams.delete(args.streamId)
+          onEnd()
+          resolve()
         })
-        req.on('error', reject)
-        req.end()
+        res.on('error', () => {
+          this.logStreams.delete(args.streamId)
+          onEnd()
+          resolve()
+        })
       })
-    })()
+      req.on('error', (err) => {
+        this.logStreams.delete(args.streamId)
+        onEnd()
+        reject(err)
+      })
+      this.logStreams.set(args.streamId, () => req.destroy())
+      req.end()
+    })
+  }
+
+  stopLogs(streamId: string): void {
+    const stop = this.logStreams.get(streamId)
+    if (stop) {
+      this.logStreams.delete(streamId)
+      stop()
+    }
   }
 
   /**

@@ -2,6 +2,7 @@ import type {
   ConnectionInfo,
   KubeContextInfo,
   LogsChunkPayload,
+  LogsEndedPayload,
   ResourceQuery,
   ResourceRef,
   ResourcesChangedPayload,
@@ -30,7 +31,7 @@ const api = {
     container?: string
     streamId: string
   }): Promise<unknown> => ipcRenderer.invoke(IpcChannel.GetLogs, args),
-  stopLogs: (): Promise<null> => ipcRenderer.invoke(IpcChannel.StopLogs),
+  stopLogs: (streamId: string): Promise<null> => ipcRenderer.invoke(IpcChannel.StopLogs, streamId),
   startWatch: (query: ResourceQuery): void => ipcRenderer.send('k8s:watch:start', query),
   stopWatch: (): void => ipcRenderer.send('k8s:watch:stop'),
   onResourcesChanged: (cb: (payload: ResourcesChangedPayload) => void): (() => void) => {
@@ -48,6 +49,11 @@ const api = {
     const listener = (_e: Electron.IpcRendererEvent, payload: LogsChunkPayload) => cb(payload)
     ipcRenderer.on(IpcEvent.LogsChunk, listener)
     return () => ipcRenderer.removeListener(IpcEvent.LogsChunk, listener)
+  },
+  onLogsEnded: (cb: (payload: LogsEndedPayload) => void): (() => void) => {
+    const listener = (_e: Electron.IpcRendererEvent, payload: LogsEndedPayload) => cb(payload)
+    ipcRenderer.on(IpcEvent.LogsEnded, listener)
+    return () => ipcRenderer.removeListener(IpcEvent.LogsEnded, listener)
   },
 }
 

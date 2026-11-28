@@ -67,8 +67,13 @@ export interface ResourcesChangedPayload {
 }
 
 export interface LogsChunkPayload {
+  streamId: string
   pod: string
   namespace: string
   container?: string
   data: string
+}
+
+export interface LogsEndedPayload {
+  streamId: string
 }
