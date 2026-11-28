@@ -59,6 +59,20 @@ function statusBadge(
     if (desired > 0 && ready === desired) return { variant: 'ok', label: 'Ready' }
     return { variant: 'warn', label: ready > 0 ? 'Progressing' : 'Unavailable' }
   }
+  if (resourceType === 'jobs') {
+    const conditions =
+      (item.status as { conditions?: { type: string; status: string }[] } | undefined)
+        ?.conditions ?? []
+    if (conditions.some((c) => c.type === 'Complete' && c.status === 'True')) {
+      return { variant: 'ok', label: 'Complete' }
+    }
+    if (conditions.some((c) => c.type === 'Failed' && c.status === 'True')) {
+      return { variant: 'error', label: 'Failed' }
+    }
+    const active = Number((item.status as { active?: number } | undefined)?.active ?? 0)
+    if (active > 0) return { variant: 'info', label: 'Active' }
+    return { variant: 'warn', label: 'Pending' }
+  }
   if (resourceType === 'services') {
     return { variant: 'ok', label: 'Active' }
   }
@@ -95,6 +109,8 @@ function columnsFor(resourceType: string): string[] {
       return ['Name', 'Namespace', 'Desired', 'Ready', 'Available', 'Status', 'Age']
     case 'statefulsets':
       return ['Name', 'Namespace', 'Ready', 'Available', 'Status', 'Age']
+    case 'jobs':
+      return ['Name', 'Namespace', 'Completions', 'Status', 'Age']
     case 'services':
       return ['Name', 'Namespace', 'Type', 'Cluster IP', 'Ports', 'Status', 'Age']
     case 'nodes':
@@ -152,6 +168,11 @@ function rowFor(resourceType: string, item: K8sObject): string[] {
         'STATUS',
         age,
       ]
+    }
+    case 'jobs': {
+      const s = item.status ?? {}
+      const completions = (item.spec as { completions?: number } | undefined)?.completions ?? 1
+      return [name, ns, `${s.succeeded ?? 0}/${completions}`, 'STATUS', age]
     }
     case 'daemonsets': {
       const s = item.status ?? {}
