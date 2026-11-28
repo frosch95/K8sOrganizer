@@ -1,5 +1,6 @@
 import https from 'node:https'
 import { AppsV1Api, CoreV1Api, KubeConfig, VersionApi, Watch } from '@kubernetes/client-node'
+import { parse as parseYaml } from 'yaml'
 import type {
   ConnectionInfo,
   KubeContextInfo,
@@ -334,4 +335,78 @@ export class K8sClientManager {
       })
     })()
   }
+
+  /**
+   * Server-side apply (application/apply-patch+yaml) of a YAML document.
+   * Creates or patches the resource named in the document. The REST path is
+   * built from apiVersion/kind via a static map covering the resource types
+   * the UI supports.
+   */
+  async applyYaml(yaml: string): Promise<void> {
+    const cluster = this.kc.getCurrentCluster()
+    if (!cluster) throw new Error('Not connected to a cluster')
+
+    const doc = parseYaml(yaml) as {
+      apiVersion?: string
+      kind?: string
+      metadata?: { name?: string; namespace?: string }
+    }
+    const apiVersion = doc?.apiVersion ?? ''
+    const kind = (doc?.kind ?? '').toLowerCase()
+    const name = doc?.metadata?.name
+    const namespace = doc?.metadata?.namespace
+    if (!apiVersion || !kind || !name) {
+      throw new Error('YAML must contain apiVersion, kind and metadata.name')
+    }
+
+    const plural = KIND_TO_PLURAL[kind]
+    if (!plural) throw new Error(`Server-side apply not supported for kind: ${doc.kind}`)
+
+    const [group, version] = apiVersion.includes('/')
+      ? apiVersion.split('/')
+      : ['', apiVersion]
+    const base = group ? `/apis/${group}/${version}` : `/api/${version}`
+    const namespaced = !['node', 'namespace', 'persistentvolume'].includes(kind)
+    const resourcePath = namespaced
+      ? `${base}/namespaces/${namespace ?? 'default'}/${plural}/${name}`
+      : `${base}/${plural}/${name}`
+
+    const url = new URL(resourcePath, cluster.server)
+    url.searchParams.set('fieldManager', 'k8sorganizer')
+    url.searchParams.set('force', 'true')
+
+    const options: https.RequestOptions = {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/apply-patch+yaml' },
+    }
+    await this.kc.applyToHTTPSOptions(options)
+
+    await new Promise<void>((resolve, reject) => {
+      const req = https.request(url, options, (res) => {
+        let body = ''
+        res.on('data', (chunk: Buffer) => (body += chunk.toString('utf8')))
+        res.on('end', () => {
+          if (res.statusCode && res.statusCode >= 400) {
+            reject(new Error(`Apply failed (${res.statusCode}): ${body}`))
+          } else {
+            resolve()
+          }
+        })
+      })
+      req.on('error', reject)
+      req.write(yaml)
+      req.end()
+    })
+  }
+}
+
+const KIND_TO_PLURAL: Record<string, string> = {
+  pod: 'pods',
+  deployment: 'deployments',
+  service: 'services',
+  configmap: 'configmaps',
+  secret: 'secrets',
+  persistentvolumeclaim: 'persistentvolumeclaims',
+  node: 'nodes',
+  namespace: 'namespaces',
 }

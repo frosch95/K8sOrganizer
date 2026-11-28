@@ -44,11 +44,7 @@ export function registerK8sIpc(
     return null
   })
 
-  ipcMain.handle(IpcChannel.ApplyYaml, async (_e, _yaml: string) => {
-    // YAML apply is implemented in a later milestone; placeholder keeps the
-    // IPC surface stable for the renderer.
-    throw new Error('ApplyYaml is not implemented yet')
-  })
+  ipcMain.handle(IpcChannel.ApplyYaml, (_e, yaml: string) => manager.applyYaml(yaml))
 
   ipcMain.handle(
     IpcChannel.GetLogs,
