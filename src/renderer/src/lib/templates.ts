@@ -154,6 +154,18 @@ spec:
                 port:
                   number: 80
 `,
+  networkpolicies: `apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: my-networkpolicy
+  namespace: default
+spec:
+  podSelector:
+    matchLabels:
+      app: my-app
+  policyTypes:
+    - Ingress
+`,
   services: `apiVersion: v1
 kind: Service
 metadata:

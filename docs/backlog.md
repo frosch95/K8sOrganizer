@@ -120,7 +120,7 @@ Workloads:
 Network:
 
 - J7 — Ingresses (`networking.k8s.io/v1`) — DONE
-- J8 — NetworkPolicies (`networking.k8s.io/v1`) — PENDING
+- J8 — NetworkPolicies (`networking.k8s.io/v1`) — DONE
 - J9 — Endpoints (`core/v1`) — PENDING
 
 Config & storage:
