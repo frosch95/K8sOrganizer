@@ -1,0 +1,87 @@
+import type { ResourceType } from '@shared/ipc'
+
+const TEMPLATES: Partial<Record<ResourceType, string>> = {
+  pods: `apiVersion: v1
+kind: Pod
+metadata:
+  name: my-pod
+  namespace: default
+spec:
+  containers:
+    - name: app
+      image: nginx:latest
+`,
+  deployments: `apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: my-deployment
+  namespace: default
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: my-app
+  template:
+    metadata:
+      labels:
+        app: my-app
+    spec:
+      containers:
+        - name: app
+          image: nginx:latest
+`,
+  services: `apiVersion: v1
+kind: Service
+metadata:
+  name: my-service
+  namespace: default
+spec:
+  selector:
+    app: my-app
+  ports:
+    - port: 80
+      targetPort: 80
+`,
+  configmaps: `apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: my-config
+  namespace: default
+data:
+  key: value
+`,
+  secrets: `apiVersion: v1
+kind: Secret
+metadata:
+  name: my-secret
+  namespace: default
+type: Opaque
+stringData:
+  password: changeme
+`,
+  persistentvolumeclaims: `apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: my-pvc
+  namespace: default
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 1Gi
+`,
+  namespaces: `apiVersion: v1
+kind: Namespace
+metadata:
+  name: my-namespace
+`,
+}
+
+/**
+ * Minimal YAML skeleton for creating a new resource of the given type.
+ * Returns null for types that cannot be created via apply (nodes).
+ */
+export function templateFor(resourceType: ResourceType): string | null {
+  return TEMPLATES[resourceType] ?? null
+}

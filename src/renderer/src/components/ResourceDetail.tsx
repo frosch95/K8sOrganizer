@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Bell, FileText, MousePointerClick, Pencil, RotateCcw, Save, Trash2, X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { parse as parseYaml } from 'yaml'
 import type { monaco } from '../lib/monaco'
 import { cn } from '../lib/utils'
 import { tabKey, useUiStore } from '../store/ui'
@@ -45,8 +46,17 @@ function ActionButton({
 }
 
 export function ResourceDetail() {
-  const { activeTab, tabs, setActiveTab, closeTab, selectedResourceType, selectedNamespace } =
-    useUiStore()
+  const {
+    activeTab,
+    tabs,
+    setActiveTab,
+    closeTab,
+    openResource,
+    draft,
+    clearDraft,
+    selectedResourceType,
+    selectedNamespace,
+  } = useUiStore()
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [editing, setEditing] = useState(false)
   const [applying, setApplying] = useState(false)
@@ -62,19 +72,19 @@ export function ResourceDetail() {
         namespace: activeTab?.namespace ?? selectedNamespace ?? undefined,
         name: activeTab?.name ?? '',
       }),
-    enabled: !!activeTab,
+    enabled: !!activeTab && !draft,
   })
 
-  const yaml = data ? JSON.stringify(data, null, 2) : ''
+  const yaml = draft ? draft.yaml : data ? JSON.stringify(data, null, 2) : ''
 
-  const selectedKey = activeTab ? tabKey(activeTab) : null
+  const selectedKey = draft ? `draft:${selectedResourceType}` : activeTab ? tabKey(activeTab) : null
 
-  // Reset edit mode when another resource is selected.
+  // Reset edit mode when another resource is selected; a new draft starts in edit mode.
   // biome-ignore lint/correctness/useExhaustiveDependencies: intentional reset on resource change
   useEffect(() => {
-    setEditing(false)
+    setEditing(!!draft)
     setApplyError(null)
-  }, [selectedKey])
+  }, [selectedKey, draft])
 
   const apply = useCallback(async () => {
     const content = editorRef.current?.getValue() ?? ''
@@ -85,12 +95,19 @@ export function ResourceDetail() {
       setEditing(false)
       await queryClient.invalidateQueries({ queryKey: ['resource'] })
       await queryClient.invalidateQueries({ queryKey: ['resources'] })
+      if (draft) {
+        // Server-side apply created the resource; open it in a tab.
+        const doc = parseYaml(content) as { metadata?: { name?: string; namespace?: string } }
+        clearDraft()
+        const name = doc?.metadata?.name
+        if (name) openResource({ namespace: doc?.metadata?.namespace, name })
+      }
     } catch (err) {
       setApplyError((err as Error).message)
     } finally {
       setApplying(false)
     }
-  }, [queryClient])
+  }, [queryClient, draft, clearDraft, openResource])
 
   // Ctrl+S applies while editing.
   useEffect(() => {
@@ -112,7 +129,7 @@ export function ResourceDetail() {
     setApplyError(null)
   }
 
-  if (!activeTab) {
+  if (!activeTab && !draft) {
     return (
       <EmptyState
         icon={MousePointerClick}
@@ -124,7 +141,7 @@ export function ResourceDetail() {
 
   return (
     <div className="flex h-full flex-col bg-panel">
-      {tabs.length > 0 && (
+      {!draft && tabs.length > 0 && (
         <div className="flex items-center gap-1 overflow-x-auto border-b border-line px-2 py-1">
           {tabs.map((tab) => {
             const isActive = tabKey(tab) === selectedKey
@@ -165,7 +182,7 @@ export function ResourceDetail() {
             <TabsTrigger value="logs">Logs</TabsTrigger>
             <TabsTrigger value="events">Events</TabsTrigger>
           </TabsList>
-          <h3 className="hidden">{activeTab.name}</h3>
+          <h3 className="hidden">{draft ? `New ${selectedResourceType}` : activeTab?.name}</h3>
           <div className="ml-auto flex items-center gap-1.5 my-1">
             {editing && (
               <>
@@ -185,20 +202,27 @@ export function ResourceDetail() {
                 />
               </>
             )}
-            {!editing && (
+            {!editing && !draft && (
               <ActionButton label="Edit YAML" icon={Pencil} onClick={() => setEditing(true)} />
             )}
-            <ActionButton
-              label="Delete resource"
-              icon={Trash2}
-              variant="danger"
-              onClick={() => setConfirmOpen(true)}
-            />
+            {draft && !editing && (
+              <ActionButton label="Discard draft" icon={X} onClick={clearDraft} />
+            )}
+            {!draft && (
+              <ActionButton
+                label="Delete resource"
+                icon={Trash2}
+                variant="danger"
+                onClick={() => setConfirmOpen(true)}
+              />
+            )}
           </div>
         </div>
         <p className="truncate border-b border-line px-4 py-1.5 text-xs font-medium text-ink">
-          {activeTab.name}
-          {activeTab.namespace && <span className="ml-2 text-ink-2">{activeTab.namespace}</span>}
+          {draft ? `New ${selectedResourceType}` : activeTab?.name}
+          {!draft && activeTab?.namespace && (
+            <span className="ml-2 text-ink-2">{activeTab.namespace}</span>
+          )}
         </p>
         <TabsContent value="yaml" className="flex flex-col overflow-hidden">
           {isLoading && <p className="p-4 text-xs text-ink-2">Loading...</p>}
@@ -231,22 +255,24 @@ export function ResourceDetail() {
           />
         </TabsContent>
       </Tabs>
-      <ConfirmDialog
-        open={confirmOpen}
-        onOpenChange={setConfirmOpen}
-        title={`Delete ${activeTab.name}?`}
-        description="This deletes the resource from the cluster and cannot be undone."
-        onConfirm={() =>
-          window.k8sorganizer
-            .deleteResource({
-              resourceType: selectedResourceType,
-              namespace: activeTab.namespace ?? selectedNamespace ?? undefined,
-              name: activeTab.name,
-            })
-            .then(() => closeTab(activeTab))
-            .catch((err) => console.error('Delete failed:', err))
-        }
-      />
+      {!draft && activeTab && (
+        <ConfirmDialog
+          open={confirmOpen}
+          onOpenChange={setConfirmOpen}
+          title={`Delete ${activeTab.name}?`}
+          description="This deletes the resource from the cluster and cannot be undone."
+          onConfirm={() =>
+            window.k8sorganizer
+              .deleteResource({
+                resourceType: selectedResourceType,
+                namespace: activeTab.namespace ?? selectedNamespace ?? undefined,
+                name: activeTab.name,
+              })
+              .then(() => closeTab(activeTab))
+              .catch((err) => console.error('Delete failed:', err))
+          }
+        />
+      )}
     </div>
   )
 }

@@ -1,10 +1,11 @@
 import type { ResourceQuery } from '@shared/ipc'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ChevronDown, Inbox, Search, X } from 'lucide-react'
+import { ChevronDown, Inbox, Plus, Search, X } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { filterResources } from '../lib/filter'
 import { tabKey, useUiStore } from '../store/ui'
 import { Badge } from './ui/badge'
+import { Button } from './ui/button'
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -16,6 +17,7 @@ import {
 import { EmptyState } from './ui/empty-state'
 import { Input } from './ui/input'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from './ui/table'
+import { Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip'
 
 /** Resource types that are not namespaced; the namespace filter does not apply to them. */
 const CLUSTER_SCOPED_TYPES: ReadonlySet<string> = new Set(['nodes', 'namespaces'])
@@ -128,8 +130,14 @@ function rowFor(resourceType: string, item: K8sObject): string[] {
 }
 
 export function ResourceTable() {
-  const { connection, selectedResourceType, selectedNamespace, activeTab, openResource } =
-    useUiStore()
+  const {
+    connection,
+    selectedResourceType,
+    selectedNamespace,
+    activeTab,
+    openResource,
+    startDraft,
+  } = useUiStore()
   const queryClient = useQueryClient()
   const [search, setSearch] = useState('')
   const [namespaceFilter, setNamespaceFilter] = useState<string[]>([])
@@ -204,6 +212,22 @@ export function ResourceTable() {
       <div className="flex items-center gap-3 border-b border-line px-4 py-2">
         <h2 className="text-sm font-semibold capitalize text-ink">{selectedResourceType}</h2>
         {selectedNamespace && <Badge variant="info">ns: {selectedNamespace}</Badge>}
+        {selectedResourceType !== 'nodes' && (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="ml-auto h-6 w-6"
+                onClick={() => startDraft()}
+                aria-label={`New ${selectedResourceType}`}
+              >
+                <Plus className="h-3.5 w-3.5" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>New {selectedResourceType}</TooltipContent>
+          </Tooltip>
+        )}
       </div>
       <div className="flex items-center gap-2 border-b border-line px-4 py-2">
         <div className="relative w-56">

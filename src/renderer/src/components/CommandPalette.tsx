@@ -18,6 +18,8 @@ export function CommandPalette({ contexts }: { contexts: KubeContextInfo[] }) {
   const setSelectedResourceType = useUiStore((s) => s.setSelectedResourceType)
   const setSelectedContext = useUiStore((s) => s.setSelectedContext)
   const setConnection = useUiStore((s) => s.setConnection)
+  const selectedResourceType = useUiStore((s) => s.selectedResourceType)
+  const startDraft = useUiStore((s) => s.startDraft)
   const toggleTheme = useThemeStore((s) => s.toggle)
 
   // Global hotkey: Ctrl+K / Cmd+K
@@ -77,6 +79,13 @@ export function CommandPalette({ contexts }: { contexts: KubeContextInfo[] }) {
                 </CommandItem>
               ))}
             </CommandGroup>
+            {selectedResourceType !== 'nodes' && (
+              <CommandGroup heading="Actions">
+                <CommandItem value={`new ${selectedResourceType}`} onSelect={() => run(startDraft)}>
+                  New {selectedResourceType}
+                </CommandItem>
+              </CommandGroup>
+            )}
             <CommandGroup heading="View">
               <CommandItem value="view toggle theme" onSelect={() => run(toggleTheme)}>
                 Toggle light/dark theme
