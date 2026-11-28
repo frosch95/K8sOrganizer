@@ -1,0 +1,53 @@
+import type { ResourceType } from '@shared/ipc'
+
+import type { CrdEntry } from '../store/ui'
+
+/** Static resource group as rendered in the sidebar (the icon is render-only). */
+export interface NavGroup {
+  label: string
+  types: { type: ResourceType; label: string }[]
+}
+
+export type NavEntry =
+  | { kind: 'group'; key: string; label: string }
+  | { kind: 'crGroup'; key: string; label: string }
+  | { kind: 'helmGroup'; key: string; label: string }
+  | { kind: 'type'; key: string; type: ResourceType }
+  | { kind: 'cr'; key: string; crd: CrdEntry }
+  | { kind: 'helm'; key: string }
+
+/** Collapse-state key in the sidebar's `collapsed` map, or null for leaf entries. */
+export function collapseKeyFor(entry: NavEntry): string | null {
+  if (entry.kind === 'group') return entry.label
+  if (entry.kind === 'crGroup') return `cr:${entry.label}`
+  if (entry.kind === 'helmGroup') return 'helm'
+  return null
+}
+
+/**
+ * Flat list of visible nav entries in render order (groups, CR subgroups,
+ * helm), used for arrow-key navigation with a moving cursor. Collapsed
+ * groups contribute only their header entry, not their children.
+ */
+export function buildNavEntries(
+  groups: NavGroup[],
+  collapsed: Record<string, boolean>,
+  crByApiVersion: [string, CrdEntry[]][],
+): NavEntry[] {
+  const entries: NavEntry[] = []
+  for (const group of groups) {
+    entries.push({ kind: 'group', key: `group:${group.label}`, label: group.label })
+    if (!collapsed[group.label]) {
+      for (const t of group.types) entries.push({ kind: 'type', key: `type:${t.type}`, type: t.type })
+    }
+  }
+  for (const [apiVersion, crds] of crByApiVersion) {
+    entries.push({ kind: 'crGroup', key: `crGroup:${apiVersion}`, label: apiVersion })
+    if (!collapsed[`cr:${apiVersion}`]) {
+      for (const crd of crds) entries.push({ kind: 'cr', key: crd.key, crd })
+    }
+  }
+  entries.push({ kind: 'helmGroup', key: 'helmGroup:helm', label: 'Helm' })
+  if (!collapsed.helm) entries.push({ kind: 'helm', key: 'helm' })
+  return entries
+}

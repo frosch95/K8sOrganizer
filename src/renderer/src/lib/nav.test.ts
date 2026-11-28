@@ -1,0 +1,91 @@
+import { describe, expect, it } from 'vitest'
+
+import type { CrdEntry } from '../store/ui'
+
+import { buildNavEntries, collapseKeyFor, type NavEntry, type NavGroup } from './nav'
+
+const groups: NavGroup[] = [
+  {
+    label: 'Workloads',
+    types: [
+      { type: 'pods', label: 'Pods' },
+      { type: 'deployments', label: 'Deployments' },
+    ],
+  },
+  { label: 'Network', types: [{ type: 'services', label: 'Services' }] },
+]
+
+const crd = (kind: string, plural: string): CrdEntry => ({
+  key: `cr:example.com/v1/${plural}`,
+  group: 'example.com',
+  version: 'v1',
+  plural,
+  kind,
+  scope: 'Namespaced',
+})
+
+const crByApiVersion: [string, CrdEntry[]][] = [
+  ['example.com/v1', [crd('Widget', 'widgets'), crd('Gadget', 'gadgets')]],
+  ['other.io/v2', [crd('Thing', 'things')]],
+]
+
+describe('buildNavEntries', () => {
+  it('lists groups, their types, CR subgroups with children, then helm, all expanded by default', () => {
+    const entries = buildNavEntries(groups, {}, crByApiVersion)
+    expect(entries.map((e) => e.kind)).toEqual([
+      'group',
+      'type',
+      'type',
+      'group',
+      'type',
+      'crGroup',
+      'cr',
+      'cr',
+      'crGroup',
+      'cr',
+      'helmGroup',
+      'helm',
+    ])
+  })
+
+  it('hides the children of a collapsed resource group but keeps its header', () => {
+    const entries = buildNavEntries(groups, { Workloads: true }, [])
+    expect(entries.map((e) => e.kind)).toEqual(['group', 'group', 'type', 'helmGroup', 'helm'])
+    expect(entries[0]).toMatchObject({ kind: 'group', label: 'Workloads' })
+  })
+
+  it('hides CR children of a collapsed apiVersion subgroup but keeps the subgroup header', () => {
+    const entries = buildNavEntries(groups, { 'cr:example.com/v1': true }, crByApiVersion)
+    const kinds = entries.map((e) => e.kind)
+    expect(kinds).toContain('crGroup')
+    expect(kinds.filter((k) => k === 'cr')).toHaveLength(1)
+    expect(entries.find((e) => e.kind === 'cr')).toMatchObject({ key: 'cr:example.com/v1/things' })
+  })
+
+  it('hides the helm child when the helm group is collapsed', () => {
+    const entries = buildNavEntries(groups, { helm: true }, [])
+    expect(entries.map((e) => e.kind)).not.toContain('helm')
+    expect(entries.map((e) => e.kind)).toContain('helmGroup')
+  })
+})
+
+describe('collapseKeyFor', () => {
+  it('maps each foldable kind to its collapsed-map key', () => {
+    expect(collapseKeyFor({ kind: 'group', key: 'group:Workloads', label: 'Workloads' })).toBe(
+      'Workloads',
+    )
+    expect(
+      collapseKeyFor({ kind: 'crGroup', key: 'crGroup:example.com/v1', label: 'example.com/v1' }),
+    ).toBe('cr:example.com/v1')
+    expect(collapseKeyFor({ kind: 'helmGroup', key: 'helmGroup:helm', label: 'Helm' })).toBe('helm')
+  })
+
+  it('returns null for leaf entries', () => {
+    const leaf: NavEntry = { kind: 'helm', key: 'helm' }
+    expect(collapseKeyFor(leaf)).toBeNull()
+    expect(
+      collapseKeyFor({ kind: 'type', key: 'type:pods', type: 'pods' }),
+    ).toBeNull()
+    expect(collapseKeyFor({ kind: 'cr', key: 'cr:x', crd: crd('Widget', 'widgets') })).toBeNull()
+  })
+})
