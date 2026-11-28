@@ -33,10 +33,14 @@ button shows "All namespaces", the single name, or "N namespaces". State is a
 `string[]` in `ResourceTable`, filtering via `filterResources(items, search,
 namespaces)`.
 
-## D — Multiple resources at once
+## D — Multiple resources at once — DONE
 
-Tabs in the detail panel and/or split view, so several resources can be
-compared side by side.
+Implemented as tabs in the detail panel: clicking a table row opens the
+resource in a tab (or activates it if already open, max 10 tabs, oldest is
+dropped), each tab has a close button, the active tab's row is highlighted in
+the table, and deleting a resource closes its tab. Tabs reset when the
+resource type changes. Not done: split view for side-by-side comparison
+(possible follow-up).
 
 ## E — Icon-only editor actions with tooltips
 

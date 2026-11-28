@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ChevronDown, Inbox, Search, X } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { filterResources } from '../lib/filter'
-import { useUiStore } from '../store/ui'
+import { tabKey, useUiStore } from '../store/ui'
 import { Badge } from './ui/badge'
 import {
   DropdownMenu,
@@ -128,7 +128,8 @@ function rowFor(resourceType: string, item: K8sObject): string[] {
 }
 
 export function ResourceTable() {
-  const { connection, selectedResourceType, selectedNamespace, setSelectedResource } = useUiStore()
+  const { connection, selectedResourceType, selectedNamespace, activeTab, openResource } =
+    useUiStore()
   const queryClient = useQueryClient()
   const [search, setSearch] = useState('')
   const [namespaceFilter, setNamespaceFilter] = useState<string[]>([])
@@ -296,15 +297,18 @@ export function ResourceTable() {
               {filtered.map((item) => {
                 const row = rowFor(selectedResourceType, item)
                 const status = statusBadge(selectedResourceType, item)
+                const key = `${item.metadata?.namespace ?? ''}/${item.metadata?.name ?? ''}`
+                const isActiveTab = activeTab !== null && tabKey(activeTab) === key
                 return (
                   <TableRow
-                    key={`${item.metadata?.namespace ?? ''}/${item.metadata?.name ?? ''}`}
+                    key={key}
                     onClick={() =>
-                      setSelectedResource({
+                      openResource({
                         namespace: item.metadata?.namespace,
                         name: item.metadata?.name ?? '',
                       })
                     }
+                    className={isActiveTab ? 'bg-active' : ''}
                   >
                     {row.map((cell, i) => (
                       <TableCell key={columns[i]}>
