@@ -41,7 +41,11 @@ function statusBadge(
     if (phase === 'Failed') return { variant: 'error', label: phase }
     return { variant: 'info', label: phase }
   }
-  if (resourceType === 'deployments' || resourceType === 'replicasets') {
+  if (
+    resourceType === 'deployments' ||
+    resourceType === 'replicasets' ||
+    resourceType === 'statefulsets'
+  ) {
     const s = item.status ?? {}
     const ready = Number(s.readyReplicas ?? 0)
     const replicas = Number(s.replicas ?? 0)
@@ -89,6 +93,8 @@ function columnsFor(resourceType: string): string[] {
       return ['Name', 'Namespace', 'Ready', 'Available', 'Status', 'Age']
     case 'daemonsets':
       return ['Name', 'Namespace', 'Desired', 'Ready', 'Available', 'Status', 'Age']
+    case 'statefulsets':
+      return ['Name', 'Namespace', 'Ready', 'Available', 'Status', 'Age']
     case 'services':
       return ['Name', 'Namespace', 'Type', 'Cluster IP', 'Ports', 'Status', 'Age']
     case 'nodes':
@@ -126,6 +132,17 @@ function rowFor(resourceType: string, item: K8sObject): string[] {
       ]
     }
     case 'replicasets': {
+      const s = item.status ?? {}
+      return [
+        name,
+        ns,
+        `${s.readyReplicas ?? 0}/${s.replicas ?? 0}`,
+        String(s.availableReplicas ?? 0),
+        'STATUS',
+        age,
+      ]
+    }
+    case 'statefulsets': {
       const s = item.status ?? {}
       return [
         name,

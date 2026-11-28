@@ -19,6 +19,7 @@ export const RESOURCE_GROUPS: {
       { type: 'deployments', label: 'Deployments' },
       { type: 'replicasets', label: 'ReplicaSets' },
       { type: 'daemonsets', label: 'DaemonSets' },
+      { type: 'statefulsets', label: 'StatefulSets' },
     ],
   },
   { label: 'Network', icon: Network, types: [{ type: 'services', label: 'Services' }] },
