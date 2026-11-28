@@ -1,6 +1,7 @@
 import type { KubeContextInfo } from '@shared/ipc'
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
+import { loadDetailWidth, persistDetailWidth, ResizeHandle } from './components/ResizeHandle'
 import { ResourceDetail } from './components/ResourceDetail'
 import { ResourceTable } from './components/ResourceTable'
 import { Sidebar } from './components/Sidebar'
@@ -9,6 +10,7 @@ import { useUiStore } from './store/ui'
 
 export default function App() {
   const [contexts, setContexts] = useState<KubeContextInfo[]>([])
+  const [detailWidth, setDetailWidth] = useState(loadDetailWidth)
   const connection = useUiStore((s) => s.connection)
   const queryClient = useQueryClient()
 
@@ -34,9 +36,17 @@ export default function App() {
           <ResourceTable />
         </main>
         {connection && (
-          <div className="w-[420px] shrink-0 border-l border-line">
-            <ResourceDetail />
-          </div>
+          <>
+            <ResizeHandle
+              onResize={(w) => {
+                setDetailWidth(w)
+                persistDetailWidth(w)
+              }}
+            />
+            <div className="shrink-0 border-l border-line" style={{ width: detailWidth }}>
+              <ResourceDetail />
+            </div>
+          </>
         )}
       </div>
       <StatusBar />
