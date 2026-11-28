@@ -19,6 +19,12 @@ import { tabKey, useUiStore } from '../store/ui'
 import { LogViewer } from './LogViewer'
 import { Badge } from './ui/badge'
 import { Button } from './ui/button'
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuTrigger,
+} from './ui/context-menu'
 import { ConfirmDialog } from './ui/dialog'
 import { EmptyState } from './ui/empty-state'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from './ui/tabs'
@@ -63,6 +69,8 @@ export function ResourceDetail() {
     tabs,
     setActiveTab,
     closeTab,
+    closeOtherTabs,
+    closeAllTabs,
     openResource,
     draft,
     clearDraft,
@@ -192,35 +200,45 @@ export function ResourceDetail() {
             {tabs.map((tab) => {
               const isActive = tabKey(tab) === selectedKey
               return (
-                <div
-                  key={tabKey(tab)}
-                  ref={(el) => {
-                    if (el) tabRefs.current.set(tabKey(tab), el)
-                    else tabRefs.current.delete(tabKey(tab))
-                  }}
-                  className={cn(
-                    'flex shrink-0 items-center gap-0.5 rounded-md border px-1.5 py-0.5 text-xs',
-                    isActive
-                      ? 'border-line bg-active text-ink'
-                      : 'border-transparent text-ink-2 hover:bg-hover hover:text-ink',
-                  )}
-                >
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab(tab)}
-                    className="max-w-32 cursor-pointer truncate"
-                  >
-                    {tab.name}
-                  </button>
-                  <button
-                    type="button"
-                    aria-label={`Close tab ${tab.name}`}
-                    onClick={() => closeTab(tab)}
-                    className="cursor-pointer rounded p-0.5 hover:bg-line"
-                  >
-                    <X className="h-3 w-3" />
-                  </button>
-                </div>
+                <ContextMenu key={tabKey(tab)}>
+                  <ContextMenuTrigger asChild>
+                    <div
+                      ref={(el) => {
+                        if (el) tabRefs.current.set(tabKey(tab), el)
+                        else tabRefs.current.delete(tabKey(tab))
+                      }}
+                      className={cn(
+                        'flex shrink-0 items-center gap-0.5 rounded-md border px-1.5 py-0.5 text-xs',
+                        isActive
+                          ? 'border-line bg-active text-ink'
+                          : 'border-transparent text-ink-2 hover:bg-hover hover:text-ink',
+                      )}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab(tab)}
+                        className="max-w-32 cursor-pointer truncate"
+                      >
+                        {tab.name}
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`Close tab ${tab.name}`}
+                        onClick={() => closeTab(tab)}
+                        className="cursor-pointer rounded p-0.5 hover:bg-line"
+                      >
+                        <X className="h-3 w-3" />
+                      </button>
+                    </div>
+                  </ContextMenuTrigger>
+                  <ContextMenuContent>
+                    <ContextMenuItem onSelect={() => closeTab(tab)}>Close tab</ContextMenuItem>
+                    <ContextMenuItem onSelect={() => closeOtherTabs(tab)}>
+                      Close other tabs
+                    </ContextMenuItem>
+                    <ContextMenuItem onSelect={closeAllTabs}>Close all tabs</ContextMenuItem>
+                  </ContextMenuContent>
+                </ContextMenu>
               )
             })}
           </div>

@@ -31,6 +31,8 @@ interface UiState {
   setSelectedNamespace: (ns: string | null) => void
   openResource: (tab: ResourceTab) => void
   closeTab: (tab: ResourceTab) => void
+  closeOtherTabs: (tab: ResourceTab) => void
+  closeAllTabs: () => void
   setActiveTab: (tab: ResourceTab) => void
   startDraft: () => void
   clearDraft: () => void
@@ -69,6 +71,12 @@ export const useUiStore = create<UiState>((set, get) => ({
           : s.activeTab
       return { tabs, activeTab }
     }),
+  closeOtherTabs: (tab) =>
+    set((s) => ({
+      tabs: s.tabs.filter((t) => tabKey(t) === tabKey(tab)),
+      activeTab: s.tabs.some((t) => tabKey(t) === tabKey(tab)) ? tab : null,
+    })),
+  closeAllTabs: () => set({ tabs: [], activeTab: null }),
   setActiveTab: (activeTab) => set({ activeTab }),
   startDraft: () => {
     const resourceType = get().selectedResourceType
