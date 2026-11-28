@@ -41,12 +41,12 @@ export default defineConfig(() => ({
       alias: [
         { find: '@renderer', replacement: resolve('src/renderer/src') },
         { find: '@shared', replacement: resolve('src/shared') },
-        // The monaco-editor exports map does not resolve deep subpaths reliably
-        // (dev resolver and rolldown both fail); map the package prefix to its
-        // real directory instead. Bare 'monaco-editor' still uses its main.
+        // monaco-editor's exports map double-prefixes deep esm/ subpaths to a
+        // wrong target. Map them straight to the real files (used by the
+        // worker bundles' internal imports; raw files are plain ESM).
         {
-          find: /^monaco-editor\/(.*)$/,
-          replacement: `${resolve('node_modules/monaco-editor')}/$1`,
+          find: /^monaco-editor\/esm\/(.*)$/,
+          replacement: `${resolve('node_modules/monaco-editor/esm')}/$1`,
         },
       ],
     },
