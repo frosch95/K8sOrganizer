@@ -1,8 +1,10 @@
 import https from 'node:https'
 import {
+  ApiextensionsV1Api,
   AppsV1Api,
   AutoscalingV2Api,
   BatchV1Api,
+  CertificatesV1Api,
   CoreV1Api,
   KubeConfig,
   NetworkingV1Api,
@@ -38,6 +40,8 @@ export class K8sClientManager {
   private rbac?: RbacAuthorizationV1Api
   private autoscaling?: AutoscalingV2Api
   private policy?: PolicyV1Api
+  private apiextensions?: ApiextensionsV1Api
+  private certificates?: CertificatesV1Api
   private connection: ConnectionInfo | null = null
   private watches = new Map<string, AbortController>()
   private logStreams = new Map<string, () => void>()
@@ -82,6 +86,8 @@ export class K8sClientManager {
     this.rbac = this.kc.makeApiClient(RbacAuthorizationV1Api)
     this.autoscaling = this.kc.makeApiClient(AutoscalingV2Api)
     this.policy = this.kc.makeApiClient(PolicyV1Api)
+    this.apiextensions = this.kc.makeApiClient(ApiextensionsV1Api)
+    this.certificates = this.kc.makeApiClient(CertificatesV1Api)
 
     let version: string | undefined
     try {
@@ -112,6 +118,8 @@ export class K8sClientManager {
     this.rbac = undefined
     this.autoscaling = undefined
     this.policy = undefined
+    this.apiextensions = undefined
+    this.certificates = undefined
     this.connection = null
     this.onConnectionChanged?.(null)
   }
@@ -154,6 +162,16 @@ export class K8sClientManager {
   private requirePolicy(): PolicyV1Api {
     if (!this.policy) throw new Error('Not connected to a cluster')
     return this.policy
+  }
+
+  private requireApiextensions(): ApiextensionsV1Api {
+    if (!this.apiextensions) throw new Error('Not connected to a cluster')
+    return this.apiextensions
+  }
+
+  private requireCertificates(): CertificatesV1Api {
+    if (!this.certificates) throw new Error('Not connected to a cluster')
+    return this.certificates
   }
 
   async listNamespaces(): Promise<string[]> {
@@ -266,6 +284,10 @@ export class K8sClientManager {
         return namespace
           ? (await this.requirePolicy().listNamespacedPodDisruptionBudget({ namespace })).items
           : (await this.requirePolicy().listPodDisruptionBudgetForAllNamespaces()).items
+      case 'customresourcedefinitions':
+        return (await this.requireApiextensions().listCustomResourceDefinition()).items
+      case 'certificatesigningrequests':
+        return (await this.requireCertificates().listCertificateSigningRequest()).items
       default:
         throw new Error(`Unsupported resource type: ${resourceType}`)
     }
@@ -400,6 +422,10 @@ export class K8sClientManager {
           name,
           namespace: namespace ?? 'default',
         })
+      case 'customresourcedefinitions':
+        return await this.requireApiextensions().readCustomResourceDefinition({ name })
+      case 'certificatesigningrequests':
+        return await this.requireCertificates().readCertificateSigningRequest({ name })
       default:
         throw new Error(`Unsupported resource type: ${resourceType}`)
     }
@@ -567,6 +593,12 @@ export class K8sClientManager {
           namespace: namespace ?? 'default',
         })
         return
+      case 'customresourcedefinitions':
+        await this.requireApiextensions().deleteCustomResourceDefinition({ name })
+        return
+      case 'certificatesigningrequests':
+        await this.requireCertificates().deleteCertificateSigningRequest({ name })
+        return
       case 'namespaces':
         await this.requireCore().deleteNamespace({ name })
         return
@@ -693,6 +725,10 @@ export class K8sClientManager {
         return ns
           ? `/apis/policy/v1/namespaces/${ns}/poddisruptionbudgets`
           : '/apis/policy/v1/poddisruptionbudgets'
+      case 'customresourcedefinitions':
+        return '/apis/apiextensions.k8s.io/v1/customresourcedefinitions'
+      case 'certificatesigningrequests':
+        return '/apis/certificates.k8s.io/v1/certificatesigningrequests'
       case 'services':
         return core('services')
       case 'configmaps':
@@ -938,6 +974,8 @@ const KIND_TO_PLURAL: Record<string, string> = {
   clusterrolebinding: 'clusterrolebindings',
   horizontalpodautoscaler: 'horizontalpodautoscalers',
   poddisruptionbudget: 'poddisruptionbudgets',
+  customresourcedefinition: 'customresourcedefinitions',
+  certificatesigningrequest: 'certificatesigningrequests',
   service: 'services',
   configmap: 'configmaps',
   secret: 'secrets',
@@ -969,6 +1007,8 @@ const RESOURCE_TYPE_TO_KIND: Record<ResourceType, string> = {
   clusterrolebindings: 'ClusterRoleBinding',
   horizontalpodautoscalers: 'HorizontalPodAutoscaler',
   poddisruptionbudgets: 'PodDisruptionBudget',
+  customresourcedefinitions: 'CustomResourceDefinition',
+  certificatesigningrequests: 'CertificateSigningRequest',
   services: 'Service',
   configmaps: 'ConfigMap',
   secrets: 'Secret',

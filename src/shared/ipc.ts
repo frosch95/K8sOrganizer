@@ -63,6 +63,8 @@ export type ResourceType =
   | 'clusterrolebindings'
   | 'horizontalpodautoscalers'
   | 'poddisruptionbudgets'
+  | 'customresourcedefinitions'
+  | 'certificatesigningrequests'
   | 'services'
   | 'configmaps'
   | 'secrets'
