@@ -428,6 +428,8 @@ export function ResourceTable() {
   const [search, setSearch] = useState('')
   const [namespaceFilter, setNamespaceFilter] = useState<string[]>([])
   const rowRefs = useRef(new Map<string, HTMLTableRowElement>())
+  // Keyboard cursor for arrow-key navigation through the rows.
+  const [cursor, setCursor] = useState<number | null>(null)
 
   // Keep the row of the resource shown in the detail view scrolled into view.
   useEffect(() => {
@@ -459,6 +461,7 @@ export function ResourceTable() {
     setLastResourceType(selectedResourceType)
     setSearch('')
     setNamespaceFilter([])
+    setCursor(null)
   }
 
   const toggleNamespace = (ns: string) =>
@@ -496,6 +499,30 @@ export function ResourceTable() {
     () => filterResources(items, search, namespaceFilter),
     [items, search, namespaceFilter],
   )
+
+  // Keep the cursor row scrolled into view.
+  useEffect(() => {
+    if (cursor === null) return
+    const item = filtered[cursor]
+    if (!item) return
+    const key = `${item.metadata?.namespace ?? ''}/${item.metadata?.name ?? ''}`
+    rowRefs.current.get(key)?.scrollIntoView({ block: 'nearest' })
+  }, [cursor, filtered])
+
+  const onTableKeyDown = (e: React.KeyboardEvent) => {
+    if (filtered.length === 0) return
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault()
+      setCursor((c) => {
+        const next = e.key === 'ArrowDown' ? (c ?? -1) + 1 : (c ?? filtered.length) - 1
+        return Math.max(0, Math.min(filtered.length - 1, next))
+      })
+    } else if (e.key === 'Enter' && cursor !== null && filtered[cursor]) {
+      const item = filtered[cursor]
+      openResource({ namespace: item.metadata?.namespace, name: item.metadata?.name ?? '' })
+    }
+  }
+
   const columns = columnsFor(selectedResourceType)
   const showNamespaceFilter = !CLUSTER_SCOPED_TYPES.has(selectedResourceType)
 
@@ -611,7 +638,13 @@ export function ResourceTable() {
             }
           />
         ) : (
-          <Table>
+          <Table
+            tabIndex={0}
+            role="grid"
+            aria-label={`${selectedResourceType} table, arrow keys to navigate, enter to open`}
+            onKeyDown={onTableKeyDown}
+            className="focus-visible:outline-2 focus-visible:outline-accent"
+          >
             <TableHeader>
               <tr>
                 {columns.map((c) => (
@@ -620,7 +653,7 @@ export function ResourceTable() {
               </tr>
             </TableHeader>
             <TableBody>
-              {filtered.map((item) => {
+              {filtered.map((item, i) => {
                 const row = rowFor(selectedResourceType, item)
                 const status = statusBadge(selectedResourceType, item)
                 const key = `${item.metadata?.namespace ?? ''}/${item.metadata?.name ?? ''}`
@@ -632,13 +665,14 @@ export function ResourceTable() {
                       if (el) rowRefs.current.set(key, el)
                       else rowRefs.current.delete(key)
                     }}
-                    onClick={() =>
+                    onClick={() => {
+                      setCursor(i)
                       openResource({
                         namespace: item.metadata?.namespace,
                         name: item.metadata?.name ?? '',
                       })
-                    }
-                    className={isActiveTab ? 'bg-active' : ''}
+                    }}
+                    className={`${isActiveTab ? 'bg-active' : cursor === i ? 'bg-hover' : ''} ${cursor === i ? 'outline-1 -outline-offset-1 outline-accent/60' : ''}`}
                   >
                     {row.map((cell, i) => (
                       <TableCell key={columns[i]}>
