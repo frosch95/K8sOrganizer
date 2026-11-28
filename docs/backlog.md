@@ -140,8 +140,8 @@ RBAC:
 
 Autoscaling & policy:
 
-- J19 — HorizontalPodAutoscalers (`autoscaling/v2`) — PENDING
-- J20 — PodDisruptionBudgets (`policy/v1`) — PENDING
+- J19 — HorizontalPodAutoscalers (`autoscaling/v2`) — DONE
+- J20 — PodDisruptionBudgets (`policy/v1`) — DONE
 
 Cluster / API:
 
