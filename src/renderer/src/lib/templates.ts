@@ -177,6 +177,12 @@ subsets:
     ports:
       - port: 80
 `,
+  serviceaccounts: `apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: my-sa
+  namespace: default
+`,
   services: `apiVersion: v1
 kind: Service
 metadata:
