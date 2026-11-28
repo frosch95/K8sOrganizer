@@ -37,3 +37,9 @@ explanatory tooltip on hover (Tooltip component already exists in
 Implemented: global Ctrl+K/Cmd+K opens a cmdk palette in a Radix dialog with
 fuzzy search over resource types (navigate), kubeconfig contexts (connect)
 and theme toggle.
+
+## F — Create new resources with a YAML template
+A "New <type>" action (button/palette command) opens the detail editor in edit
+mode pre-filled with a minimal YAML template matching the selected resource
+type (apiVersion/kind/metadata.name + sensible spec skeleton). Apply via the
+existing server-side apply creates the resource in the cluster.
