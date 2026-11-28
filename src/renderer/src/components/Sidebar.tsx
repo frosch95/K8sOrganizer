@@ -17,7 +17,7 @@ import {
   Shield,
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { buildNavEntries, collapseKeyFor } from '../lib/nav'
+import { buildNavEntries, collapseKeyFor, isCollapsed } from '../lib/nav'
 import { type CrdEntry, useUiStore } from '../store/ui'
 import { Badge } from './ui/badge'
 import { Button } from './ui/button'
@@ -177,7 +177,7 @@ export function Sidebar({ contexts }: { contexts: KubeContextInfo[] }) {
     () => (connection ? buildNavEntries(RESOURCE_GROUPS, collapsed, crByApiVersion) : []),
     [connection, collapsed, crByApiVersion],
   )
-  const helmCollapsed = collapsed.helm ?? false
+  const helmCollapsed = isCollapsed(collapsed, 'helm')
 
   const [cursor, setCursor] = useState(0)
   const entryRefs = useRef(new Map<number, HTMLElement | null>(new Map()))
@@ -333,7 +333,7 @@ export function Sidebar({ contexts }: { contexts: KubeContextInfo[] }) {
                 Custom Resources
               </p>
               {crByApiVersion.map(([apiVersion, entries]) => {
-                const isCollapsed = collapsed[`cr:${apiVersion}`] ?? false
+                const crCollapsed = isCollapsed(collapsed, `cr:${apiVersion}`)
                 const groupIdx = entryIndex('crGroup', apiVersion)
                 return (
                   <div key={apiVersion}>
@@ -345,17 +345,17 @@ export function Sidebar({ contexts }: { contexts: KubeContextInfo[] }) {
                         setCursor(groupIdx)
                         toggleGroup(`cr:${apiVersion}`)
                       }}
-                      aria-expanded={!isCollapsed}
+                      aria-expanded={!crCollapsed}
                       className={`flex w-full cursor-pointer items-center gap-1.5 px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-ink-2 hover:text-ink ${cursor === groupIdx ? 'bg-hover outline-1 -outline-offset-1 outline-accent/60' : ''}`}
                     >
-                      {isCollapsed ? (
+                      {crCollapsed ? (
                         <ChevronRight className="h-3 w-3 shrink-0" />
                       ) : (
                         <ChevronDown className="h-3 w-3 shrink-0" />
                       )}
                       {apiVersion}
                     </button>
-                    {!isCollapsed && (
+                    {!crCollapsed && (
                       <div className="ml-3 border-l border-line pl-1">
                         {entries.map((crd) => {
                           const active = selectedResourceType === crd.key && view === 'resources'

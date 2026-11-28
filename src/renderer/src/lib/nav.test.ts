@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { CrdEntry } from '../store/ui'
 
-import { buildNavEntries, collapseKeyFor, type NavEntry, type NavGroup } from './nav'
+import { buildNavEntries, collapseKeyFor, isCollapsed, type NavEntry, type NavGroup } from './nav'
 
 const groups: NavGroup[] = [
   {
@@ -15,22 +15,25 @@ const groups: NavGroup[] = [
   { label: 'Network', types: [{ type: 'services', label: 'Services' }] },
 ]
 
-const crd = (kind: string, plural: string): CrdEntry => ({
-  key: `cr:example.com/v1/${plural}`,
-  group: 'example.com',
-  version: 'v1',
+const crd = (group: string, version: string, kind: string, plural: string): CrdEntry => ({
+  key: `cr:${group}/${version}/${plural}`,
+  group,
+  version,
   plural,
   kind,
   scope: 'Namespaced',
 })
 
 const crByApiVersion: [string, CrdEntry[]][] = [
-  ['example.com/v1', [crd('Widget', 'widgets'), crd('Gadget', 'gadgets')]],
-  ['other.io/v2', [crd('Thing', 'things')]],
+  [
+    'example.com/v1',
+    [crd('example.com', 'v1', 'Widget', 'widgets'), crd('example.com', 'v1', 'Gadget', 'gadgets')],
+  ],
+  ['other.io/v2', [crd('other.io', 'v2', 'Thing', 'things')]],
 ]
 
 describe('buildNavEntries', () => {
-  it('lists groups, their types, CR subgroups with children, then helm, all expanded by default', () => {
+  it('lists groups and helm expanded by default, but CR subgroups collapsed', () => {
     const entries = buildNavEntries(groups, {}, crByApiVersion)
     expect(entries.map((e) => e.kind)).toEqual([
       'group',
@@ -39,12 +42,17 @@ describe('buildNavEntries', () => {
       'group',
       'type',
       'crGroup',
-      'cr',
-      'cr',
       'crGroup',
-      'cr',
       'helmGroup',
       'helm',
+    ])
+  })
+
+  it('shows CR children when a subgroup is explicitly expanded', () => {
+    const entries = buildNavEntries(groups, { 'cr:example.com/v1': false }, crByApiVersion)
+    expect(entries.filter((e) => e.kind === 'cr').map((e) => e.key)).toEqual([
+      'cr:example.com/v1/widgets',
+      'cr:example.com/v1/gadgets',
     ])
   })
 
@@ -55,11 +63,14 @@ describe('buildNavEntries', () => {
   })
 
   it('hides CR children of a collapsed apiVersion subgroup but keeps the subgroup header', () => {
-    const entries = buildNavEntries(groups, { 'cr:example.com/v1': true }, crByApiVersion)
-    const kinds = entries.map((e) => e.kind)
-    expect(kinds).toContain('crGroup')
-    expect(kinds.filter((k) => k === 'cr')).toHaveLength(1)
-    expect(entries.find((e) => e.kind === 'cr')).toMatchObject({ key: 'cr:example.com/v1/things' })
+    const entries = buildNavEntries(
+      groups,
+      { 'cr:example.com/v1': true, 'cr:other.io/v2': false },
+      crByApiVersion,
+    )
+    expect(entries.filter((e) => e.kind === 'cr').map((e) => e.key)).toEqual([
+      'cr:other.io/v2/things',
+    ])
   })
 
   it('hides the helm child when the helm group is collapsed', () => {
@@ -80,12 +91,22 @@ describe('collapseKeyFor', () => {
     expect(collapseKeyFor({ kind: 'helmGroup', key: 'helmGroup:helm', label: 'Helm' })).toBe('helm')
   })
 
+  it('isCollapsed defaults CR keys to collapsed and everything else to expanded', () => {
+    expect(isCollapsed({}, 'cr:example.com/v1')).toBe(true)
+    expect(isCollapsed({}, 'Workloads')).toBe(false)
+    expect(isCollapsed({}, 'helm')).toBe(false)
+    expect(isCollapsed({ 'cr:example.com/v1': false }, 'cr:example.com/v1')).toBe(false)
+    expect(isCollapsed({ Workloads: true }, 'Workloads')).toBe(true)
+  })
+
   it('returns null for leaf entries', () => {
     const leaf: NavEntry = { kind: 'helm', key: 'helm' }
     expect(collapseKeyFor(leaf)).toBeNull()
     expect(
       collapseKeyFor({ kind: 'type', key: 'type:pods', type: 'pods' }),
     ).toBeNull()
-    expect(collapseKeyFor({ kind: 'cr', key: 'cr:x', crd: crd('Widget', 'widgets') })).toBeNull()
+    expect(
+      collapseKeyFor({ kind: 'cr', key: 'cr:x', crd: crd('example.com', 'v1', 'Widget', 'widgets') }),
+    ).toBeNull()
   })
 })

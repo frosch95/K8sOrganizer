@@ -25,6 +25,15 @@ export function collapseKeyFor(entry: NavEntry): string | null {
 }
 
 /**
+ * Whether a foldable section is collapsed. CR apiVersion subgroups start
+ * collapsed by default (there can be many of them); everything else starts
+ * expanded. An explicit entry in the map always wins.
+ */
+export function isCollapsed(collapsed: Record<string, boolean>, key: string): boolean {
+  return collapsed[key] ?? key.startsWith('cr:')
+}
+
+/**
  * Flat list of visible nav entries in render order (groups, CR subgroups,
  * helm), used for arrow-key navigation with a moving cursor. Collapsed
  * groups contribute only their header entry, not their children.
@@ -37,17 +46,17 @@ export function buildNavEntries(
   const entries: NavEntry[] = []
   for (const group of groups) {
     entries.push({ kind: 'group', key: `group:${group.label}`, label: group.label })
-    if (!collapsed[group.label]) {
+    if (!isCollapsed(collapsed, group.label)) {
       for (const t of group.types) entries.push({ kind: 'type', key: `type:${t.type}`, type: t.type })
     }
   }
   for (const [apiVersion, crds] of crByApiVersion) {
     entries.push({ kind: 'crGroup', key: `crGroup:${apiVersion}`, label: apiVersion })
-    if (!collapsed[`cr:${apiVersion}`]) {
+    if (!isCollapsed(collapsed, `cr:${apiVersion}`)) {
       for (const crd of crds) entries.push({ kind: 'cr', key: crd.key, crd })
     }
   }
   entries.push({ kind: 'helmGroup', key: 'helmGroup:helm', label: 'Helm' })
-  if (!collapsed.helm) entries.push({ kind: 'helm', key: 'helm' })
+  if (!isCollapsed(collapsed, 'helm')) entries.push({ kind: 'helm', key: 'helm' })
   return entries
 }
