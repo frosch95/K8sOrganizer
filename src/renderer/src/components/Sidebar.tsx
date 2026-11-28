@@ -313,7 +313,7 @@ export function Sidebar({ contexts }: { contexts: KubeContextInfo[] }) {
                     {group.label}
                   </button>
                   {!isCollapsed && (
-                    <div className="ml-[13px] border-l border-line pl-1">
+                    <div className="ml-3 border-l border-line pl-1">
                       {group.types.map(({ type, label }) => {
                         const active = selectedResourceType === type && view === 'resources'
                         const idx = entryIndex('type', type)
@@ -345,7 +345,7 @@ export function Sidebar({ contexts }: { contexts: KubeContextInfo[] }) {
                 Custom Resources
               </p>
               {crByApiVersion.map(([apiVersion, entries]) => (
-                <div key={apiVersion} className="ml-[13px] border-l border-line pl-1">
+                <div key={apiVersion} className="ml-3 border-l border-line pl-1">
                   <p className="px-2 pb-0.5 pt-1 text-[10px] font-medium text-ink-2">
                     {apiVersion}
                   </p>
@@ -379,7 +379,7 @@ export function Sidebar({ contexts }: { contexts: KubeContextInfo[] }) {
                 <Package className="h-3 w-3 text-ink-2" />
                 Helm
               </p>
-              <div className="ml-[13px] border-l border-line pl-1">
+              <div className="ml-3 border-l border-line pl-1">
                 <Button
                   variant="ghost"
                   size="sm"

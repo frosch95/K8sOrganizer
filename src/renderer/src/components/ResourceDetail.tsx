@@ -224,7 +224,7 @@ export function ResourceDetail() {
                       <button
                         type="button"
                         onClick={() => setActiveTab(tab)}
-                        className="max-w-32 cursor-pointer truncate"
+                        className="max-w-40 cursor-pointer truncate"
                       >
                         {tab.name}
                       </button>
