@@ -17,6 +17,17 @@ describe('decodeReleaseSecret', () => {
     expect(decodeReleaseSecret(encoded)).toEqual(payload)
   })
 
+  it('decodes plain (non-gzipped) base64 JSON from newer helm versions', () => {
+    const payload = {
+      name: 'traefik',
+      namespace: 'default',
+      version: '1',
+      info: { status: 'deployed' },
+    }
+    const encoded = Buffer.from(JSON.stringify(payload)).toString('base64')
+    expect(decodeReleaseSecret(encoded)).toEqual(payload)
+  })
+
   it('throws on invalid input', () => {
     expect(() => decodeReleaseSecret('not-valid!!!')).toThrow()
   })

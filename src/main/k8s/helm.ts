@@ -30,10 +30,18 @@ interface HelmSecret {
   data?: Record<string, string>
 }
 
-/** Decodes the base64+gzip+JSON `release` field of a helm release Secret. */
+/**
+ * Decodes the base64 `release` field of a helm release Secret. Older helm
+ * versions gzip the JSON payload, newer ones store plain JSON — try gunzip
+ * first and fall back to plain.
+ */
 export function decodeReleaseSecret(releaseField: string): HelmReleasePayload {
-  const gzipped = Buffer.from(releaseField, 'base64')
-  return JSON.parse(zlib.gunzipSync(gzipped).toString('utf8')) as HelmReleasePayload
+  const raw = Buffer.from(releaseField, 'base64')
+  try {
+    return JSON.parse(zlib.gunzipSync(raw).toString('utf8')) as HelmReleasePayload
+  } catch {
+    return JSON.parse(raw.toString('utf8')) as HelmReleasePayload
+  }
 }
 
 function toInfo(secret: HelmSecret, payload: HelmReleasePayload): HelmReleaseInfo {
