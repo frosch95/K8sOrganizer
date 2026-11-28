@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import zlib from 'node:zlib'
-import { CoreV1Api, type KubeConfig } from '@kubernetes/client-node'
+import { CoreV1Api, type KubeConfig, Watch } from '@kubernetes/client-node'
 import type { HelmInstallArgs, HelmReleaseDetail, HelmReleaseInfo } from '@shared/ipc'
 import { stringify as stringifyYaml } from 'yaml'
 
@@ -56,6 +56,7 @@ function toInfo(secret: HelmSecret, payload: HelmReleasePayload): HelmReleaseInf
  */
 export class HelmManager {
   private core?: CoreV1Api
+  private watchController?: AbortController
 
   constructor(private kc: KubeConfig) {}
 
@@ -110,6 +111,49 @@ export class HelmManager {
       notes: latest.payload.info?.notes,
       history: decoded.map(({ secret, payload }) => toInfo(secret, payload)),
     }
+  }
+
+  /**
+   * Watches the owner=helm secrets cluster-wide and reports the full
+   * release list on every change. Reconnects automatically on stream errors.
+   */
+  startWatch(onChange: (releases: HelmReleaseInfo[]) => void): void {
+    this.stopWatch()
+    const watch = new Watch(this.kc)
+    let controller: AbortController | undefined
+    const emit = async () => {
+      try {
+        onChange(await this.listReleases())
+      } catch (err) {
+        console.error('Helm watch refresh failed:', err)
+      }
+    }
+    void watch
+      .watch(
+        '/api/v1/secrets?labelSelector=owner%3Dhelm',
+        { watch: true },
+        () => void emit(),
+        (err) => {
+          if (controller?.signal.aborted || !this.watchController) return
+          console.error('Helm watch stream error, reconnecting:', err)
+          setTimeout(() => {
+            if (this.watchController === controller && !controller?.signal.aborted) {
+              this.startWatch(onChange)
+            }
+          }, 2000)
+        },
+      )
+      .then((c) => {
+        controller = c
+        this.watchController = c
+      })
+      .catch((err) => console.error('Helm watch setup failed:', err))
+    void emit()
+  }
+
+  stopWatch(): void {
+    this.watchController?.abort()
+    this.watchController = undefined
   }
 
   /** Runs the helm CLI with the current kube context; fails clearly if helm is missing. */

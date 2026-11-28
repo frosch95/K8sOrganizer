@@ -1,7 +1,7 @@
 import type { HelmReleaseInfo } from '@shared/ipc'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Inbox, Plus } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useUiStore } from '../store/ui'
 import { HelmInstallDialog } from './HelmInstallDialog'
 import { Badge } from './ui/badge'
@@ -29,7 +29,23 @@ function ageOf(updated?: string): string {
 
 export function HelmReleases() {
   const { connection, setHelmRelease, helmRelease } = useUiStore()
+  const queryClient = useQueryClient()
   const [installOpen, setInstallOpen] = useState(false)
+
+  // Live updates: watch owner=helm secrets in the main process and
+  // invalidate the helm queries on every change.
+  useEffect(() => {
+    if (!connection) return
+    window.k8sorganizer.startHelmWatch()
+    const off = window.k8sorganizer.onHelmReleasesChanged(() => {
+      queryClient.invalidateQueries({ queryKey: ['helm-releases'] })
+      queryClient.invalidateQueries({ queryKey: ['helm-detail'] })
+    })
+    return () => {
+      off()
+      window.k8sorganizer.stopHelmWatch()
+    }
+  }, [connection, queryClient])
   const { data, error, isLoading } = useQuery({
     queryKey: ['helm-releases'],
     queryFn: () => window.k8sorganizer.listHelmReleases(),
