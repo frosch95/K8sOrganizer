@@ -1,5 +1,6 @@
 import type { ConnectionInfo, ResourceType } from '@shared/ipc'
 import { create } from 'zustand'
+import { templateFor } from '../lib/templates'
 
 export interface ResourceTab {
   namespace?: string
@@ -11,6 +12,11 @@ export const tabKey = (t: ResourceTab) => `${t.namespace ?? ''}/${t.name}`
 /** Upper bound on simultaneously open detail tabs; oldest tab is dropped. */
 const MAX_TABS = 10
 
+export interface ResourceDraft {
+  resourceType: ResourceType
+  yaml: string
+}
+
 interface UiState {
   connection: ConnectionInfo | null
   selectedContext: string | null
@@ -18,6 +24,7 @@ interface UiState {
   selectedNamespace: string | null
   tabs: ResourceTab[]
   activeTab: ResourceTab | null
+  draft: ResourceDraft | null
   setConnection: (c: ConnectionInfo | null) => void
   setSelectedContext: (name: string | null) => void
   setSelectedResourceType: (t: ResourceType) => void
@@ -25,21 +32,24 @@ interface UiState {
   openResource: (tab: ResourceTab) => void
   closeTab: (tab: ResourceTab) => void
   setActiveTab: (tab: ResourceTab) => void
+  startDraft: () => void
+  clearDraft: () => void
 }
 
-export const useUiStore = create<UiState>((set) => ({
+export const useUiStore = create<UiState>((set, get) => ({
   connection: null,
   selectedContext: null,
   selectedResourceType: 'pods',
   selectedNamespace: null,
   tabs: [],
   activeTab: null,
-  setConnection: (connection) => set({ connection }),
+  draft: null,
+  setConnection: (connection) => set({ connection, draft: null }),
   setSelectedContext: (selectedContext) => set({ selectedContext }),
   setSelectedResourceType: (selectedResourceType) =>
-    set({ selectedResourceType, tabs: [], activeTab: null }),
+    set({ selectedResourceType, tabs: [], activeTab: null, draft: null }),
   setSelectedNamespace: (selectedNamespace) =>
-    set({ selectedNamespace, tabs: [], activeTab: null }),
+    set({ selectedNamespace, tabs: [], activeTab: null, draft: null }),
   openResource: (tab) =>
     set((s) => {
       const exists = s.tabs.some((t) => tabKey(t) === tabKey(tab))
@@ -60,4 +70,10 @@ export const useUiStore = create<UiState>((set) => ({
       return { tabs, activeTab }
     }),
   setActiveTab: (activeTab) => set({ activeTab }),
+  startDraft: () => {
+    const resourceType = get().selectedResourceType
+    const yaml = templateFor(resourceType)
+    if (yaml !== null) set({ draft: { resourceType, yaml } })
+  },
+  clearDraft: () => set({ draft: null }),
 }))

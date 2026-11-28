@@ -55,9 +55,11 @@ Implemented: global Ctrl+K/Cmd+K opens a cmdk palette in a Radix dialog with
 fuzzy search over resource types (navigate), kubeconfig contexts (connect)
 and theme toggle.
 
-## F — Create new resources with a YAML template
+## F — Create new resources with a YAML template — DONE
 
-A "New <type>" action (button/palette command) opens the detail editor in edit
-mode pre-filled with a minimal YAML template matching the selected resource
-type (apiVersion/kind/metadata.name + sensible spec skeleton). Apply via the
-existing server-side apply creates the resource in the cluster.
+Implemented: a "New <type>" action (plus-button in the table header and a
+command-palette entry) opens the detail editor in edit mode pre-filled with a
+per-type YAML template (`src/renderer/src/lib/templates.ts`, unit-tested).
+Apply (Ctrl+S) creates the resource via the existing server-side apply; on
+success the draft is closed and the new resource is opened in a tab. Nodes are
+excluded (not creatable via apply).
