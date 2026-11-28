@@ -25,7 +25,14 @@ export const RESOURCE_GROUPS: {
       { type: 'replicationcontrollers', label: 'ReplicationControllers' },
     ],
   },
-  { label: 'Network', icon: Network, types: [{ type: 'services', label: 'Services' }] },
+  {
+    label: 'Network',
+    icon: Network,
+    types: [
+      { type: 'services', label: 'Services' },
+      { type: 'ingresses', label: 'Ingresses' },
+    ],
+  },
   {
     label: 'Config & Storage',
     icon: Database,

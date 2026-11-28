@@ -115,6 +115,8 @@ function columnsFor(resourceType: string): string[] {
       return ['Name', 'Namespace', 'Completions', 'Status', 'Age']
     case 'cronjobs':
       return ['Name', 'Namespace', 'Schedule', 'Suspend', 'Active', 'Last Schedule', 'Age']
+    case 'ingresses':
+      return ['Name', 'Namespace', 'Class', 'Hosts', 'Address', 'Age']
     case 'services':
       return ['Name', 'Namespace', 'Type', 'Cluster IP', 'Ports', 'Status', 'Age']
     case 'nodes':
@@ -193,6 +195,29 @@ function rowFor(resourceType: string, item: K8sObject): string[] {
         spec.suspend ? 'True' : 'False',
         String(active),
         lastSchedule,
+        age,
+      ]
+    }
+    case 'ingresses': {
+      const spec = item.spec ?? {}
+      const rules = (spec.rules as { host?: string }[] | undefined) ?? []
+      const lb =
+        (
+          item.status as
+            | { loadBalancer?: { ingress?: { hostname?: string; ip?: string }[] } }
+            | undefined
+        )?.loadBalancer?.ingress ?? []
+      const address =
+        lb
+          .map((i) => i.hostname ?? i.ip ?? '')
+          .filter(Boolean)
+          .join(',') || '-'
+      return [
+        name,
+        ns,
+        String(spec.ingressClassName ?? '-'),
+        rules.map((r) => r.host ?? '*').join(',') || '*',
+        address,
         age,
       ]
     }
