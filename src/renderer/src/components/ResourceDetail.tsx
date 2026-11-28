@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Bell, FileText, MousePointerClick, Pencil, RotateCcw, Save, X } from 'lucide-react'
+import { Bell, FileText, MousePointerClick, Pencil, RotateCcw, Save, Trash2, X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { monaco } from '../lib/monaco'
 import { cn } from '../lib/utils'
@@ -9,7 +9,40 @@ import { Button } from './ui/button'
 import { ConfirmDialog } from './ui/dialog'
 import { EmptyState } from './ui/empty-state'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from './ui/tabs'
+import { Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip'
 import { YamlEditor } from './YamlEditor'
+
+/** Icon-only action button with an explanatory tooltip (for narrow panels). */
+function ActionButton({
+  label,
+  icon: Icon,
+  onClick,
+  disabled,
+  variant,
+}: {
+  label: string
+  icon: typeof Pencil
+  onClick: () => void
+  disabled?: boolean
+  variant?: 'primary' | 'ghost' | 'danger'
+}) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button
+          variant={variant}
+          size="icon"
+          onClick={onClick}
+          disabled={disabled}
+          aria-label={label}
+        >
+          <Icon className="h-3.5 w-3.5" />
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent>{label}</TooltipContent>
+    </Tooltip>
+  )
+}
 
 export function ResourceDetail() {
   const { activeTab, tabs, setActiveTab, closeTab, selectedResourceType, selectedNamespace } =
@@ -137,34 +170,30 @@ export function ResourceDetail() {
             {editing && (
               <>
                 <Badge variant="warn">editing</Badge>
-                <Button
-                  variant="ghost"
-                  size="sm"
+                <ActionButton
+                  label="Revert changes"
+                  icon={RotateCcw}
                   onClick={revert}
                   disabled={applying}
-                  title="Revert changes"
-                >
-                  <RotateCcw className="h-3.5 w-3.5" /> Revert
-                </Button>
-                <Button
+                />
+                <ActionButton
+                  label={applying ? 'Applying...' : 'Apply to cluster (Ctrl+S)'}
+                  icon={Save}
                   variant="primary"
-                  size="sm"
                   onClick={() => void apply()}
                   disabled={applying}
-                  title="Apply to cluster (Ctrl+S)"
-                >
-                  <Save className="h-3.5 w-3.5" /> {applying ? 'Applying...' : 'Apply'}
-                </Button>
+                />
               </>
             )}
             {!editing && (
-              <Button variant="ghost" size="sm" onClick={() => setEditing(true)} title="Edit YAML">
-                <Pencil className="h-3.5 w-3.5" /> Edit
-              </Button>
+              <ActionButton label="Edit YAML" icon={Pencil} onClick={() => setEditing(true)} />
             )}
-            <Button variant="danger" size="sm" onClick={() => setConfirmOpen(true)}>
-              Delete
-            </Button>
+            <ActionButton
+              label="Delete resource"
+              icon={Trash2}
+              variant="danger"
+              onClick={() => setConfirmOpen(true)}
+            />
           </div>
         </div>
         <p className="truncate border-b border-line px-4 py-1.5 text-xs font-medium text-ink">
