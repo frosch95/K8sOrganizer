@@ -1,6 +1,7 @@
 import * as DialogPrimitive from '@radix-ui/react-dialog'
 import { X } from 'lucide-react'
 import { cn } from '../../lib/utils'
+import { useT } from '../../store/i18n'
 import { Button } from './button'
 
 export const Dialog = DialogPrimitive.Root
@@ -11,6 +12,7 @@ export function DialogContent({
   children,
   ...props
 }: DialogPrimitive.DialogContentProps) {
+  const t = useT()
   return (
     <DialogPrimitive.Portal>
       <DialogPrimitive.Overlay className="fixed inset-0 bg-black/50" />
@@ -26,7 +28,7 @@ export function DialogContent({
           <button
             type="button"
             className="absolute right-3 top-3 text-ink-2 hover:text-ink"
-            aria-label="Close"
+            aria-label={t('common.close')}
           >
             <X className="h-4 w-4" />
           </button>
@@ -58,6 +60,7 @@ export function ConfirmDialog({
   description: string
   onConfirm: () => void
 }) {
+  const t = useT()
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
@@ -65,7 +68,7 @@ export function ConfirmDialog({
         <DialogDescription>{description}</DialogDescription>
         <div className="mt-4 flex justify-end gap-2">
           <Button variant="ghost" size="sm" onClick={() => onOpenChange(false)}>
-            Cancel
+            {t('common.cancel')}
           </Button>
           <Button
             variant="danger"
@@ -75,7 +78,7 @@ export function ConfirmDialog({
               onOpenChange(false)
             }}
           >
-            Delete
+            {t('detail.deleteConfirm')}
           </Button>
         </div>
       </DialogContent>

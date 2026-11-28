@@ -15,6 +15,7 @@ import { parse as parseYaml } from 'yaml'
 import type { monaco } from '../lib/monaco'
 import { overviewSections } from '../lib/overview'
 import { cn } from '../lib/utils'
+import { useT } from '../store/i18n'
 import { tabKey, useUiStore } from '../store/ui'
 import { EventList } from './EventList'
 import { LogViewer } from './LogViewer'
@@ -65,6 +66,7 @@ function ActionButton({
 }
 
 export function ResourceDetail() {
+  const t = useT()
   const {
     activeTab,
     tabs,
@@ -182,8 +184,8 @@ export function ResourceDetail() {
     return (
       <EmptyState
         icon={MousePointerClick}
-        title="No resource selected"
-        description="Select a resource in the table to view its YAML."
+        title={t('detail.noResource')}
+        description={t('detail.noResourceDesc')}
       />
     )
   }
@@ -194,7 +196,7 @@ export function ResourceDetail() {
         <div className="flex items-center gap-1 border-b border-line py-1 pl-1 pr-2">
           <button
             type="button"
-            aria-label="Scroll tabs left"
+            aria-label={t('detail.scrollTabsLeft')}
             onClick={() => scrollTabs('left')}
             className="shrink-0 cursor-pointer rounded p-0.5 text-ink-2 hover:bg-hover hover:text-ink"
           >
@@ -230,7 +232,7 @@ export function ResourceDetail() {
                       </button>
                       <button
                         type="button"
-                        aria-label={`Close tab ${tab.name}`}
+                        aria-label={t('detail.closeTabAria', { name: tab.name })}
                         onClick={() => closeTab(tab)}
                         className="cursor-pointer rounded p-0.5 hover:bg-line"
                       >
@@ -239,11 +241,13 @@ export function ResourceDetail() {
                     </div>
                   </ContextMenuTrigger>
                   <ContextMenuContent>
-                    <ContextMenuItem onSelect={() => closeTab(tab)}>Close tab</ContextMenuItem>
-                    <ContextMenuItem onSelect={() => closeOtherTabs(tab)}>
-                      Close other tabs
+                    <ContextMenuItem onSelect={() => closeTab(tab)}>
+                      {t('detail.closeTab')}
                     </ContextMenuItem>
-                    <ContextMenuItem onSelect={closeAllTabs}>Close all tabs</ContextMenuItem>
+                    <ContextMenuItem onSelect={() => closeOtherTabs(tab)}>
+                      {t('detail.closeOtherTabs')}
+                    </ContextMenuItem>
+                    <ContextMenuItem onSelect={closeAllTabs}>{t('detail.closeAllTabs')}</ContextMenuItem>
                   </ContextMenuContent>
                 </ContextMenu>
               )
@@ -251,7 +255,7 @@ export function ResourceDetail() {
           </div>
           <button
             type="button"
-            aria-label="Scroll tabs right"
+            aria-label={t('detail.scrollTabsRight')}
             onClick={() => scrollTabs('right')}
             className="shrink-0 cursor-pointer rounded p-0.5 text-ink-2 hover:bg-hover hover:text-ink"
           >
@@ -262,24 +266,28 @@ export function ResourceDetail() {
       <Tabs defaultValue="overview" className="flex h-full flex-col">
         <div className="flex items-center gap-2 border-b border-line px-4 py-2">
           <TabsList className="px-0 pt-0">
-            <TabsTrigger value="overview">Overview</TabsTrigger>
-            <TabsTrigger value="yaml">YAML</TabsTrigger>
-            {selectedResourceType === 'pods' && <TabsTrigger value="logs">Logs</TabsTrigger>}
-            <TabsTrigger value="events">Events</TabsTrigger>
+            <TabsTrigger value="overview">{t('detail.tabOverview')}</TabsTrigger>
+            <TabsTrigger value="yaml">{t('detail.tabYaml')}</TabsTrigger>
+            {selectedResourceType === 'pods' && (
+              <TabsTrigger value="logs">{t('detail.tabLogs')}</TabsTrigger>
+            )}
+            <TabsTrigger value="events">{t('detail.tabEvents')}</TabsTrigger>
           </TabsList>
-          <h3 className="hidden">{draft ? `New ${selectedResourceType}` : activeTab?.name}</h3>
+          <h3 className="hidden">
+            {draft ? t('detail.newResource', { type: selectedResourceType }) : activeTab?.name}
+          </h3>
           <div className="ml-auto flex items-center gap-1.5">
             {editing && (
               <>
-                <Badge variant="warn">editing</Badge>
+                <Badge variant="warn">{t('detail.editing')}</Badge>
                 <ActionButton
-                  label="Revert changes"
+                  label={t('detail.revert')}
                   icon={RotateCcw}
                   onClick={revert}
                   disabled={applying}
                 />
                 <ActionButton
-                  label={applying ? 'Applying...' : 'Apply to cluster (Ctrl+S)'}
+                  label={applying ? t('detail.applying') : t('detail.apply')}
                   icon={Save}
                   variant="primary"
                   onClick={() => void apply()}
@@ -288,14 +296,18 @@ export function ResourceDetail() {
               </>
             )}
             {!editing && !draft && (
-              <ActionButton label="Edit YAML" icon={Pencil} onClick={() => setEditing(true)} />
+              <ActionButton
+                label={t('detail.editYaml')}
+                icon={Pencil}
+                onClick={() => setEditing(true)}
+              />
             )}
             {draft && !editing && (
-              <ActionButton label="Discard draft" icon={X} onClick={clearDraft} />
+              <ActionButton label={t('detail.discardDraft')} icon={X} onClick={clearDraft} />
             )}
             {!draft && (
               <ActionButton
-                label="Delete resource"
+                label={t('detail.deleteResource')}
                 icon={Trash2}
                 variant="danger"
                 onClick={() => setConfirmOpen(true)}
@@ -305,18 +317,22 @@ export function ResourceDetail() {
         </div>
         {deleteError && (
           <p className="border-b border-line bg-error/10 px-4 py-2 text-xs text-error">
-            {deleteError}
+            {t('common.error', { message: deleteError })}
           </p>
         )}
         <p className="truncate border-b border-line px-4 py-2 text-xs font-medium text-ink">
-          {draft ? `New ${selectedResourceType}` : activeTab?.name}
+          {draft ? t('detail.newResource', { type: selectedResourceType }) : activeTab?.name}
           {!draft && activeTab?.namespace && (
             <span className="ml-2 text-ink-2">{activeTab.namespace}</span>
           )}
         </p>
         <TabsContent value="overview" className="flex-1 overflow-auto p-4">
-          {isLoading && <p className="text-xs text-ink-2">Loading...</p>}
-          {error && <p className="text-xs text-error">Error: {(error as Error).message}</p>}
+          {isLoading && <p className="text-xs text-ink-2">{t('common.loading')}</p>}
+          {error && (
+            <p className="text-xs text-error">
+              {t('common.error', { message: (error as Error).message })}
+            </p>
+          )}
           <div className="flex flex-col gap-6">
             {sections.map((section) => (
               <section
@@ -343,11 +359,15 @@ export function ResourceDetail() {
           </div>
         </TabsContent>
         <TabsContent value="yaml" className="flex flex-col overflow-hidden">
-          {isLoading && <p className="p-4 text-xs text-ink-2">Loading...</p>}
-          {error && <p className="p-4 text-xs text-error">Error: {(error as Error).message}</p>}
+          {isLoading && <p className="p-4 text-xs text-ink-2">{t('common.loading')}</p>}
+          {error && (
+            <p className="p-4 text-xs text-error">
+              {t('common.error', { message: (error as Error).message })}
+            </p>
+          )}
           {applyError && (
             <p className="border-b border-line bg-error/10 px-4 py-2 text-xs text-error">
-              {applyError}
+              {t('common.error', { message: applyError })}
             </p>
           )}
           <div className="min-h-0 flex-1">
@@ -379,8 +399,8 @@ export function ResourceDetail() {
           ) : (
             <EmptyState
               icon={Bell}
-              title="Events"
-              description="Select a resource to see its events."
+              title={t('detail.eventsEmptyTitle')}
+              description={t('detail.eventsEmptyDesc')}
             />
           )}
         </TabsContent>
@@ -389,8 +409,8 @@ export function ResourceDetail() {
         <ConfirmDialog
           open={confirmOpen}
           onOpenChange={setConfirmOpen}
-          title={`Delete ${activeTab.name}?`}
-          description="This deletes the resource from the cluster and cannot be undone."
+          title={t('detail.deleteTitle', { name: activeTab.name })}
+          description={t('detail.deleteDesc')}
           onConfirm={() =>
             window.k8sorganizer
               .deleteResource({

@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
+import { useT } from '../store/i18n'
 import { Button } from './ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog'
 import { Input } from './ui/input'
@@ -23,6 +24,7 @@ export function HelmInstallDialog({
   mode: 'install' | 'upgrade'
   initial?: HelmDialogInitial
 }) {
+  const t = useT()
   const queryClient = useQueryClient()
   const [name, setName] = useState(initial?.name ?? '')
   const [namespace, setNamespace] = useState(initial?.namespace ?? 'default')
@@ -68,15 +70,15 @@ export function HelmInstallDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-lg">
-        <DialogTitle>{mode === 'install' ? 'Install helm release' : `Upgrade ${name}`}</DialogTitle>
+        <DialogTitle>
+          {mode === 'install' ? t('helm.installTitle') : t('helm.upgradeTitle', { name })}
+        </DialogTitle>
         <DialogDescription>
-          {mode === 'install'
-            ? 'Install a new helm release into the cluster.'
-            : 'Upgrade the release to a new chart version.'}
+          {mode === 'install' ? t('helm.installDesc') : t('helm.upgradeDesc')}
         </DialogDescription>
         <div className="mt-3 flex flex-col gap-3">
           <div className="flex flex-col gap-1 text-xs text-ink-2">
-            Release name
+            {t('helm.releaseName')}
             <Input
               value={name}
               onChange={(e) => setName(e.target.value)}
@@ -85,7 +87,7 @@ export function HelmInstallDialog({
             />
           </div>
           <div className="flex flex-col gap-1 text-xs text-ink-2">
-            Namespace
+            {t('helm.namespace')}
             <select
               value={namespace}
               onChange={(e) => setNamespace(e.target.value)}
@@ -99,7 +101,7 @@ export function HelmInstallDialog({
             </select>
           </div>
           <div className="flex flex-col gap-1 text-xs text-ink-2">
-            Chart (repo chart like bitnami/nginx or local path)
+            {t('helm.chart')}
             <Input
               value={chart}
               onChange={(e) => setChart(e.target.value)}
@@ -107,7 +109,7 @@ export function HelmInstallDialog({
             />
           </div>
           <div className="flex flex-col gap-1 text-xs text-ink-2">
-            Values YAML (optional)
+            {t('helm.valuesYaml')}
             <div className="h-40 overflow-hidden rounded-md border border-line">
               <YamlEditor
                 value={valuesYaml}
@@ -123,14 +125,18 @@ export function HelmInstallDialog({
           )}
           <div className="flex justify-end gap-2">
             <Button variant="ghost" size="sm" onClick={() => onOpenChange(false)}>
-              Cancel
+              {t('common.cancel')}
             </Button>
             <Button
               size="sm"
               onClick={submit}
               disabled={mutation.isPending || !name.trim() || !chart.trim()}
             >
-              {mutation.isPending ? 'Running...' : mode === 'install' ? 'Install' : 'Upgrade'}
+              {mutation.isPending
+                ? t('helm.running')
+                : mode === 'install'
+                  ? t('helm.install')
+                  : t('helm.upgrade')}
             </Button>
           </div>
         </div>

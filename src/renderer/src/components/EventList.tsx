@@ -1,6 +1,7 @@
 import type { ResourceType } from '@shared/ipc'
 import { useQuery } from '@tanstack/react-query'
 import { Bell } from 'lucide-react'
+import { useT } from '../store/i18n'
 import { Badge } from './ui/badge'
 import { EmptyState } from './ui/empty-state'
 
@@ -30,6 +31,7 @@ export function EventList({
   namespace: string
   name: string
 }) {
+  const t = useT()
   const { data, error, isLoading } = useQuery({
     queryKey: ['events', resourceType, namespace, name],
     queryFn: () => window.k8sorganizer.listEvents({ resourceType, namespace, name }),
@@ -43,14 +45,20 @@ export function EventList({
   return (
     <div className="flex h-full flex-col">
       <div className="flex items-center gap-2 border-b border-line px-4 py-2">
-        <h3 className="text-xs font-semibold text-ink">Events</h3>
+        <h3 className="text-xs font-semibold text-ink">{t('events.title')}</h3>
         <span className="text-xs text-ink-2 tabular">{events.length}</span>
       </div>
-      {isLoading && <p className="p-4 text-xs text-ink-2">Loading...</p>}
-      {error && <p className="p-4 text-xs text-error">Error: {(error as Error).message}</p>}
+      {isLoading && <p className="p-4 text-xs text-ink-2">{t('common.loading')}</p>}
+      {error && (
+        <p className="p-4 text-xs text-error">{t('common.error', { message: (error as Error).message })}</p>
+      )}
       <div className="flex-1 overflow-auto">
         {events.length === 0 && !isLoading ? (
-          <EmptyState icon={Bell} title="No events" description={`No events found for ${name}.`} />
+          <EmptyState
+            icon={Bell}
+            title={t('events.noEvents')}
+            description={t('events.noEventsDesc', { name })}
+          />
         ) : (
           <ul>
             {events.map((ev) => (

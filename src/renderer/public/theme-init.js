@@ -11,3 +11,16 @@ try {
 if (stored === 'light' || (stored !== 'dark' && !systemDark)) {
   document.documentElement.classList.add('light')
 }
+
+// Set the document language before first paint (same resolution as
+// src/renderer/src/lib/i18n.ts: stored locale, then browser language).
+var locale = null
+try {
+  locale = localStorage.getItem('k8sorganizer-locale')
+} catch {
+  // private mode etc. — fall through to defaults
+}
+if (locale !== 'en' && locale !== 'de') {
+  locale = (navigator.language || 'en').toLowerCase().startsWith('de') ? 'de' : 'en'
+}
+document.documentElement.lang = locale
