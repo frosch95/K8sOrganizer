@@ -114,7 +114,7 @@ Workloads:
 - J2 — DaemonSets (`apps/v1`) — DONE
 - J3 — StatefulSets (`apps/v1`) — DONE
 - J4 — Jobs (`batch/v1`) — DONE
-- J5 — CronJobs (`batch/v1`) — PENDING
+- J5 — CronJobs (`batch/v1`) — DONE
 - J6 — ReplicationControllers (`core/v1`) — PENDING
 
 Network:
