@@ -20,7 +20,11 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '.
 import { Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip'
 
 /** Resource types that are not namespaced; the namespace filter does not apply to them. */
-const CLUSTER_SCOPED_TYPES: ReadonlySet<string> = new Set(['nodes', 'namespaces'])
+const CLUSTER_SCOPED_TYPES: ReadonlySet<string> = new Set([
+  'nodes',
+  'namespaces',
+  'persistentvolumes',
+])
 
 interface K8sObject {
   metadata?: { name?: string; namespace?: string; creationTimestamp?: string }
@@ -91,6 +95,13 @@ function statusBadge(
       ? { variant: 'ok', label: 'Ready' }
       : { variant: 'error', label: 'NotReady' }
   }
+  if (resourceType === 'persistentvolumes') {
+    const phase = (item.status as { phase?: string } | undefined)?.phase ?? 'Unknown'
+    if (phase === 'Bound') return { variant: 'ok', label: phase }
+    if (phase === 'Available') return { variant: 'info', label: phase }
+    if (phase === 'Failed') return { variant: 'error', label: phase }
+    return { variant: 'warn', label: phase }
+  }
   if (resourceType === 'namespaces') {
     const phase = (item.status as { phase?: string } | undefined)?.phase ?? 'Unknown'
     return phase === 'Active' ? { variant: 'ok', label: phase } : { variant: 'warn', label: phase }
@@ -123,6 +134,8 @@ function columnsFor(resourceType: string): string[] {
       return ['Name', 'Namespace', 'Endpoints', 'Ports', 'Age']
     case 'serviceaccounts':
       return ['Name', 'Namespace', 'Secrets', 'Age']
+    case 'persistentvolumes':
+      return ['Name', 'Capacity', 'Access Modes', 'Status', 'Claim', 'Age']
     case 'services':
       return ['Name', 'Namespace', 'Type', 'Cluster IP', 'Ports', 'Status', 'Age']
     case 'nodes':
@@ -254,6 +267,13 @@ function rowFor(resourceType: string, item: K8sObject): string[] {
     case 'serviceaccounts': {
       const secrets = (item.status as { secrets?: unknown[] } | undefined)?.secrets ?? []
       return [name, ns, String(secrets.length), age]
+    }
+    case 'persistentvolumes': {
+      const spec = item.spec ?? {}
+      const capacity = (spec.capacity as Record<string, string> | undefined)?.storage ?? '-'
+      const modes = (spec.accessModes as string[] | undefined)?.join(',') ?? '-'
+      const claim = (spec.claimRef as { name?: string } | undefined)?.name ?? '-'
+      return [name, capacity, modes, 'STATUS', claim, age]
     }
     case 'daemonsets': {
       const s = item.status ?? {}

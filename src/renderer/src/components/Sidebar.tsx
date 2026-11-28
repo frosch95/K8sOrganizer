@@ -51,6 +51,7 @@ export const RESOURCE_GROUPS: {
     types: [
       { type: 'nodes', label: 'Nodes' },
       { type: 'namespaces', label: 'Namespaces' },
+      { type: 'persistentvolumes', label: 'PersistentVolumes' },
     ],
   },
 ]
