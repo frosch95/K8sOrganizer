@@ -166,6 +166,17 @@ spec:
   policyTypes:
     - Ingress
 `,
+  endpoints: `apiVersion: v1
+kind: Endpoints
+metadata:
+  name: my-endpoints
+  namespace: default
+subsets:
+  - addresses:
+      - ip: 10.0.0.1
+    ports:
+      - port: 80
+`,
   services: `apiVersion: v1
 kind: Service
 metadata:
