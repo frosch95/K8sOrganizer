@@ -302,6 +302,32 @@ spec:
     matchLabels:
       app: my-app
 `,
+  customresourcedefinitions: `apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: myresources.example.com
+spec:
+  group: example.com
+  names:
+    kind: MyResource
+    plural: myresources
+    singular: myresource
+  scope: Namespaced
+  versions:
+    - name: v1
+      served: true
+      storage: true
+`,
+  certificatesigningrequests: `apiVersion: certificates.k8s.io/v1
+kind: CertificateSigningRequest
+metadata:
+  name: my-csr
+spec:
+  signerName: kubernetes.io/kube-apiserver-client
+  request: LS0tLS1CRUdJTi...  # base64-encoded PKCS#10 CSR
+  usages:
+    - client auth
+`,
   services: `apiVersion: v1
 kind: Service
 metadata:

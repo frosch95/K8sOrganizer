@@ -145,5 +145,5 @@ Autoscaling & policy:
 
 Cluster / API:
 
-- J21 — CustomResourceDefinitions (`apiextensions.k8s.io/v1`) — PENDING
-- J22 — CertificateSigningRequests (`certificates.k8s.io/v1`) — PENDING
+- J21 — CustomResourceDefinitions (`apiextensions.k8s.io/v1`) — DONE
+- J22 — CertificateSigningRequests (`certificates.k8s.io/v1`) — DONE
