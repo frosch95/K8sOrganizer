@@ -135,6 +135,25 @@ spec:
         - name: app
           image: nginx:latest
 `,
+  ingresses: `apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: my-ingress
+  namespace: default
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: my-service
+                port:
+                  number: 80
+`,
   services: `apiVersion: v1
 kind: Service
 metadata:
