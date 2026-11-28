@@ -21,6 +21,8 @@ const api = {
     ipcRenderer.invoke(IpcChannel.ListResources, query),
   getResource: (ref: ResourceRef): Promise<unknown> =>
     ipcRenderer.invoke(IpcChannel.GetResource, ref),
+  listEvents: (ref: ResourceRef): Promise<unknown[]> =>
+    ipcRenderer.invoke(IpcChannel.ListEvents, ref),
   applyYaml: (yaml: string): Promise<null> => ipcRenderer.invoke(IpcChannel.ApplyYaml, yaml),
   createYaml: (yaml: string): Promise<null> => ipcRenderer.invoke(IpcChannel.CreateYaml, yaml),
   deleteResource: (ref: ResourceRef): Promise<null> =>

@@ -11,6 +11,7 @@ export const IpcChannel = {
   ListNamespaces: 'k8s:list-namespaces',
   ListResources: 'k8s:list-resources',
   GetResource: 'k8s:get-resource',
+  ListEvents: 'k8s:list-events',
   ApplyYaml: 'k8s:apply-yaml',
   CreateYaml: 'k8s:create-yaml',
   DeleteResource: 'k8s:delete-resource',

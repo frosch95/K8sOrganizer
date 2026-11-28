@@ -39,6 +39,8 @@ export function registerK8sIpc(
 
   ipcMain.handle(IpcChannel.GetResource, (_e, ref: ResourceRef) => manager.getResource(ref))
 
+  ipcMain.handle(IpcChannel.ListEvents, (_e, ref: ResourceRef) => manager.listEvents(ref))
+
   ipcMain.handle(IpcChannel.DeleteResource, async (_e, ref: ResourceRef) => {
     await manager.deleteResource(ref)
     return null

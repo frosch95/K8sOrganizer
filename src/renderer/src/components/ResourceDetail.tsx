@@ -16,6 +16,7 @@ import { parse as parseYaml } from 'yaml'
 import type { monaco } from '../lib/monaco'
 import { cn } from '../lib/utils'
 import { tabKey, useUiStore } from '../store/ui'
+import { EventList } from './EventList'
 import { LogViewer } from './LogViewer'
 import { Badge } from './ui/badge'
 import { Button } from './ui/button'
@@ -337,12 +338,20 @@ export function ResourceDetail() {
             />
           )}
         </TabsContent>
-        <TabsContent value="events">
-          <EmptyState
-            icon={Bell}
-            title="Events"
-            description="Event stream comes in a later milestone."
-          />
+        <TabsContent value="events" className="flex flex-col overflow-hidden">
+          {activeTab && !draft ? (
+            <EventList
+              resourceType={selectedResourceType}
+              namespace={activeTab.namespace ?? selectedNamespace ?? 'default'}
+              name={activeTab.name}
+            />
+          ) : (
+            <EmptyState
+              icon={Bell}
+              title="Events"
+              description="Select a resource to see its events."
+            />
+          )}
         </TabsContent>
       </Tabs>
       {!draft && activeTab && (
