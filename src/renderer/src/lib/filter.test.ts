@@ -1,0 +1,42 @@
+import { describe, expect, it } from 'vitest'
+import { filterResources } from './filter'
+
+const items = [
+  { metadata: { name: 'nginx-deployment-abc', namespace: 'default' } },
+  { metadata: { name: 'web-frontend-1', namespace: 'web' } },
+  { metadata: { name: 'postgres', namespace: 'default' } },
+  { metadata: { name: 'node-1' } },
+]
+
+describe('filterResources', () => {
+  it('returns all items when no filter is set', () => {
+    expect(filterResources(items, '', '')).toHaveLength(4)
+  })
+
+  it('filters by name substring, case-insensitive', () => {
+    const result = filterResources(items, 'NGINX', '')
+    expect(result.map((i) => i.metadata?.name)).toEqual(['nginx-deployment-abc'])
+  })
+
+  it('ignores surrounding whitespace in the search term', () => {
+    expect(filterResources(items, '  postgres  ', '')).toHaveLength(1)
+    expect(filterResources(items, '   ', '')).toHaveLength(4)
+  })
+
+  it('filters by exact namespace', () => {
+    const result = filterResources(items, '', 'default')
+    expect(result.map((i) => i.metadata?.name)).toEqual(['nginx-deployment-abc', 'postgres'])
+  })
+
+  it('combines name and namespace filters', () => {
+    const result = filterResources(items, 'postgres', 'web')
+    expect(result).toHaveLength(0)
+    expect(filterResources(items, 'web', 'web')).toHaveLength(1)
+  })
+
+  it('matches resources without a namespace only when no namespace filter is set', () => {
+    expect(filterResources(items, '', 'default').some((i) => i.metadata?.name === 'node-1')).toBe(
+      false,
+    )
+  })
+})

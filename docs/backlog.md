@@ -15,11 +15,15 @@ cmdk-based `Command` component already exists in `components/ui/`. Build the
 palette: jump to resource, switch cluster, switch resource type, theme
 toggle, future actions. Global hotkey, fuzzy search.
 
-## C — Search & filter bar above the resource table
+## C — Search & filter bar above the resource table — DONE
 
-Search input (name substring), namespace dropdown, optional status/label
-filters. Uses the `Input` component; client-side filtering of the watched
-snapshot.
+Implemented: filter row under the table header with a name search input
+(case-insensitive substring, clear button) and a namespace dropdown
+("All namespaces" + names from `listNamespaces`, hidden for cluster-scoped
+types). Filtering is client-side over the watched snapshot
+(`src/renderer/src/lib/filter.ts`, covered by unit tests); filters reset when
+the resource type changes; the item count shows "X of Y" while filtering.
+Not done (optional part of the ticket): status/label filters.
 
 ## D — Multiple resources at once
 
@@ -34,11 +38,13 @@ explanatory tooltip on hover (Tooltip component already exists in
 `components/ui/`).
 
 ## B — Command palette (Ctrl+K) — DONE
+
 Implemented: global Ctrl+K/Cmd+K opens a cmdk palette in a Radix dialog with
 fuzzy search over resource types (navigate), kubeconfig contexts (connect)
 and theme toggle.
 
 ## F — Create new resources with a YAML template
+
 A "New <type>" action (button/palette command) opens the detail editor in edit
 mode pre-filled with a minimal YAML template matching the selected resource
 type (apiVersion/kind/metadata.name + sensible spec skeleton). Apply via the

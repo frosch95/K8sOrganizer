@@ -1,11 +1,16 @@
 import type { ResourceQuery } from '@shared/ipc'
-import { useQuery } from '@tanstack/react-query'
-import { Inbox } from 'lucide-react'
-import { useEffect, useMemo } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { Inbox, Search, X } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import { filterResources } from '../lib/filter'
 import { useUiStore } from '../store/ui'
 import { Badge } from './ui/badge'
 import { EmptyState } from './ui/empty-state'
+import { Input } from './ui/input'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from './ui/table'
+
+/** Resource types that are not namespaced; the namespace filter does not apply to them. */
+const CLUSTER_SCOPED_TYPES: ReadonlySet<string> = new Set(['nodes', 'namespaces'])
 
 interface K8sObject {
   metadata?: { name?: string; namespace?: string; creationTimestamp?: string }
@@ -116,6 +121,9 @@ function rowFor(resourceType: string, item: K8sObject): string[] {
 
 export function ResourceTable() {
   const { connection, selectedResourceType, selectedNamespace, setSelectedResource } = useUiStore()
+  const queryClient = useQueryClient()
+  const [search, setSearch] = useState('')
+  const [namespaceFilter, setNamespaceFilter] = useState('')
 
   const query: ResourceQuery = useMemo(
     () => ({ resourceType: selectedResourceType, namespace: selectedNamespace ?? undefined }),
@@ -128,6 +136,21 @@ export function ResourceTable() {
     enabled: !!connection,
   })
 
+  const { data: namespaces } = useQuery({
+    queryKey: ['namespaces'],
+    queryFn: () => window.k8sorganizer.listNamespaces(),
+    enabled: !!connection,
+  })
+
+  // Filters are per resource type: reset them when the view changes
+  // (state adjustment during render, per React's recommended pattern).
+  const [lastResourceType, setLastResourceType] = useState(selectedResourceType)
+  if (lastResourceType !== selectedResourceType) {
+    setLastResourceType(selectedResourceType)
+    setSearch('')
+    setNamespaceFilter('')
+  }
+
   useEffect(() => {
     if (!connection) return
     window.k8sorganizer.startWatch(query)
@@ -135,13 +158,24 @@ export function ResourceTable() {
       if (payload.resourceType === selectedResourceType) {
         // TanStack Query cache is updated via queryClient in App; here we just trigger refetch
         window.dispatchEvent(new CustomEvent('k8s:refresh'))
+        if (payload.resourceType === 'namespaces') {
+          queryClient.invalidateQueries({ queryKey: ['namespaces'] })
+        }
       }
     })
     return () => {
       off()
       window.k8sorganizer.stopWatch()
     }
-  }, [connection, selectedResourceType, query])
+  }, [connection, selectedResourceType, query, queryClient])
+
+  const items = (data ?? []) as K8sObject[]
+  const filtered = useMemo(
+    () => filterResources(items, search, namespaceFilter),
+    [items, search, namespaceFilter],
+  )
+  const columns = columnsFor(selectedResourceType)
+  const showNamespaceFilter = !CLUSTER_SCOPED_TYPES.has(selectedResourceType)
 
   if (!connection) {
     return (
@@ -153,24 +187,66 @@ export function ResourceTable() {
     )
   }
 
-  const items = (data ?? []) as K8sObject[]
-  const columns = columnsFor(selectedResourceType)
-
   return (
     <div className="flex h-full flex-col">
       <div className="flex items-center gap-3 border-b border-line px-4 py-2">
         <h2 className="text-sm font-semibold capitalize text-ink">{selectedResourceType}</h2>
         {selectedNamespace && <Badge variant="info">ns: {selectedNamespace}</Badge>}
-        <span className="ml-auto text-xs text-ink-2 tabular">{items.length} items</span>
+      </div>
+      <div className="flex items-center gap-2 border-b border-line px-4 py-2">
+        <div className="relative w-56">
+          <Search className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-2" />
+          <Input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Filter by name..."
+            aria-label="Filter by name"
+            className="pl-7 pr-6"
+          />
+          {search && (
+            <button
+              type="button"
+              aria-label="Clear name filter"
+              onClick={() => setSearch('')}
+              className="absolute right-1 top-1/2 -translate-y-1/2 cursor-pointer rounded p-0.5 text-ink-2 hover:bg-hover hover:text-ink"
+            >
+              <X className="h-3 w-3" />
+            </button>
+          )}
+        </div>
+        {showNamespaceFilter && (
+          <select
+            aria-label="Filter by namespace"
+            value={namespaceFilter}
+            onChange={(e) => setNamespaceFilter(e.target.value)}
+            className="h-8 cursor-pointer rounded-md border border-line bg-panel px-2 text-xs text-ink focus-visible:outline-2 focus-visible:outline-accent"
+          >
+            <option value="">All namespaces</option>
+            {(namespaces ?? []).map((ns) => (
+              <option key={ns} value={ns}>
+                {ns}
+              </option>
+            ))}
+          </select>
+        )}
+        <span className="ml-auto text-xs text-ink-2 tabular">
+          {filtered.length === items.length
+            ? `${items.length} items`
+            : `${filtered.length} of ${items.length} items`}
+        </span>
       </div>
       {isLoading && <p className="p-4 text-xs text-ink-2">Loading...</p>}
       {error && <p className="p-4 text-xs text-error">Error: {(error as Error).message}</p>}
       <div className="flex-1 overflow-auto">
-        {items.length === 0 && !isLoading ? (
+        {filtered.length === 0 && !isLoading ? (
           <EmptyState
             icon={Inbox}
-            title="No resources"
-            description={`No ${selectedResourceType} found in this view.`}
+            title={items.length === 0 ? 'No resources' : 'No matches'}
+            description={
+              items.length === 0
+                ? `No ${selectedResourceType} found in this view.`
+                : 'No resources match the current filters.'
+            }
           />
         ) : (
           <Table>
@@ -182,7 +258,7 @@ export function ResourceTable() {
               </tr>
             </TableHeader>
             <TableBody>
-              {items.map((item) => {
+              {filtered.map((item) => {
                 const row = rowFor(selectedResourceType, item)
                 const status = statusBadge(selectedResourceType, item)
                 return (
