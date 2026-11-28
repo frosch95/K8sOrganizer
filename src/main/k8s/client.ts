@@ -7,7 +7,7 @@ import type {
   ResourcesChangedPayload,
   ResourceType,
 } from '@shared/ipc'
-import { parse as parseYaml } from 'yaml'
+import { parse as parseYaml, stringify as stringifyYaml } from 'yaml'
 
 type WatchCallback = (payload: ResourcesChangedPayload) => void
 type ConnectionCallback = (info: ConnectionInfo | null) => void
@@ -349,7 +349,13 @@ export class K8sClientManager {
     const doc = parseYaml(yaml) as {
       apiVersion?: string
       kind?: string
-      metadata?: { name?: string; namespace?: string }
+      metadata?: Record<string, unknown> & { name?: string; namespace?: string }
+    }
+    // Server-side apply rejects managedFields/resourceVersion from a prior GET.
+    if (doc?.metadata) {
+      delete doc.metadata.managedFields
+      delete doc.metadata.resourceVersion
+      yaml = stringifyYaml(doc)
     }
     const apiVersion = doc?.apiVersion ?? ''
     const kind = (doc?.kind ?? '').toLowerCase()
