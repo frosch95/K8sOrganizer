@@ -22,6 +22,7 @@ import type {
   ResourceType,
 } from '@shared/ipc'
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml'
+import { HelmManager } from './helm'
 
 type WatchCallback = (payload: ResourcesChangedPayload) => void
 type ConnectionCallback = (info: ConnectionInfo | null) => void
@@ -45,6 +46,7 @@ export class K8sClientManager {
   private connection: ConnectionInfo | null = null
   private watches = new Map<string, AbortController>()
   private logStreams = new Map<string, () => void>()
+  private helm?: HelmManager
   private onConnectionChanged: ConnectionCallback | null = null
 
   loadKubeConfig(path?: string): void {
@@ -88,6 +90,7 @@ export class K8sClientManager {
     this.policy = this.kc.makeApiClient(PolicyV1Api)
     this.apiextensions = this.kc.makeApiClient(ApiextensionsV1Api)
     this.certificates = this.kc.makeApiClient(CertificatesV1Api)
+    this.helm = new HelmManager(this.kc)
 
     let version: string | undefined
     try {
@@ -120,6 +123,7 @@ export class K8sClientManager {
     this.policy = undefined
     this.apiextensions = undefined
     this.certificates = undefined
+    this.helm = undefined
     this.connection = null
     this.onConnectionChanged?.(null)
   }
@@ -172,6 +176,12 @@ export class K8sClientManager {
   private requireCertificates(): CertificatesV1Api {
     if (!this.certificates) throw new Error('Not connected to a cluster')
     return this.certificates
+  }
+
+  /** Helm release access (read via API, mutations via helm CLI). */
+  helmManager(): HelmManager {
+    if (!this.helm) throw new Error('Not connected to a cluster')
+    return this.helm
   }
 
   async listNamespaces(): Promise<string[]> {

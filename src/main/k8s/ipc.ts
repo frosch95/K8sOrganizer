@@ -1,4 +1,4 @@
-import type { ResourceQuery, ResourceRef } from '@shared/ipc'
+import type { HelmInstallArgs, ResourceQuery, ResourceRef } from '@shared/ipc'
 import { IpcChannel, IpcEvent } from '@shared/ipc'
 import { type BrowserWindow, ipcMain } from 'electron'
 import type { K8sClientManager } from './client'
@@ -73,6 +73,23 @@ export function registerK8sIpc(
     manager.stopLogs(streamId)
     return null
   })
+
+  // Helm releases: read-only via the API, mutations via the helm CLI.
+  ipcMain.handle(IpcChannel.ListHelmReleases, (_e, namespace?: string) =>
+    manager.helmManager().listReleases(namespace),
+  )
+  ipcMain.handle(IpcChannel.HelmReleaseDetail, (_e, args: { name: string; namespace: string }) =>
+    manager.helmManager().releaseDetail(args.name, args.namespace),
+  )
+  ipcMain.handle(IpcChannel.HelmInstall, (_e, args: HelmInstallArgs) =>
+    manager.helmManager().install(args),
+  )
+  ipcMain.handle(IpcChannel.HelmUpgrade, (_e, args: HelmInstallArgs) =>
+    manager.helmManager().upgrade(args),
+  )
+  ipcMain.handle(IpcChannel.HelmUninstall, (_e, args: { name: string; namespace: string }) =>
+    manager.helmManager().uninstall(args.name, args.namespace),
+  )
 
   // Resource watches push snapshots to the renderer.
   ipcMain.on('k8s:watch:start', (_e, query: ResourceQuery) => {

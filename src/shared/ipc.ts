@@ -17,6 +17,11 @@ export const IpcChannel = {
   DeleteResource: 'k8s:delete-resource',
   GetLogs: 'k8s:get-logs',
   StopLogs: 'k8s:stop-logs',
+  ListHelmReleases: 'k8s:list-helm-releases',
+  HelmReleaseDetail: 'k8s:helm-release-detail',
+  HelmInstall: 'k8s:helm-install',
+  HelmUpgrade: 'k8s:helm-upgrade',
+  HelmUninstall: 'k8s:helm-uninstall',
 } as const
 
 /** Events pushed from main to renderer (watch streams, log streams). */
@@ -25,6 +30,7 @@ export const IpcEvent = {
   ConnectionChanged: 'k8s:connection-changed',
   LogsChunk: 'k8s:logs-chunk',
   LogsEnded: 'k8s:logs-ended',
+  HelmReleasesChanged: 'k8s:helm-releases-changed',
 } as const
 
 export interface KubeContextInfo {
@@ -99,4 +105,31 @@ export interface LogsChunkPayload {
 
 export interface LogsEndedPayload {
   streamId: string
+}
+
+/** Summary of one Helm release (from its owner=helm Secret labels + decoded payload). */
+export interface HelmReleaseInfo {
+  name: string
+  namespace: string
+  revision: number
+  status: string
+  chart: string
+  appVersion?: string
+  updated?: string
+}
+
+/** Full detail of the latest revision plus the release history. */
+export interface HelmReleaseDetail extends HelmReleaseInfo {
+  manifest: string
+  values: string
+  notes?: string
+  history: HelmReleaseInfo[]
+}
+
+export interface HelmInstallArgs {
+  name: string
+  namespace: string
+  /** Repo chart (e.g. bitnami/nginx) or path to a local chart directory. */
+  chart: string
+  valuesYaml?: string
 }
