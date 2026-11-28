@@ -546,7 +546,7 @@ export function ResourceTable() {
 
   return (
     <div className="flex h-full flex-col">
-      <div className="flex items-center gap-3 border-b border-line px-4 py-2">
+      <div className="flex items-center gap-2 border-b border-line px-4 py-2">
         <h2 className="text-sm font-semibold capitalize text-ink">
           {activeCrd ? `${activeCrd.kind}s` : selectedResourceType}
         </h2>
