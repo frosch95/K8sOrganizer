@@ -3,7 +3,6 @@ import {
   Bell,
   ChevronLeft,
   ChevronRight,
-  FileText,
   MousePointerClick,
   Pencil,
   RotateCcw,
@@ -257,7 +256,7 @@ export function ResourceDetail() {
         <div className="flex items-center gap-2 border-b border-line px-2">
           <TabsList>
             <TabsTrigger value="yaml">YAML</TabsTrigger>
-            <TabsTrigger value="logs">Logs</TabsTrigger>
+            {selectedResourceType === 'pods' && <TabsTrigger value="logs">Logs</TabsTrigger>}
             <TabsTrigger value="events">Events</TabsTrigger>
           </TabsList>
           <h3 className="hidden">{draft ? `New ${selectedResourceType}` : activeTab?.name}</h3>
@@ -323,21 +322,17 @@ export function ResourceDetail() {
             />
           </div>
         </TabsContent>
-        <TabsContent value="logs" className="flex flex-col overflow-hidden">
-          {selectedResourceType === 'pods' && activeTab && !draft ? (
-            <LogViewer
-              pod={activeTab.name}
-              namespace={activeTab.namespace ?? selectedNamespace ?? 'default'}
-              containers={logContainers}
-            />
-          ) : (
-            <EmptyState
-              icon={FileText}
-              title="Logs"
-              description="Logs are available for pods — select a pod to stream its logs."
-            />
-          )}
-        </TabsContent>
+        {selectedResourceType === 'pods' && (
+          <TabsContent value="logs" className="flex flex-col overflow-hidden">
+            {activeTab && !draft && (
+              <LogViewer
+                pod={activeTab.name}
+                namespace={activeTab.namespace ?? selectedNamespace ?? 'default'}
+                containers={logContainers}
+              />
+            )}
+          </TabsContent>
+        )}
         <TabsContent value="events" className="flex flex-col overflow-hidden">
           {activeTab && !draft ? (
             <EventList
