@@ -67,6 +67,26 @@ spec:
         - name: app
           image: nginx:latest
 `,
+  statefulsets: `apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: my-statefulset
+  namespace: default
+spec:
+  serviceName: my-service
+  replicas: 1
+  selector:
+    matchLabels:
+      app: my-app
+  template:
+    metadata:
+      labels:
+        app: my-app
+    spec:
+      containers:
+        - name: app
+          image: nginx:latest
+`,
   services: `apiVersion: v1
 kind: Service
 metadata:
