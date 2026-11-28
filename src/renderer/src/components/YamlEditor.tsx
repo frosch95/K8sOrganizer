@@ -16,6 +16,7 @@ export function YamlEditor({
   const theme = useThemeStore((s) => s.theme)
 
   // Create the editor once; the value effect below populates the model.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: editor is created exactly once
   useEffect(() => {
     if (!containerRef.current) return
     const initialTheme = useThemeStore.getState().theme

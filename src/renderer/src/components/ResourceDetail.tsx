@@ -37,6 +37,7 @@ export function ResourceDetail() {
     : null
 
   // Reset edit mode when another resource is selected.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: intentional reset on resource change
   useEffect(() => {
     setEditing(false)
     setApplyError(null)
