@@ -164,50 +164,58 @@ export function Sidebar({ contexts }: { contexts: KubeContextInfo[] }) {
           RESOURCE_GROUPS.map((group) => {
             const isCollapsed = collapsed[group.label] ?? false
             return (
-              <div key={group.label} className="mb-2">
+              <div key={group.label} className="mt-4 first:mt-0">
                 <button
                   type="button"
                   onClick={() => toggleGroup(group.label)}
                   aria-expanded={!isCollapsed}
-                  className="flex w-full cursor-pointer items-center gap-1.5 px-2 pb-1 text-[10px] font-semibold uppercase tracking-wider text-ink-2 hover:text-ink"
+                  className="flex w-full cursor-pointer items-center gap-1.5 px-2 pb-1 text-[11px] font-semibold uppercase tracking-wider text-ink hover:text-ink"
                 >
                   {isCollapsed ? (
-                    <ChevronRight className="h-3 w-3 shrink-0" />
+                    <ChevronRight className="h-3 w-3 shrink-0 text-ink-2" />
                   ) : (
-                    <ChevronDown className="h-3 w-3 shrink-0" />
+                    <ChevronDown className="h-3 w-3 shrink-0 text-ink-2" />
                   )}
-                  <group.icon className="h-3 w-3" />
+                  <group.icon className="h-3 w-3 text-ink-2" />
                   {group.label}
                 </button>
-                {!isCollapsed &&
-                  group.types.map(({ type, label }) => (
-                    <Button
-                      key={type}
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => setSelectedResourceType(type)}
-                      className={`w-full justify-start ${selectedResourceType === type && view === 'resources' ? 'bg-active text-ink' : ''}`}
-                    >
-                      {label}
-                    </Button>
-                  ))}
+                {!isCollapsed && (
+                  <div className="ml-[13px] border-l border-line pl-1">
+                    {group.types.map(({ type, label }) => {
+                      const active = selectedResourceType === type && view === 'resources'
+                      return (
+                        <Button
+                          key={type}
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => setSelectedResourceType(type)}
+                          className={`w-full justify-start pl-3 ${active ? 'bg-active text-ink' : ''} ${active ? 'relative before:absolute before:bottom-0 before:left-0 before:top-0 before:w-0.5 before:bg-accent' : ''}`}
+                        >
+                          {label}
+                        </Button>
+                      )
+                    })}
+                  </div>
+                )}
               </div>
             )
           })}
         {connection && (
-          <div className="mb-2">
-            <p className="flex items-center gap-1.5 px-2 pb-1 text-[10px] font-semibold uppercase tracking-wider text-ink-2">
-              <Package className="h-3 w-3" />
+          <div className="mt-4">
+            <p className="flex items-center gap-1.5 px-2 pb-1 text-[11px] font-semibold uppercase tracking-wider text-ink">
+              <Package className="h-3 w-3 text-ink-2" />
               Helm
             </p>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => setView('helm')}
-              className={`w-full justify-start ${view === 'helm' ? 'bg-active text-ink' : ''}`}
-            >
-              Releases
-            </Button>
+            <div className="ml-[13px] border-l border-line pl-1">
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => setView('helm')}
+                className={`w-full justify-start pl-3 ${view === 'helm' ? 'relative bg-active text-ink before:absolute before:bottom-0 before:left-0 before:top-0 before:w-0.5 before:bg-accent' : ''}`}
+              >
+                Releases
+              </Button>
+            </div>
           </div>
         )}
       </nav>
