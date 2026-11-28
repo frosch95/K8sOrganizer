@@ -17,6 +17,7 @@ export const RESOURCE_GROUPS: {
     types: [
       { type: 'pods', label: 'Pods' },
       { type: 'deployments', label: 'Deployments' },
+      { type: 'replicasets', label: 'ReplicaSets' },
     ],
   },
   { label: 'Network', icon: Network, types: [{ type: 'services', label: 'Services' }] },
