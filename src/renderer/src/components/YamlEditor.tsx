@@ -40,7 +40,6 @@ export function YamlEditor({
       editor.dispose()
       editorRef.current = null
     }
-    // biome-ignore lint/correctness/useExhaustiveDependencies: editor is created exactly once
   }, [])
 
   // Toggle read-only mode (edit mode for applying changes).
