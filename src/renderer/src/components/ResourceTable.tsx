@@ -119,6 +119,8 @@ function columnsFor(resourceType: string): string[] {
       return ['Name', 'Namespace', 'Class', 'Hosts', 'Address', 'Age']
     case 'networkpolicies':
       return ['Name', 'Namespace', 'Pod Selector', 'Age']
+    case 'endpoints':
+      return ['Name', 'Namespace', 'Endpoints', 'Ports', 'Age']
     case 'services':
       return ['Name', 'Namespace', 'Type', 'Cluster IP', 'Ports', 'Status', 'Age']
     case 'nodes':
@@ -232,6 +234,20 @@ function rowFor(resourceType: string, item: K8sObject): string[] {
         .map(([k, v]) => `${k}=${v}`)
         .join(',')
       return [name, ns, selector || '<all>', age]
+    }
+    case 'endpoints': {
+      const subsets = (item.status as { subsets?: unknown[] } | undefined)?.subsets ?? []
+      const addresses: string[] = []
+      const ports: string[] = []
+      for (const subset of subsets) {
+        const s = subset as {
+          addresses?: { ip?: string }[]
+          ports?: { port?: number; protocol?: string }[]
+        }
+        for (const a of s.addresses ?? []) if (a.ip) addresses.push(a.ip)
+        for (const p of s.ports ?? []) if (p.port) ports.push(`${p.port}/${p.protocol ?? 'TCP'}`)
+      }
+      return [name, ns, addresses.join(',') || '<none>', ports.join(',') || '-', age]
     }
     case 'daemonsets': {
       const s = item.status ?? {}
