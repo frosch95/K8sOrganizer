@@ -1,9 +1,11 @@
 import { FitAddon } from '@xterm/addon-fit'
+import { type ISearchOptions, SearchAddon } from '@xterm/addon-search'
 import { Terminal } from '@xterm/xterm'
 import '@xterm/xterm/css/xterm.css'
-import { Download, Pause, Play } from 'lucide-react'
+import { ChevronDown, ChevronUp, Download, Pause, Play, Search } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Button } from './ui/button'
+import { Input } from './ui/input'
 
 type StreamStatus = 'live' | 'ended' | 'error'
 
@@ -19,6 +21,8 @@ export function LogViewer({
 }) {
   const termDivRef = useRef<HTMLDivElement>(null)
   const termRef = useRef<Terminal | null>(null)
+  const searchRef = useRef<SearchAddon | null>(null)
+  const searchOptionsRef = useRef<ISearchOptions>({})
   const bufferRef = useRef('')
   /** Complete received log text (also while paused), used for download. */
   const logDataRef = useRef('')
@@ -26,8 +30,11 @@ export function LogViewer({
   const [follow, setFollow] = useState(true)
   const [status, setStatus] = useState<StreamStatus>('live')
   const [error, setError] = useState<string | null>(null)
+  const [searchTerm, setSearchTerm] = useState('')
   const followRef = useRef(follow)
   followRef.current = follow
+  const searchTermRef = useRef(searchTerm)
+  searchTermRef.current = searchTerm
 
   const effectiveContainer = container ?? containers[0]
 
@@ -51,19 +58,58 @@ export function LogViewer({
         cursor: cssVar('--accent', '#5b8def'),
       },
     })
+    // Explicit copy of the current selection (mouse selection works out of
+    // the box; this guarantees Ctrl/Cmd+C writes it to the clipboard).
+    term.attachCustomKeyEventHandler((e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'c' && term.hasSelection()) {
+        void navigator.clipboard.writeText(term.getSelection())
+        return false
+      }
+      return true
+    })
     const fit = new FitAddon()
     term.loadAddon(fit)
+    const search = new SearchAddon()
+    term.loadAddon(search)
     term.open(termDivRef.current)
+    // xterm v6 has no wordWrap option; disable Auto-Wrap Mode (DECAWM) so
+    // long log lines overflow horizontally instead of wrapping. Must be
+    // re-sent after every term.reset(), which restores the default modes.
+    term.write('\x1b[?7l')
     fit.fit()
     termRef.current = term
+    searchRef.current = search
+    const warn = cssVar('--warn', '#e0a83c')
+    const accent = cssVar('--accent', '#5b8def')
+    searchOptionsRef.current = {
+      caseSensitive: false,
+      decorations: {
+        matchBackground: `${warn}55`,
+        activeMatchBackground: accent,
+        matchOverviewRuler: warn,
+        activeMatchColorOverviewRuler: accent,
+      },
+    }
     const onResize = () => fit.fit()
     window.addEventListener('resize', onResize)
     return () => {
       window.removeEventListener('resize', onResize)
       term.dispose()
       termRef.current = null
+      searchRef.current = null
     }
   }, [])
+
+  // Run/clear the search when the term changes.
+  useEffect(() => {
+    const search = searchRef.current
+    if (!search) return
+    if (!searchTerm) {
+      search.clearDecorations()
+      return
+    }
+    search.findNext(searchTerm, searchOptionsRef.current)
+  }, [searchTerm])
 
   // (Re)start the log stream when pod, namespace or container changes.
   useEffect(() => {
@@ -71,6 +117,7 @@ export function LogViewer({
     // Fresh stream: drop everything from the previous one, including the
     // paused buffer, the complete log text and the scrollback.
     termRef.current?.reset()
+    termRef.current?.write('\x1b[?7l')
     bufferRef.current = ''
     logDataRef.current = ''
     setStatus('live')
@@ -81,6 +128,11 @@ export function LogViewer({
       if (followRef.current) {
         termRef.current?.write(p.data)
         termRef.current?.scrollToBottom()
+        // Re-run the active search so matches in newly arrived lines are
+        // highlighted too.
+        if (searchTermRef.current) {
+          searchRef.current?.findNext(searchTermRef.current, searchOptionsRef.current)
+        }
       } else {
         // Paused: buffer only, nothing new may appear in the window.
         bufferRef.current += p.data
@@ -107,10 +159,23 @@ export function LogViewer({
       // Resuming flushes the buffered chunks and jumps to the bottom.
       const buffered = bufferRef.current
       bufferRef.current = ''
-      if (buffered) termRef.current?.write(buffered)
+      if (buffered) {
+        termRef.current?.write(buffered)
+        if (searchTermRef.current) {
+          searchRef.current?.findNext(searchTermRef.current, searchOptionsRef.current)
+        }
+      }
       termRef.current?.scrollToBottom()
     }
     setFollow(!follow)
+  }
+
+  const findNext = () => {
+    if (searchTerm) searchRef.current?.findNext(searchTerm, searchOptionsRef.current)
+  }
+
+  const findPrevious = () => {
+    if (searchTerm) searchRef.current?.findPrevious(searchTerm, searchOptionsRef.current)
   }
 
   const download = () => {
@@ -150,6 +215,40 @@ export function LogViewer({
           {follow ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
           {follow ? 'Following' : 'Paused'}
         </Button>
+        <div className="relative w-48">
+          <Search className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-2" />
+          <Input
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') findNext()
+              if (e.key === 'Escape') setSearchTerm('')
+            }}
+            placeholder="Search logs..."
+            aria-label="Search logs"
+            className="h-7 pl-7 pr-12"
+          />
+          {searchTerm && (
+            <span className="absolute right-1 top-1/2 flex -translate-y-1/2 items-center">
+              <button
+                type="button"
+                aria-label="Previous match"
+                onClick={findPrevious}
+                className="cursor-pointer rounded p-0.5 text-ink-2 hover:bg-hover hover:text-ink"
+              >
+                <ChevronUp className="h-3 w-3" />
+              </button>
+              <button
+                type="button"
+                aria-label="Next match"
+                onClick={findNext}
+                className="cursor-pointer rounded p-0.5 text-ink-2 hover:bg-hover hover:text-ink"
+              >
+                <ChevronDown className="h-3 w-3" />
+              </button>
+            </span>
+          )}
+        </div>
         <Button
           variant="ghost"
           size="sm"
