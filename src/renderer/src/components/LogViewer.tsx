@@ -19,6 +19,7 @@ export function LogViewer({
 }) {
   const termDivRef = useRef<HTMLDivElement>(null)
   const termRef = useRef<Terminal | null>(null)
+  const bufferRef = useRef('')
   const [container, setContainer] = useState<string | undefined>(undefined)
   const [follow, setFollow] = useState(true)
   const [status, setStatus] = useState<StreamStatus>('live')
@@ -39,6 +40,9 @@ export function LogViewer({
       fontFamily: 'Consolas, "Courier New", monospace',
       cursorBlink: false,
       scrollback: 5000,
+      // Kubernetes log chunks use \n; without this the cursor does not
+      // return to column 0 and lines overwrite each other.
+      convertEol: true,
       theme: {
         background: cssVar('--bg-panel', '#14161c'),
         foreground: cssVar('--ink', '#e8eaee'),
@@ -62,12 +66,21 @@ export function LogViewer({
   // (Re)start the log stream when pod, namespace or container changes.
   useEffect(() => {
     const streamId = crypto.randomUUID()
+    // Fresh stream: drop everything from the previous one, including the
+    // paused buffer and the scrollback.
+    termRef.current?.reset()
+    bufferRef.current = ''
     setStatus('live')
     setError(null)
     const offChunk = window.k8sorganizer.onLogsChunk((p) => {
       if (p.streamId !== streamId) return
-      termRef.current?.write(p.data)
-      if (followRef.current) termRef.current?.scrollToBottom()
+      if (followRef.current) {
+        termRef.current?.write(p.data)
+        termRef.current?.scrollToBottom()
+      } else {
+        // Paused: buffer only, nothing new may appear in the window.
+        bufferRef.current += p.data
+      }
     })
     const offEnd = window.k8sorganizer.onLogsEnded((p) => {
       if (p.streamId === streamId) setStatus('ended')
@@ -84,6 +97,22 @@ export function LogViewer({
       void window.k8sorganizer.stopLogs(streamId)
     }
   }, [pod, namespace, effectiveContainer])
+
+  const toggleFollow = () => {
+    if (!follow) {
+      // Resuming flushes the buffered chunks and jumps to the bottom.
+      const buffered = bufferRef.current
+      bufferRef.current = ''
+      if (buffered) termRef.current?.write(buffered)
+      termRef.current?.scrollToBottom()
+    }
+    setFollow(!follow)
+  }
+
+  const clear = () => {
+    bufferRef.current = ''
+    termRef.current?.reset()
+  }
 
   return (
     <div className="flex h-full flex-col">
@@ -105,20 +134,14 @@ export function LogViewer({
         <Button
           variant="ghost"
           size="sm"
-          onClick={() => setFollow((f) => !f)}
+          onClick={toggleFollow}
           aria-label={follow ? 'Pause auto-scroll' : 'Resume auto-scroll'}
           title={follow ? 'Pause auto-scroll' : 'Resume auto-scroll'}
         >
           {follow ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
           {follow ? 'Following' : 'Paused'}
         </Button>
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={() => termRef.current?.clear()}
-          aria-label="Clear logs"
-          title="Clear"
-        >
+        <Button variant="ghost" size="sm" onClick={clear} aria-label="Clear logs" title="Clear">
           <Eraser className="h-3.5 w-3.5" /> Clear
         </Button>
         <span className="ml-auto text-xs text-ink-2">
