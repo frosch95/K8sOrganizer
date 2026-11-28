@@ -1,23 +1,13 @@
 import { Moon, Sun, Wifi } from 'lucide-react'
-import { useEffect, useState } from 'react'
-import { initTheme, setTheme, type Theme } from '../lib/theme'
+import { useThemeStore } from '../store/theme'
 import { useUiStore } from '../store/ui'
 import { Badge } from './ui/badge'
 import { Button } from './ui/button'
 
 export function StatusBar() {
   const connection = useUiStore((s) => s.connection)
-  const [theme, setThemeState] = useState<Theme>(() => initTheme())
-
-  useEffect(() => {
-    initTheme()
-  }, [])
-
-  const toggle = () => {
-    const next: Theme = theme === 'dark' ? 'light' : 'dark'
-    setTheme(next)
-    setThemeState(next)
-  }
+  const theme = useThemeStore((s) => s.theme)
+  const toggle = useThemeStore((s) => s.toggle)
 
   return (
     <footer className="flex h-7 items-center gap-3 border-t border-line bg-panel px-3 text-[11px] text-ink-2">
