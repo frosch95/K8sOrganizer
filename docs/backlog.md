@@ -63,3 +63,8 @@ per-type YAML template (`src/renderer/src/lib/templates.ts`, unit-tested).
 Apply (Ctrl+S) creates the resource via the existing server-side apply; on
 success the draft is closed and the new resource is opened in a tab. Nodes are
 excluded (not creatable via apply).
+
+Follow-up (done): create vs. edit are now distinguished — drafts go through a
+new `k8s:create-yaml` IPC that checks existence first (GET on the resource
+path) and fails with "already exists" instead of patching the existing
+resource; editing an existing resource keeps using `k8s:apply-yaml`.

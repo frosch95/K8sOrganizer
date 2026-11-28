@@ -46,6 +46,8 @@ export function registerK8sIpc(
 
   ipcMain.handle(IpcChannel.ApplyYaml, (_e, yaml: string) => manager.applyYaml(yaml))
 
+  ipcMain.handle(IpcChannel.CreateYaml, (_e, yaml: string) => manager.createYaml(yaml))
+
   ipcMain.handle(
     IpcChannel.GetLogs,
     async (_e, args: { pod: string; namespace: string; container?: string; streamId: string }) => {
