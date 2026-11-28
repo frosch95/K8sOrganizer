@@ -195,6 +195,13 @@ spec:
   hostPath:
     path: /data/my-pv
 `,
+  storageclasses: `apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: my-storageclass
+provisioner: kubernetes.io/no-provisioner
+reclaimPolicy: Retain
+`,
   services: `apiVersion: v1
 kind: Service
 metadata:
