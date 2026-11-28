@@ -193,6 +193,10 @@ export class K8sClientManager {
         return namespace
           ? (await this.requireCore().listNamespacedEndpoints({ namespace })).items
           : (await this.requireCore().listEndpointsForAllNamespaces()).items
+      case 'serviceaccounts':
+        return namespace
+          ? (await this.requireCore().listNamespacedServiceAccount({ namespace })).items
+          : (await this.requireCore().listServiceAccountForAllNamespaces()).items
       default:
         throw new Error(`Unsupported resource type: ${resourceType}`)
     }
@@ -281,6 +285,11 @@ export class K8sClientManager {
         })
       case 'endpoints':
         return await this.requireCore().readNamespacedEndpoints({
+          name,
+          namespace: namespace ?? 'default',
+        })
+      case 'serviceaccounts':
+        return await this.requireCore().readNamespacedServiceAccount({
           name,
           namespace: namespace ?? 'default',
         })
@@ -397,6 +406,12 @@ export class K8sClientManager {
           namespace: namespace ?? 'default',
         })
         return
+      case 'serviceaccounts':
+        await this.requireCore().deleteNamespacedServiceAccount({
+          name,
+          namespace: namespace ?? 'default',
+        })
+        return
       case 'namespaces':
         await this.requireCore().deleteNamespace({ name })
         return
@@ -493,6 +508,8 @@ export class K8sClientManager {
           : '/apis/networking.k8s.io/v1/networkpolicies'
       case 'endpoints':
         return core('endpoints')
+      case 'serviceaccounts':
+        return core('serviceaccounts')
       case 'services':
         return core('services')
       case 'configmaps':
@@ -718,6 +735,7 @@ const KIND_TO_PLURAL: Record<string, string> = {
   ingress: 'ingresses',
   networkpolicy: 'networkpolicies',
   endpoints: 'endpoints',
+  serviceaccount: 'serviceaccounts',
   service: 'services',
   configmap: 'configmaps',
   secret: 'secrets',
@@ -738,6 +756,7 @@ const RESOURCE_TYPE_TO_KIND: Record<ResourceType, string> = {
   ingresses: 'Ingress',
   networkpolicies: 'NetworkPolicy',
   endpoints: 'Endpoints',
+  serviceaccounts: 'ServiceAccount',
   services: 'Service',
   configmaps: 'ConfigMap',
   secrets: 'Secret',

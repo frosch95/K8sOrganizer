@@ -52,6 +52,7 @@ export type ResourceType =
   | 'ingresses'
   | 'networkpolicies'
   | 'endpoints'
+  | 'serviceaccounts'
   | 'services'
   | 'configmaps'
   | 'secrets'
