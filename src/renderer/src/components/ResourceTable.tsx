@@ -569,7 +569,7 @@ export function ResourceTable() {
         )}
       </div>
       <div className="flex items-center gap-2 border-b border-line px-4 py-2">
-        <div className="relative w-56">
+        <div className="relative w-60">
           <Search className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-2" />
           <Input
             value={search}
@@ -597,7 +597,7 @@ export function ResourceTable() {
                 aria-label="Filter by namespace"
                 className="flex h-8 cursor-pointer items-center gap-1.5 rounded-md border border-line bg-panel px-2 text-xs text-ink hover:bg-hover focus-visible:outline-2 focus-visible:outline-accent"
               >
-                <span className="max-w-40 truncate">
+                <span className="max-w-48 truncate">
                   {namespaceFilter.length === 0
                     ? 'All namespaces'
                     : namespaceFilter.length === 1
