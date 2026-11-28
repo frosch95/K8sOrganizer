@@ -210,6 +210,14 @@ export class K8sClientManager {
         return (await this.requireCore().listPersistentVolume()).items
       case 'storageclasses':
         return (await this.requireStorage().listStorageClass()).items
+      case 'resourcequotas':
+        return namespace
+          ? (await this.requireCore().listNamespacedResourceQuota({ namespace })).items
+          : (await this.requireCore().listResourceQuotaForAllNamespaces()).items
+      case 'limitranges':
+        return namespace
+          ? (await this.requireCore().listNamespacedLimitRange({ namespace })).items
+          : (await this.requireCore().listLimitRangeForAllNamespaces()).items
       default:
         throw new Error(`Unsupported resource type: ${resourceType}`)
     }
@@ -310,6 +318,16 @@ export class K8sClientManager {
         return await this.requireCore().readPersistentVolume({ name })
       case 'storageclasses':
         return await this.requireStorage().readStorageClass({ name })
+      case 'resourcequotas':
+        return await this.requireCore().readNamespacedResourceQuota({
+          name,
+          namespace: namespace ?? 'default',
+        })
+      case 'limitranges':
+        return await this.requireCore().readNamespacedLimitRange({
+          name,
+          namespace: namespace ?? 'default',
+        })
       default:
         throw new Error(`Unsupported resource type: ${resourceType}`)
     }
@@ -435,6 +453,18 @@ export class K8sClientManager {
       case 'storageclasses':
         await this.requireStorage().deleteStorageClass({ name })
         return
+      case 'resourcequotas':
+        await this.requireCore().deleteNamespacedResourceQuota({
+          name,
+          namespace: namespace ?? 'default',
+        })
+        return
+      case 'limitranges':
+        await this.requireCore().deleteNamespacedLimitRange({
+          name,
+          namespace: namespace ?? 'default',
+        })
+        return
       case 'namespaces':
         await this.requireCore().deleteNamespace({ name })
         return
@@ -537,6 +567,10 @@ export class K8sClientManager {
         return '/api/v1/persistentvolumes'
       case 'storageclasses':
         return '/apis/storage.k8s.io/v1/storageclasses'
+      case 'resourcequotas':
+        return core('resourcequotas')
+      case 'limitranges':
+        return core('limitranges')
       case 'services':
         return core('services')
       case 'configmaps':
@@ -774,6 +808,8 @@ const KIND_TO_PLURAL: Record<string, string> = {
   serviceaccount: 'serviceaccounts',
   persistentvolume: 'persistentvolumes',
   storageclass: 'storageclasses',
+  resourcequota: 'resourcequotas',
+  limitrange: 'limitranges',
   service: 'services',
   configmap: 'configmaps',
   secret: 'secrets',
@@ -797,6 +833,8 @@ const RESOURCE_TYPE_TO_KIND: Record<ResourceType, string> = {
   serviceaccounts: 'ServiceAccount',
   persistentvolumes: 'PersistentVolume',
   storageclasses: 'StorageClass',
+  resourcequotas: 'ResourceQuota',
+  limitranges: 'LimitRange',
   services: 'Service',
   configmaps: 'ConfigMap',
   secrets: 'Secret',
