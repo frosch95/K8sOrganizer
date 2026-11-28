@@ -15,8 +15,8 @@ export function EmptyState({
   onAction?: () => void
 }) {
   return (
-    <div className="flex h-full flex-col items-center justify-center gap-2 p-8 text-center">
-      <Icon className="h-8 w-8 text-ink-2" strokeWidth={1.5} />
+    <div className="flex h-full flex-col items-center justify-center gap-3 p-12 text-center">
+      <Icon className="h-10 w-10 text-ink-2" strokeWidth={1.5} />
       <p className="text-sm font-medium text-ink">{title}</p>
       {description && <p className="max-w-xs text-xs text-ink-2">{description}</p>}
       {actionLabel && onAction && (
