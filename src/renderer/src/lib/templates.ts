@@ -202,6 +202,29 @@ metadata:
 provisioner: kubernetes.io/no-provisioner
 reclaimPolicy: Retain
 `,
+  resourcequotas: `apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: my-quota
+  namespace: default
+spec:
+  hard:
+    pods: "10"
+    requests.cpu: "4"
+    requests.memory: 8Gi
+`,
+  limitranges: `apiVersion: v1
+kind: LimitRange
+metadata:
+  name: my-limitrange
+  namespace: default
+spec:
+  limits:
+    - type: Container
+      default:
+        cpu: 500m
+        memory: 128Mi
+`,
   services: `apiVersion: v1
 kind: Service
 metadata:

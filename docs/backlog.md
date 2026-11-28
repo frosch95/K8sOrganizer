@@ -128,8 +128,8 @@ Config & storage:
 - J10 — ServiceAccounts (`core/v1`) — DONE
 - J11 — PersistentVolumes (`core/v1`) — DONE
 - J12 — StorageClasses (`storage.k8s.io/v1`) — DONE
-- J13 — ResourceQuotas (`core/v1`) — PENDING
-- J14 — LimitRanges (`core/v1`) — PENDING
+- J13 — ResourceQuotas (`core/v1`) — DONE
+- J14 — LimitRanges (`core/v1`) — DONE
 
 RBAC:
 
