@@ -1,5 +1,12 @@
 import https from 'node:https'
-import { AppsV1Api, CoreV1Api, KubeConfig, VersionApi, Watch } from '@kubernetes/client-node'
+import {
+  AppsV1Api,
+  BatchV1Api,
+  CoreV1Api,
+  KubeConfig,
+  VersionApi,
+  Watch,
+} from '@kubernetes/client-node'
 import type {
   ConnectionInfo,
   KubeContextInfo,
@@ -20,6 +27,7 @@ export class K8sClientManager {
   private kc = new KubeConfig()
   private core?: CoreV1Api
   private apps?: AppsV1Api
+  private batch?: BatchV1Api
   private connection: ConnectionInfo | null = null
   private watches = new Map<string, AbortController>()
   private logStreams = new Map<string, () => void>()
@@ -58,6 +66,7 @@ export class K8sClientManager {
     this.kc.setCurrentContext(contextName)
     this.core = this.kc.makeApiClient(CoreV1Api)
     this.apps = this.kc.makeApiClient(AppsV1Api)
+    this.batch = this.kc.makeApiClient(BatchV1Api)
 
     let version: string | undefined
     try {
@@ -82,6 +91,7 @@ export class K8sClientManager {
     for (const streamId of [...this.logStreams.keys()]) this.stopLogs(streamId)
     this.core = undefined
     this.apps = undefined
+    this.batch = undefined
     this.connection = null
     this.onConnectionChanged?.(null)
   }
@@ -94,6 +104,11 @@ export class K8sClientManager {
   private requireApps(): AppsV1Api {
     if (!this.apps) throw new Error('Not connected to a cluster')
     return this.apps
+  }
+
+  private requireBatch(): BatchV1Api {
+    if (!this.batch) throw new Error('Not connected to a cluster')
+    return this.batch
   }
 
   async listNamespaces(): Promise<string[]> {
@@ -145,6 +160,10 @@ export class K8sClientManager {
         return namespace
           ? (await this.requireApps().listNamespacedStatefulSet({ namespace })).items
           : (await this.requireApps().listStatefulSetForAllNamespaces()).items
+      case 'jobs':
+        return namespace
+          ? (await this.requireBatch().listNamespacedJob({ namespace })).items
+          : (await this.requireBatch().listJobForAllNamespaces()).items
       default:
         throw new Error(`Unsupported resource type: ${resourceType}`)
     }
@@ -203,6 +222,11 @@ export class K8sClientManager {
         })
       case 'statefulsets':
         return await this.requireApps().readNamespacedStatefulSet({
+          name,
+          namespace: namespace ?? 'default',
+        })
+      case 'jobs':
+        return await this.requireBatch().readNamespacedJob({
           name,
           namespace: namespace ?? 'default',
         })
@@ -279,6 +303,12 @@ export class K8sClientManager {
         return
       case 'statefulsets':
         await this.requireApps().deleteNamespacedStatefulSet({
+          name,
+          namespace: namespace ?? 'default',
+        })
+        return
+      case 'jobs':
+        await this.requireBatch().deleteNamespacedJob({
           name,
           namespace: namespace ?? 'default',
         })
@@ -363,6 +393,8 @@ export class K8sClientManager {
         return ns ? `/apis/apps/v1/namespaces/${ns}/daemonsets` : '/apis/apps/v1/daemonsets'
       case 'statefulsets':
         return ns ? `/apis/apps/v1/namespaces/${ns}/statefulsets` : '/apis/apps/v1/statefulsets'
+      case 'jobs':
+        return ns ? `/apis/batch/v1/namespaces/${ns}/jobs` : '/apis/batch/v1/jobs'
       case 'services':
         return core('services')
       case 'configmaps':
@@ -582,6 +614,7 @@ const KIND_TO_PLURAL: Record<string, string> = {
   replicaset: 'replicasets',
   daemonset: 'daemonsets',
   statefulset: 'statefulsets',
+  job: 'jobs',
   service: 'services',
   configmap: 'configmaps',
   secret: 'secrets',
@@ -596,6 +629,7 @@ const RESOURCE_TYPE_TO_KIND: Record<ResourceType, string> = {
   replicasets: 'ReplicaSet',
   daemonsets: 'DaemonSet',
   statefulsets: 'StatefulSet',
+  jobs: 'Job',
   services: 'Service',
   configmaps: 'ConfigMap',
   secrets: 'Secret',
