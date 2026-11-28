@@ -317,15 +317,18 @@ export function ResourceDetail() {
         <TabsContent value="overview" className="flex-1 overflow-auto p-4">
           {isLoading && <p className="text-xs text-ink-2">Loading...</p>}
           {error && <p className="text-xs text-error">Error: {(error as Error).message}</p>}
-          <div className="flex flex-col gap-4">
+          <div className="flex flex-col gap-5">
             {sections.map((section) => (
-              <section key={section.title}>
-                <h4 className="pb-1 text-[10px] font-semibold uppercase tracking-wider text-ink-2">
+              <section
+                key={section.title}
+                className="rounded-md border border-line/60 bg-panel/50 p-3"
+              >
+                <h4 className="pb-2 text-[10px] font-semibold uppercase tracking-wider text-ink-2">
                   {section.title}
                 </h4>
-                <dl className="divide-y divide-line rounded-md border border-line">
+                <dl className="divide-y divide-line/60">
                   {section.entries.map((e) => (
-                    <div key={e.label} className="flex gap-3 px-3 py-1.5 text-xs">
+                    <div key={e.label} className="flex gap-3 py-2 text-xs first:pt-0 last:pb-0">
                       <dt className="w-36 shrink-0 text-ink-2">{e.label}</dt>
                       <dd className="min-w-0 flex-1 truncate text-ink" title={e.value}>
                         {e.value}
