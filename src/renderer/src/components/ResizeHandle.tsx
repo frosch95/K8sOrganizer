@@ -43,13 +43,13 @@ export function ResizeHandle({ onResize }: { onResize: (width: number) => void }
   }
 
   return (
-    <div
+    <button
+      type="button"
       onMouseDown={onMouseDown}
       title="Drag to resize detail panel"
-      className="w-1 shrink-0 cursor-col-resize bg-line transition-colors hover:bg-accent"
-    >
-      <hr className="h-full w-px border-0 bg-transparent" aria-orientation="vertical" />
-    </div>
+      aria-label="Resize detail panel"
+      className="w-1 shrink-0 cursor-col-resize border-0 bg-line transition-colors hover:bg-accent"
+    />
   )
 }
 
