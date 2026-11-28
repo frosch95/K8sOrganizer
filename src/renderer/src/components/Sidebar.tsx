@@ -65,6 +65,8 @@ export const RESOURCE_GROUPS: {
       { type: 'nodes', label: 'Nodes' },
       { type: 'namespaces', label: 'Namespaces' },
       { type: 'persistentvolumes', label: 'PersistentVolumes' },
+      { type: 'customresourcedefinitions', label: 'CRDs' },
+      { type: 'certificatesigningrequests', label: 'CSRs' },
     ],
   },
   {

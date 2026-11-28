@@ -27,6 +27,8 @@ const CLUSTER_SCOPED_TYPES: ReadonlySet<string> = new Set([
   'storageclasses',
   'clusterroles',
   'clusterrolebindings',
+  'customresourcedefinitions',
+  'certificatesigningrequests',
 ])
 
 interface K8sObject {
@@ -105,6 +107,18 @@ function statusBadge(
     if (phase === 'Failed') return { variant: 'error', label: phase }
     return { variant: 'warn', label: phase }
   }
+  if (resourceType === 'certificatesigningrequests') {
+    const conditions =
+      (item.status as { conditions?: { type: string; status: string }[] } | undefined)
+        ?.conditions ?? []
+    if (conditions.some((c) => c.type === 'Approved' && c.status === 'True')) {
+      return { variant: 'ok', label: 'Approved' }
+    }
+    if (conditions.some((c) => c.type === 'Denied' && c.status === 'True')) {
+      return { variant: 'error', label: 'Denied' }
+    }
+    return { variant: 'warn', label: 'Pending' }
+  }
   if (resourceType === 'namespaces') {
     const phase = (item.status as { phase?: string } | undefined)?.phase ?? 'Unknown'
     return phase === 'Active' ? { variant: 'ok', label: phase } : { variant: 'warn', label: phase }
@@ -153,6 +167,10 @@ function columnsFor(resourceType: string): string[] {
       return ['Name', 'Namespace', 'Reference', 'MinPods', 'MaxPods', 'Replicas', 'Age']
     case 'poddisruptionbudgets':
       return ['Name', 'Namespace', 'Min Available', 'Max Unavailable', 'Allowed Disruptions', 'Age']
+    case 'customresourcedefinitions':
+      return ['Name', 'Group', 'Versions', 'Age']
+    case 'certificatesigningrequests':
+      return ['Name', 'Signer', 'Status', 'Age']
     case 'services':
       return ['Name', 'Namespace', 'Type', 'Cluster IP', 'Ports', 'Status', 'Age']
     case 'nodes':
@@ -337,6 +355,15 @@ function rowFor(resourceType: string, item: K8sObject): string[] {
         String(s.disruptionsAllowed ?? 0),
         age,
       ]
+    }
+    case 'customresourcedefinitions': {
+      const spec = item.spec ?? {}
+      const versions = (spec.versions as { name?: string }[] | undefined) ?? []
+      return [name, String(spec.group ?? '-'), versions.map((v) => v.name ?? '').join(',') || '-', age]
+    }
+    case 'certificatesigningrequests': {
+      const spec = item.spec ?? {}
+      return [name, String(spec.signerName ?? '-'), 'STATUS', age]
     }
     case 'daemonsets': {
       const s = item.status ?? {}
