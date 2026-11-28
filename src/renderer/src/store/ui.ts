@@ -2,6 +2,17 @@ import type { ConnectionInfo, ResourceType } from '@shared/ipc'
 import { create } from 'zustand'
 import { templateFor } from '../lib/templates'
 
+/** Metadata of one installed CRD, used to render custom resources in the sidebar. */
+export interface CrdEntry {
+  /** Dynamic resource key cr:<group>/<version>/<plural>. */
+  key: string
+  group: string
+  version: string
+  plural: string
+  kind: string
+  scope: string
+}
+
 export interface ResourceTab {
   namespace?: string
   name: string
@@ -30,6 +41,8 @@ interface UiState {
   selectedResourceType: ResourceType
   selectedNamespace: string | null
   helmRelease: HelmReleaseRef | null
+  crds: CrdEntry[]
+  setCrds: (crds: CrdEntry[]) => void
   tabs: ResourceTab[]
   activeTab: ResourceTab | null
   draft: ResourceDraft | null
@@ -55,6 +68,8 @@ export const useUiStore = create<UiState>((set, get) => ({
   selectedResourceType: 'pods',
   selectedNamespace: null,
   helmRelease: null,
+  crds: [],
+  setCrds: (crds) => set({ crds }),
   tabs: [],
   activeTab: null,
   draft: null,

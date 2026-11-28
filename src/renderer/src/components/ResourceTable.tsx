@@ -1,3 +1,4 @@
+import { isCrKey } from '@shared/cr'
 import type { ResourceQuery } from '@shared/ipc'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ChevronDown, Inbox, Plus, Search, X } from 'lucide-react'
@@ -423,6 +424,7 @@ export function ResourceTable() {
     activeTab,
     openResource,
     startDraft,
+    crds,
   } = useUiStore()
   const queryClient = useQueryClient()
   const [search, setSearch] = useState('')
@@ -524,7 +526,13 @@ export function ResourceTable() {
   }
 
   const columns = columnsFor(selectedResourceType)
-  const showNamespaceFilter = !CLUSTER_SCOPED_TYPES.has(selectedResourceType)
+  // Custom resources are cluster-scoped when their CRD says so.
+  const activeCrd = isCrKey(selectedResourceType)
+    ? crds.find((c) => c.key === selectedResourceType)
+    : undefined
+  const isClusterScoped =
+    CLUSTER_SCOPED_TYPES.has(selectedResourceType) || activeCrd?.scope === 'Cluster'
+  const showNamespaceFilter = !isClusterScoped
 
   if (!connection) {
     return (
@@ -539,9 +547,11 @@ export function ResourceTable() {
   return (
     <div className="flex h-full flex-col">
       <div className="flex items-center gap-3 border-b border-line px-4 py-2">
-        <h2 className="text-sm font-semibold capitalize text-ink">{selectedResourceType}</h2>
+        <h2 className="text-sm font-semibold capitalize text-ink">
+          {activeCrd ? `${activeCrd.kind}s` : selectedResourceType}
+        </h2>
         {selectedNamespace && <Badge variant="info">ns: {selectedNamespace}</Badge>}
-        {selectedResourceType !== 'nodes' && (
+        {selectedResourceType !== 'nodes' && !isCrKey(selectedResourceType) && (
           <Tooltip>
             <TooltipTrigger asChild>
               <Button
