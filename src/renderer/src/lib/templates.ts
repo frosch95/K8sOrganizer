@@ -49,6 +49,24 @@ spec:
         - name: app
           image: nginx:latest
 `,
+  daemonsets: `apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: my-daemonset
+  namespace: default
+spec:
+  selector:
+    matchLabels:
+      app: my-app
+  template:
+    metadata:
+      labels:
+        app: my-app
+    spec:
+      containers:
+        - name: app
+          image: nginx:latest
+`,
   services: `apiVersion: v1
 kind: Service
 metadata:
