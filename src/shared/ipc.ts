@@ -45,6 +45,7 @@ export type ResourceType =
   | 'deployments'
   | 'replicasets'
   | 'daemonsets'
+  | 'statefulsets'
   | 'services'
   | 'configmaps'
   | 'secrets'
