@@ -5,6 +5,7 @@ import { parse as parseYaml } from 'yaml'
 import type { monaco } from '../lib/monaco'
 import { cn } from '../lib/utils'
 import { tabKey, useUiStore } from '../store/ui'
+import { LogViewer } from './LogViewer'
 import { Badge } from './ui/badge'
 import { Button } from './ui/button'
 import { ConfirmDialog } from './ui/dialog'
@@ -77,6 +78,10 @@ export function ResourceDetail() {
   })
 
   const yaml = draft ? draft.yaml : data ? JSON.stringify(data, null, 2) : ''
+
+  const logContainers = (
+    (data as { spec?: { containers?: { name?: string }[] } } | undefined)?.spec?.containers ?? []
+  ).map((c) => c.name ?? '')
 
   const selectedKey = draft ? `draft:${selectedResourceType}` : activeTab ? tabKey(activeTab) : null
 
@@ -250,12 +255,20 @@ export function ResourceDetail() {
             />
           </div>
         </TabsContent>
-        <TabsContent value="logs">
-          <EmptyState
-            icon={FileText}
-            title="Logs"
-            description="Log viewer comes in a later milestone."
-          />
+        <TabsContent value="logs" className="flex flex-col overflow-hidden">
+          {selectedResourceType === 'pods' && activeTab && !draft ? (
+            <LogViewer
+              pod={activeTab.name}
+              namespace={activeTab.namespace ?? selectedNamespace ?? 'default'}
+              containers={logContainers}
+            />
+          ) : (
+            <EmptyState
+              icon={FileText}
+              title="Logs"
+              description="Logs are available for pods — select a pod to stream its logs."
+            />
+          )}
         </TabsContent>
         <TabsContent value="events">
           <EmptyState

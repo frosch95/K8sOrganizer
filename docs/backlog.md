@@ -69,6 +69,14 @@ new `k8s:create-yaml` IPC that checks existence first (GET on the resource
 path) and fails with "already exists" instead of patching the existing
 resource; editing an existing resource keeps using `k8s:apply-yaml`.
 
+## H — Pod log viewer — DONE
+
+Implemented: xterm-based log stream in the "Logs" tab of the detail panel
+(`LogViewer.tsx`), with container selector, follow/pause auto-scroll, clear
+and live/ended/error status. Main process tracks log streams by streamId
+(`startLogs`/`stopLogs`), chunks carry the streamId, `LogsEnded` fires when
+the stream closes, and all streams are stopped on disconnect.
+
 ## G — Live status & delete handling — DONE
 
 - Status badge column for every resource type (deployments Ready/Progressing/

@@ -51,20 +51,26 @@ export function registerK8sIpc(
   ipcMain.handle(
     IpcChannel.GetLogs,
     async (_e, args: { pod: string; namespace: string; container?: string; streamId: string }) => {
-      const stop = await manager.getLogs(args.pod, args.namespace, args.container, (data) =>
-        send(IpcEvent.LogsChunk, {
-          pod: args.pod,
-          namespace: args.namespace,
-          container: args.container,
-          data,
-        }),
+      await manager.startLogs(
+        args,
+        (data) =>
+          send(IpcEvent.LogsChunk, {
+            streamId: args.streamId,
+            pod: args.pod,
+            namespace: args.namespace,
+            container: args.container,
+            data,
+          }),
+        () => send(IpcEvent.LogsEnded, { streamId: args.streamId }),
       )
-      send(IpcEvent.LogsEnded, { streamId: args.streamId })
-      return stop
+      return null
     },
   )
 
-  ipcMain.handle(IpcChannel.StopLogs, () => null)
+  ipcMain.handle(IpcChannel.StopLogs, (_e, streamId: string) => {
+    manager.stopLogs(streamId)
+    return null
+  })
 
   // Resource watches push snapshots to the renderer.
   ipcMain.on('k8s:watch:start', (_e, query: ResourceQuery) => {
