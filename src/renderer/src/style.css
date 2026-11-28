@@ -5,7 +5,7 @@
   --bg-app: #0e0f13;
   --bg-panel: #14161c;
   --bg-hover: #1c1f27;
-  --bg-active: #232733;
+  --bg-active: #1f232d;
   --line: #262a33;
   --ink: #e8eaee;
   --ink-2: #9aa0ab;
@@ -13,7 +13,7 @@
   --ok: #3fb27f;
   --warn: #e0a83c;
   --error: #ea5f59;
-  --info: #5b8def;
+  --info: #4cc2d8;
 }
 
 /* Light theme */
@@ -25,11 +25,11 @@
   --line: #e4e4e8;
   --ink: #1a1c20;
   --ink-2: #6b7078;
-  --accent: #3b6fd4;
+  --accent: #3564bf;
   --ok: #22754f;
   --warn: #875e12;
   --error: #b83b38;
-  --info: #3b6fd4;
+  --info: #0c7186;
 }
 
 /* Map tokens to Tailwind utilities: bg-app, bg-panel, bg-hover, border-line, text-ink, text-ink2, bg-accent, text-ok, ... */
