@@ -189,3 +189,7 @@ spacing for power-user tools). In rough priority order.
 - U8 — DONE — Separate the row states in the resource table: hover only `bg-hover`,
   active tab `bg-active` + accent bar, keyboard cursor outline only (today
   cursor and active styling mix). File: `components/ResourceTable.tsx`.
+- U9 — DONE — Foldable custom-resource apiVersion subgroups and helm group in the
+  sidebar (click/Enter/ArrowLeft/ArrowRight, same as built-in groups). Nav logic
+  extracted to `lib/nav.ts` with unit tests; files: `components/Sidebar.tsx`,
+  `lib/nav.ts`, `lib/nav.test.ts`.
