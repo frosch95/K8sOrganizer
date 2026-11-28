@@ -130,12 +130,13 @@ export function LogViewer({
       logDataRef.current += p.data
       if (followRef.current) {
         termRef.current?.write(p.data)
-        termRef.current?.scrollToBottom()
         // Re-run the active search so matches in newly arrived lines are
-        // highlighted too.
+        // highlighted too; findNext scrolls to the active match, so scroll
+        // back to the end afterwards to stay at the newest entries.
         if (searchTermRef.current) {
           searchRef.current?.findNext(searchTermRef.current, searchOptionsRef.current)
         }
+        termRef.current?.scrollToBottom()
       } else {
         // Paused: buffer only, nothing new may appear in the window.
         bufferRef.current += p.data
