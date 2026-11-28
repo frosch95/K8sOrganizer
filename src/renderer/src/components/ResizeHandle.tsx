@@ -2,24 +2,36 @@ import { useEffect, useRef } from 'react'
 
 const STORAGE_KEY = 'k8sorganizer-detail-width'
 const MIN_WIDTH = 280
-const MAX_WIDTH = 720
+/** Space always left for the resource table when the detail panel is maximized. */
+const MIN_TABLE_WIDTH = 320
 const DEFAULT_WIDTH = 420
+
+/** Max detail panel width: nearly the whole window, minus a usable table. */
+function maxWidth(): number {
+  return Math.max(MIN_WIDTH, window.innerWidth - MIN_TABLE_WIDTH)
+}
 
 export function loadDetailWidth(): number {
   const stored = Number(localStorage.getItem(STORAGE_KEY))
-  if (Number.isFinite(stored)) return Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, stored))
+  if (Number.isFinite(stored)) return Math.min(maxWidth(), Math.max(MIN_WIDTH, stored))
   return DEFAULT_WIDTH
 }
 
-/** Vertical drag handle that resizes the detail panel. */
-export function ResizeHandle({ onResize }: { onResize: (width: number) => void }) {
+/** Vertical drag handle that resizes the detail panel; double-click toggles maximize. */
+export function ResizeHandle({
+  width,
+  onResize,
+}: {
+  width: number
+  onResize: (width: number) => void
+}) {
   const dragging = useRef(false)
 
   useEffect(() => {
     const onMove = (e: MouseEvent) => {
       if (!dragging.current) return
-      const width = Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, window.innerWidth - e.clientX))
-      onResize(width)
+      const w = Math.min(maxWidth(), Math.max(MIN_WIDTH, window.innerWidth - e.clientX))
+      onResize(w)
     }
     const onUp = () => {
       if (!dragging.current) return
@@ -42,11 +54,16 @@ export function ResizeHandle({ onResize }: { onResize: (width: number) => void }
     document.body.style.userSelect = 'none'
   }
 
+  const onDoubleClick = () => {
+    onResize(width >= maxWidth() - 1 ? DEFAULT_WIDTH : maxWidth())
+  }
+
   return (
     <button
       type="button"
       onMouseDown={onMouseDown}
-      title="Drag to resize detail panel"
+      onDoubleClick={onDoubleClick}
+      title="Drag to resize, double-click to maximize/restore"
       aria-label="Resize detail panel"
       className="w-1 shrink-0 cursor-col-resize border-0 bg-line transition-colors hover:bg-accent"
     />

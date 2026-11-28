@@ -39,6 +39,7 @@ export default function App() {
         {connection && (
           <>
             <ResizeHandle
+              width={detailWidth}
               onResize={(w) => {
                 setDetailWidth(w)
                 persistDetailWidth(w)
