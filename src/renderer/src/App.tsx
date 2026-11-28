@@ -7,6 +7,7 @@ import { ResourceDetail } from './components/ResourceDetail'
 import { ResourceTable } from './components/ResourceTable'
 import { Sidebar } from './components/Sidebar'
 import { StatusBar } from './components/StatusBar'
+import { TooltipProvider } from './components/ui/tooltip'
 import { useUiStore } from './store/ui'
 
 export default function App() {
@@ -30,29 +31,31 @@ export default function App() {
   }, [queryClient])
 
   return (
-    <div className="flex h-full flex-col bg-app text-ink">
-      <div className="flex flex-1 overflow-hidden">
-        <Sidebar contexts={contexts} />
-        <main className="flex-1 overflow-hidden">
-          <ResourceTable />
-        </main>
-        {connection && (
-          <>
-            <ResizeHandle
-              width={detailWidth}
-              onResize={(w) => {
-                setDetailWidth(w)
-                persistDetailWidth(w)
-              }}
-            />
-            <div className="shrink-0 border-l border-line" style={{ width: detailWidth }}>
-              <ResourceDetail />
-            </div>
-          </>
-        )}
+    <TooltipProvider>
+      <div className="flex h-full flex-col bg-app text-ink">
+        <div className="flex flex-1 overflow-hidden">
+          <Sidebar contexts={contexts} />
+          <main className="flex-1 overflow-hidden">
+            <ResourceTable />
+          </main>
+          {connection && (
+            <>
+              <ResizeHandle
+                width={detailWidth}
+                onResize={(w) => {
+                  setDetailWidth(w)
+                  persistDetailWidth(w)
+                }}
+              />
+              <div className="shrink-0 border-l border-line" style={{ width: detailWidth }}>
+                <ResourceDetail />
+              </div>
+            </>
+          )}
+        </div>
+        <StatusBar />
+        <CommandPalette contexts={contexts} />
       </div>
-      <StatusBar />
-      <CommandPalette contexts={contexts} />
-    </div>
+    </TooltipProvider>
   )
 }

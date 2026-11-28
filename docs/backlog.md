@@ -42,12 +42,12 @@ the table, and deleting a resource closes its tab. Tabs reset when the
 resource type changes. Not done: split view for side-by-side comparison
 (possible follow-up).
 
-## E — Icon-only editor actions with tooltips
+## E — Icon-only editor actions with tooltips — DONE
 
-The action buttons above the YAML editor (Edit/Apply/Revert/Delete) overflow
-when the detail panel is narrow. Switch them to icon-only buttons and show an
-explanatory tooltip on hover (Tooltip component already exists in
-`components/ui/`).
+The action buttons above the YAML editor (Edit/Apply/Revert/Delete) are now
+icon-only (`size="icon"`) with an explanatory tooltip on hover, via a shared
+`ActionButton` helper and a `TooltipProvider` mounted in the app root. They no
+longer overflow when the detail panel is narrow.
 
 ## B — Command palette (Ctrl+K) — DONE
 
