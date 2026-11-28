@@ -25,6 +25,8 @@ const CLUSTER_SCOPED_TYPES: ReadonlySet<string> = new Set([
   'namespaces',
   'persistentvolumes',
   'storageclasses',
+  'clusterroles',
+  'clusterrolebindings',
 ])
 
 interface K8sObject {
@@ -141,7 +143,12 @@ function columnsFor(resourceType: string): string[] {
       return ['Name', 'Provisioner', 'Reclaim Policy', 'Volume Binding Mode', 'Age']
     case 'resourcequotas':
     case 'limitranges':
+    case 'roles':
+    case 'rolebindings':
       return ['Name', 'Namespace', 'Age']
+    case 'clusterroles':
+    case 'clusterrolebindings':
+      return ['Name', 'Age']
     case 'services':
       return ['Name', 'Namespace', 'Type', 'Cluster IP', 'Ports', 'Status', 'Age']
     case 'nodes':
@@ -292,8 +299,14 @@ function rowFor(resourceType: string, item: K8sObject): string[] {
       ]
     }
     case 'resourcequotas':
-    case 'limitranges': {
+    case 'limitranges':
+    case 'roles':
+    case 'rolebindings': {
       return [name, ns, age]
+    }
+    case 'clusterroles':
+    case 'clusterrolebindings': {
+      return [name, age]
     }
     case 'daemonsets': {
       const s = item.status ?? {}
