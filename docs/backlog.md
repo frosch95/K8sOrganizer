@@ -27,6 +27,7 @@ Tabs in the detail panel and/or split view, so several resources can be
 compared side by side.
 
 ## E — Icon-only editor actions with tooltips
+
 The action buttons above the YAML editor (Edit/Apply/Revert/Delete) overflow
 when the detail panel is narrow. Switch them to icon-only buttons and show an
 explanatory tooltip on hover (Tooltip component already exists in

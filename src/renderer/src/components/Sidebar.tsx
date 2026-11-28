@@ -6,7 +6,7 @@ import { Badge } from './ui/badge'
 import { Button } from './ui/button'
 import { Separator } from './ui/separator'
 
-const RESOURCE_GROUPS: {
+export const RESOURCE_GROUPS: {
   label: string
   icon: typeof Box
   types: { type: ResourceType; label: string }[]
