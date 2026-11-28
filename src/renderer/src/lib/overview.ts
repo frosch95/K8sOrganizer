@@ -3,26 +3,24 @@
  * quick key facts per resource without reading the raw YAML.
  */
 
+import { type BadgeVariant, type K8sObject, statusBadge } from './status'
+
 export interface OverviewEntry {
   label: string
   value: string
 }
 
+export interface OverviewHeader {
+  name: string
+  /** Status badge, or null when the type has no meaningful status. */
+  badge: { variant: BadgeVariant; label: string } | null
+  /** 3-4 most important key figures, shown as stat cards above the sections. */
+  kpis: OverviewEntry[]
+}
+
 export interface OverviewSection {
   title: string
   entries: OverviewEntry[]
-}
-
-interface K8sObject {
-  metadata?: {
-    name?: string
-    namespace?: string
-    creationTimestamp?: string
-    labels?: Record<string, string>
-    annotations?: Record<string, string>
-  }
-  spec?: Record<string, unknown>
-  status?: Record<string, unknown>
 }
 
 const str = (v: unknown): string =>
@@ -322,6 +320,18 @@ function typeSection(resourceType: string, item: K8sObject): OverviewSection | n
       return null
   }
   return entries.length > 0 ? { title: 'Details', entries } : null
+}
+
+/** Header of the overview tab: name, status badge and top key figures. */
+export function overviewHeader(resourceType: string, item: unknown): OverviewHeader {
+  const obj = (item ?? {}) as K8sObject
+  const badge = statusBadge(resourceType, obj)
+  const details = typeSection(resourceType, obj)
+  return {
+    name: obj.metadata?.name ?? '-',
+    badge: badge.label === '—' ? null : badge,
+    kpis: (details?.entries ?? []).slice(0, 4),
+  }
 }
 
 /** Sections for the overview tab: metadata first, then type-specific details. */

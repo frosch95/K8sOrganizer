@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { overviewSections } from './overview'
+import { overviewHeader, overviewSections } from './overview'
 
 describe('overviewSections', () => {
   it('always starts with a metadata section containing name', () => {
@@ -51,5 +51,26 @@ describe('overviewSections', () => {
     })
     const labels = sections.find((s) => s.title === 'Labels')
     expect(labels?.entries).toEqual([{ label: 'app', value: 'web' }])
+  })
+})
+
+describe('overviewHeader', () => {
+  it('returns name, status badge and up to 4 kpis', () => {
+    const header = overviewHeader('pods', {
+      metadata: { name: 'web-1' },
+      status: { phase: 'Running', podIP: '10.0.0.5', containerStatuses: [{ restartCount: 1 }] },
+      spec: { nodeName: 'node-1' },
+    })
+    expect(header.name).toBe('web-1')
+    expect(header.badge).toEqual({ variant: 'ok', label: 'Running' })
+    expect(header.kpis.length).toBeGreaterThan(0)
+    expect(header.kpis.length).toBeLessThanOrEqual(4)
+    expect(header.kpis.map((k) => k.label)).toContain('Phase')
+  })
+
+  it('returns no badge for types without a meaningful status', () => {
+    const header = overviewHeader('configmaps', { metadata: { name: 'cm' } })
+    expect(header.badge).toBeNull()
+    expect(header.kpis).toEqual([])
   })
 })
