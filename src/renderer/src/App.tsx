@@ -1,6 +1,7 @@
 import type { KubeContextInfo } from '@shared/ipc'
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
+import { CommandPalette } from './components/CommandPalette'
 import { loadDetailWidth, persistDetailWidth, ResizeHandle } from './components/ResizeHandle'
 import { ResourceDetail } from './components/ResourceDetail'
 import { ResourceTable } from './components/ResourceTable'
@@ -50,6 +51,7 @@ export default function App() {
         )}
       </div>
       <StatusBar />
+      <CommandPalette contexts={contexts} />
     </div>
   )
 }

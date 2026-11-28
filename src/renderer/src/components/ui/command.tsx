@@ -10,8 +10,61 @@ export function Command({ className, ...props }: ComponentProps<typeof CommandPr
     />
   )
 }
-export const CommandInput = CommandPrimitive.Input
-export const CommandList = CommandPrimitive.List
-export const CommandEmpty = CommandPrimitive.Empty
-export const CommandGroup = CommandPrimitive.Group
-export const CommandItem = CommandPrimitive.Item
+export function CommandInput({
+  className,
+  ...props
+}: ComponentProps<typeof CommandPrimitive.Input>) {
+  return (
+    <div className="border-b border-line px-3 py-2">
+      <CommandPrimitive.Input
+        className={cn(
+          'w-full bg-transparent text-xs text-ink placeholder:text-ink-2 focus:outline-none',
+          className,
+        )}
+        {...props}
+      />
+    </div>
+  )
+}
+export function CommandList({ className, ...props }: ComponentProps<typeof CommandPrimitive.List>) {
+  return (
+    <CommandPrimitive.List className={cn('max-h-72 overflow-auto p-1', className)} {...props} />
+  )
+}
+export function CommandEmpty({
+  className,
+  ...props
+}: ComponentProps<typeof CommandPrimitive.Empty>) {
+  return (
+    <CommandPrimitive.Empty
+      className={cn('px-3 py-6 text-center text-xs text-ink-2', className)}
+      {...props}
+    />
+  )
+}
+export function CommandGroup({
+  className,
+  ...props
+}: ComponentProps<typeof CommandPrimitive.Group>) {
+  return (
+    <CommandPrimitive.Group
+      heading={props.heading}
+      className={cn(
+        'px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-ink-2 [&_[cmdk-group-heading]]:px-1',
+        className,
+      )}
+      {...props}
+    />
+  )
+}
+export function CommandItem({ className, ...props }: ComponentProps<typeof CommandPrimitive.Item>) {
+  return (
+    <CommandPrimitive.Item
+      className={cn(
+        'cursor-pointer rounded-md px-2 py-1.5 text-xs text-ink aria-selected:bg-hover',
+        className,
+      )}
+      {...props}
+    />
+  )
+}
