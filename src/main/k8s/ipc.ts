@@ -96,4 +96,10 @@ export function registerK8sIpc(
     manager.startWatch(query, (payload) => send(IpcEvent.ResourcesChanged, payload))
   })
   ipcMain.on('k8s:watch:stop', () => manager.stopAllWatches())
+
+  // Helm release watch pushes the release list on owner=helm secret changes.
+  ipcMain.on('k8s:helm-watch:start', () => {
+    manager.helmManager().startWatch((releases) => send(IpcEvent.HelmReleasesChanged, releases))
+  })
+  ipcMain.on('k8s:helm-watch:stop', () => manager.helmManager().stopWatch())
 }

@@ -49,6 +49,13 @@ const api = {
     ipcRenderer.invoke(IpcChannel.HelmUninstall, args),
   startWatch: (query: ResourceQuery): void => ipcRenderer.send('k8s:watch:start', query),
   stopWatch: (): void => ipcRenderer.send('k8s:watch:stop'),
+  startHelmWatch: (): void => ipcRenderer.send('k8s:helm-watch:start'),
+  stopHelmWatch: (): void => ipcRenderer.send('k8s:helm-watch:stop'),
+  onHelmReleasesChanged: (cb: (releases: HelmReleaseInfo[]) => void): (() => void) => {
+    const listener = (_e: Electron.IpcRendererEvent, releases: HelmReleaseInfo[]) => cb(releases)
+    ipcRenderer.on(IpcEvent.HelmReleasesChanged, listener)
+    return () => ipcRenderer.removeListener(IpcEvent.HelmReleasesChanged, listener)
+  },
   onResourcesChanged: (cb: (payload: ResourcesChangedPayload) => void): (() => void) => {
     const listener = (_e: Electron.IpcRendererEvent, payload: ResourcesChangedPayload) =>
       cb(payload)

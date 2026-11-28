@@ -123,6 +123,7 @@ export class K8sClientManager {
     this.policy = undefined
     this.apiextensions = undefined
     this.certificates = undefined
+    this.helm?.stopWatch()
     this.helm = undefined
     this.connection = null
     this.onConnectionChanged?.(null)
