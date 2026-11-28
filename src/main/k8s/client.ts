@@ -1,6 +1,5 @@
 import https from 'node:https'
 import { AppsV1Api, CoreV1Api, KubeConfig, VersionApi, Watch } from '@kubernetes/client-node'
-import { parse as parseYaml } from 'yaml'
 import type {
   ConnectionInfo,
   KubeContextInfo,
@@ -8,6 +7,7 @@ import type {
   ResourcesChangedPayload,
   ResourceType,
 } from '@shared/ipc'
+import { parse as parseYaml } from 'yaml'
 
 type WatchCallback = (payload: ResourcesChangedPayload) => void
 type ConnectionCallback = (info: ConnectionInfo | null) => void
@@ -362,9 +362,7 @@ export class K8sClientManager {
     const plural = KIND_TO_PLURAL[kind]
     if (!plural) throw new Error(`Server-side apply not supported for kind: ${doc.kind}`)
 
-    const [group, version] = apiVersion.includes('/')
-      ? apiVersion.split('/')
-      : ['', apiVersion]
+    const [group, version] = apiVersion.includes('/') ? apiVersion.split('/') : ['', apiVersion]
     const base = group ? `/apis/${group}/${version}` : `/api/${version}`
     const namespaced = !['node', 'namespace', 'persistentvolume'].includes(kind)
     const resourcePath = namespaced

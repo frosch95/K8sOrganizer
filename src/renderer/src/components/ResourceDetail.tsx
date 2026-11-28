@@ -1,7 +1,9 @@
-import { useQuery } from '@tanstack/react-query'
-import { Bell, FileText, MousePointerClick } from 'lucide-react'
-import { useState } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { Bell, FileText, MousePointerClick, Pencil, RotateCcw, Save } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import type { monaco } from '../lib/monaco'
 import { useUiStore } from '../store/ui'
+import { Badge } from './ui/badge'
 import { Button } from './ui/button'
 import { ConfirmDialog } from './ui/dialog'
 import { EmptyState } from './ui/empty-state'
@@ -11,6 +13,11 @@ import { YamlEditor } from './YamlEditor'
 export function ResourceDetail() {
   const { selectedResource, selectedResourceType, selectedNamespace } = useUiStore()
   const [confirmOpen, setConfirmOpen] = useState(false)
+  const [editing, setEditing] = useState(false)
+  const [applying, setApplying] = useState(false)
+  const [applyError, setApplyError] = useState<string | null>(null)
+  const editorRef = useRef<monaco.editor.IStandaloneCodeEditor | null>(null)
+  const queryClient = useQueryClient()
 
   const { data, error, isLoading } = useQuery({
     queryKey: ['resource', selectedResourceType, selectedNamespace, selectedResource],
@@ -23,6 +30,51 @@ export function ResourceDetail() {
     enabled: !!selectedResource,
   })
 
+  const yaml = data ? JSON.stringify(data, null, 2) : ''
+
+  // Reset edit mode when another resource is selected.
+  useEffect(() => {
+    setEditing(false)
+    setApplyError(null)
+  }, [selectedResource])
+
+  // Ctrl+S applies while editing.
+  useEffect(() => {
+    if (!editing) return
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === 's') {
+        e.preventDefault()
+        void apply()
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editing])
+
+  async function apply() {
+    const content = editorRef.current?.getValue() ?? ''
+    setApplying(true)
+    setApplyError(null)
+    try {
+      await window.k8sorganizer.applyYaml(content)
+      setEditing(false)
+      await queryClient.invalidateQueries({ queryKey: ['resource'] })
+      await queryClient.invalidateQueries({ queryKey: ['resources'] })
+    } catch (err) {
+      setApplyError((err as Error).message)
+    } finally {
+      setApplying(false)
+    }
+  }
+
+  function revert() {
+    const editor = editorRef.current
+    if (editor) editor.setValue(yaml)
+    setEditing(false)
+    setApplyError(null)
+  }
+
   if (!selectedResource) {
     return (
       <EmptyState
@@ -32,8 +84,6 @@ export function ResourceDetail() {
       />
     )
   }
-
-  const yaml = data ? JSON.stringify(data, null, 2) : ''
 
   return (
     <div className="flex h-full flex-col bg-panel">
@@ -45,14 +95,39 @@ export function ResourceDetail() {
             <TabsTrigger value="events">Events</TabsTrigger>
           </TabsList>
           <h3 className="hidden">{selectedResource.name}</h3>
-          <Button
-            variant="danger"
-            size="sm"
-            className="ml-auto my-1"
-            onClick={() => setConfirmOpen(true)}
-          >
-            Delete
-          </Button>
+          <div className="ml-auto flex items-center gap-1.5 my-1">
+            {editing && (
+              <>
+                <Badge variant="warn">editing</Badge>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={revert}
+                  disabled={applying}
+                  title="Revert changes"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" /> Revert
+                </Button>
+                <Button
+                  variant="primary"
+                  size="sm"
+                  onClick={() => void apply()}
+                  disabled={applying}
+                  title="Apply to cluster (Ctrl+S)"
+                >
+                  <Save className="h-3.5 w-3.5" /> {applying ? 'Applying...' : 'Apply'}
+                </Button>
+              </>
+            )}
+            {!editing && (
+              <Button variant="ghost" size="sm" onClick={() => setEditing(true)} title="Edit YAML">
+                <Pencil className="h-3.5 w-3.5" /> Edit
+              </Button>
+            )}
+            <Button variant="danger" size="sm" onClick={() => setConfirmOpen(true)}>
+              Delete
+            </Button>
+          </div>
         </div>
         <p className="truncate border-b border-line px-4 py-1.5 text-xs font-medium text-ink">
           {selectedResource.name}
@@ -60,8 +135,17 @@ export function ResourceDetail() {
         <TabsContent value="yaml" className="flex flex-col overflow-hidden">
           {isLoading && <p className="p-4 text-xs text-ink-2">Loading...</p>}
           {error && <p className="p-4 text-xs text-error">Error: {(error as Error).message}</p>}
+          {applyError && (
+            <p className="border-b border-line bg-error/10 px-4 py-1.5 text-xs text-error">
+              {applyError}
+            </p>
+          )}
           <div className="min-h-0 flex-1">
-            <YamlEditor value={yaml} />
+            <YamlEditor
+              value={yaml}
+              readOnly={!editing}
+              onEditorReady={(e) => (editorRef.current = e)}
+            />
           </div>
         </TabsContent>
         <TabsContent value="logs">
