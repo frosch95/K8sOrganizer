@@ -101,6 +101,22 @@ spec:
         - name: app
           image: nginx:latest
 `,
+  cronjobs: `apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: my-cronjob
+  namespace: default
+spec:
+  schedule: "0 * * * *"
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          restartPolicy: Never
+          containers:
+            - name: app
+              image: nginx:latest
+`,
   services: `apiVersion: v1
 kind: Service
 metadata:
