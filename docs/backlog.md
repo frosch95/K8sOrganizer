@@ -2,12 +2,12 @@
 
 Ideas agreed for later discussion, in rough priority order.
 
-## A2 — Editable YAML editor with Apply
+## A2 — Editable YAML editor with Apply — DONE
 
-Monaco read-only viewer exists (spec: `superpowers/specs/2026-11-27-monaco-yaml-viewer-design.md`).
-Next: edit mode toggle in the detail panel, Ctrl+S applies via the (currently
-placeholder) `ApplyYaml` IPC channel in the main process, Revert button,
-optionally a diff view before applying.
+Implemented: edit toggle in the detail panel, Ctrl+S applies via server-side
+apply (`application/apply-patch+yaml`, fieldManager=k8sorganizer) in the main
+process, Revert button, inline apply errors. Possible follow-up: diff view
+before applying.
 
 ## B — Command palette (Ctrl+K)
 
