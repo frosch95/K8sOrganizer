@@ -40,7 +40,7 @@ export function YamlEditor({
       editor.dispose()
       editorRef.current = null
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // biome-ignore lint/correctness/useExhaustiveDependencies: editor is created exactly once
   }, [])
 
   // Toggle read-only mode (edit mode for applying changes).

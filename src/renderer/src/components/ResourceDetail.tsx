@@ -40,6 +40,7 @@ export function ResourceDetail() {
   useEffect(() => {
     setEditing(false)
     setApplyError(null)
+    // biome-ignore lint/correctness/useExhaustiveDependencies: intentional reset on resource change
   }, [selectedKey])
 
   const apply = useCallback(async () => {
