@@ -111,6 +111,8 @@ function columnsFor(resourceType: string): string[] {
       return ['Name', 'Namespace', 'Ready', 'Available', 'Status', 'Age']
     case 'jobs':
       return ['Name', 'Namespace', 'Completions', 'Status', 'Age']
+    case 'cronjobs':
+      return ['Name', 'Namespace', 'Schedule', 'Suspend', 'Active', 'Last Schedule', 'Age']
     case 'services':
       return ['Name', 'Namespace', 'Type', 'Cluster IP', 'Ports', 'Status', 'Age']
     case 'nodes':
@@ -173,6 +175,23 @@ function rowFor(resourceType: string, item: K8sObject): string[] {
       const s = item.status ?? {}
       const completions = (item.spec as { completions?: number } | undefined)?.completions ?? 1
       return [name, ns, `${s.succeeded ?? 0}/${completions}`, 'STATUS', age]
+    }
+    case 'cronjobs': {
+      const spec = item.spec ?? {}
+      const s = item.status ?? {}
+      const active = (s.active as unknown[] | undefined)?.length ?? 0
+      const lastSchedule = (s.lastScheduleTime as string | undefined)
+        ? new Date(s.lastScheduleTime as string).toLocaleString()
+        : '-'
+      return [
+        name,
+        ns,
+        String(spec.schedule ?? '-'),
+        spec.suspend ? 'True' : 'False',
+        String(active),
+        lastSchedule,
+        age,
+      ]
     }
     case 'daemonsets': {
       const s = item.status ?? {}
