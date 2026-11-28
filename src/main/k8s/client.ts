@@ -168,6 +168,10 @@ export class K8sClientManager {
         return namespace
           ? (await this.requireBatch().listNamespacedCronJob({ namespace })).items
           : (await this.requireBatch().listCronJobForAllNamespaces()).items
+      case 'replicationcontrollers':
+        return namespace
+          ? (await this.requireCore().listNamespacedReplicationController({ namespace })).items
+          : (await this.requireCore().listReplicationControllerForAllNamespaces()).items
       default:
         throw new Error(`Unsupported resource type: ${resourceType}`)
     }
@@ -236,6 +240,11 @@ export class K8sClientManager {
         })
       case 'cronjobs':
         return await this.requireBatch().readNamespacedCronJob({
+          name,
+          namespace: namespace ?? 'default',
+        })
+      case 'replicationcontrollers':
+        return await this.requireCore().readNamespacedReplicationController({
           name,
           namespace: namespace ?? 'default',
         })
@@ -328,6 +337,12 @@ export class K8sClientManager {
           namespace: namespace ?? 'default',
         })
         return
+      case 'replicationcontrollers':
+        await this.requireCore().deleteNamespacedReplicationController({
+          name,
+          namespace: namespace ?? 'default',
+        })
+        return
       case 'namespaces':
         await this.requireCore().deleteNamespace({ name })
         return
@@ -412,6 +427,8 @@ export class K8sClientManager {
         return ns ? `/apis/batch/v1/namespaces/${ns}/jobs` : '/apis/batch/v1/jobs'
       case 'cronjobs':
         return ns ? `/apis/batch/v1/namespaces/${ns}/cronjobs` : '/apis/batch/v1/cronjobs'
+      case 'replicationcontrollers':
+        return core('replicationcontrollers')
       case 'services':
         return core('services')
       case 'configmaps':
@@ -633,6 +650,7 @@ const KIND_TO_PLURAL: Record<string, string> = {
   statefulset: 'statefulsets',
   job: 'jobs',
   cronjob: 'cronjobs',
+  replicationcontroller: 'replicationcontrollers',
   service: 'services',
   configmap: 'configmaps',
   secret: 'secrets',
@@ -649,6 +667,7 @@ const RESOURCE_TYPE_TO_KIND: Record<ResourceType, string> = {
   statefulsets: 'StatefulSet',
   jobs: 'Job',
   cronjobs: 'CronJob',
+  replicationcontrollers: 'ReplicationController',
   services: 'Service',
   configmaps: 'ConfigMap',
   secrets: 'Secret',
