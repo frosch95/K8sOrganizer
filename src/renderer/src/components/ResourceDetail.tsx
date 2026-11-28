@@ -6,6 +6,7 @@ import { Button } from './ui/button'
 import { ConfirmDialog } from './ui/dialog'
 import { EmptyState } from './ui/empty-state'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from './ui/tabs'
+import { YamlEditor } from './YamlEditor'
 
 export function ResourceDetail() {
   const { selectedResource, selectedResourceType, selectedNamespace } = useUiStore()
@@ -59,9 +60,9 @@ export function ResourceDetail() {
         <TabsContent value="yaml">
           {isLoading && <p className="p-4 text-xs text-ink-2">Loading...</p>}
           {error && <p className="p-4 text-xs text-error">Error: {(error as Error).message}</p>}
-          <pre className="flex-1 overflow-auto p-4 font-mono text-xs leading-relaxed text-ink">
-            {yaml}
-          </pre>
+          <div className="flex-1 overflow-hidden">
+            <YamlEditor value={yaml} />
+          </div>
         </TabsContent>
         <TabsContent value="logs">
           <EmptyState
