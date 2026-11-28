@@ -140,8 +140,9 @@ export function ConfigMapDataEditor({ resource }: { resource: Record<string, unk
                     id={`cm-value-${entry.id}`}
                     value={entry.value}
                     onChange={(e) => updateEntry(entry.id, { value: e.target.value })}
+                    wrap="off"
                     rows={Math.min(12, Math.max(2, entry.value.split('\n').length))}
-                    className="w-full rounded-md border border-line bg-app px-2.5 py-1.5 font-mono text-xs text-ink focus-visible:outline-2 focus-visible:outline-accent"
+                    className="w-full overflow-x-auto whitespace-pre rounded-md border border-line bg-app px-2.5 py-1.5 font-mono text-xs text-ink focus-visible:outline-2 focus-visible:outline-accent"
                   />
                 </div>
                 <Button
