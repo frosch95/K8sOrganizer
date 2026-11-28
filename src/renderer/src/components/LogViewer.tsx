@@ -52,6 +52,9 @@ export function LogViewer({
       // Kubernetes log chunks use \n; without this the cursor does not
       // return to column 0 and lines overwrite each other.
       convertEol: true,
+      // Required for the search addon's match highlight decorations
+      // (proposed API in @xterm/addon-search).
+      allowProposedApi: true,
       theme: {
         background: cssVar('--bg-panel', '#14161c'),
         foreground: cssVar('--ink', '#e8eaee'),
