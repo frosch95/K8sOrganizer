@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Bell, FileText, MousePointerClick, Pencil, RotateCcw, Save } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { monaco } from '../lib/monaco'
 import { useUiStore } from '../store/ui'
 import { Badge } from './ui/badge'
@@ -32,27 +32,17 @@ export function ResourceDetail() {
 
   const yaml = data ? JSON.stringify(data, null, 2) : ''
 
+  const selectedKey = selectedResource
+    ? `${selectedResource.namespace ?? ''}/${selectedResource.name}`
+    : null
+
   // Reset edit mode when another resource is selected.
   useEffect(() => {
     setEditing(false)
     setApplyError(null)
-  }, [selectedResource])
+  }, [selectedKey])
 
-  // Ctrl+S applies while editing.
-  useEffect(() => {
-    if (!editing) return
-    const onKey = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key === 's') {
-        e.preventDefault()
-        void apply()
-      }
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [editing])
-
-  async function apply() {
+  const apply = useCallback(async () => {
     const content = editorRef.current?.getValue() ?? ''
     setApplying(true)
     setApplyError(null)
@@ -66,7 +56,20 @@ export function ResourceDetail() {
     } finally {
       setApplying(false)
     }
-  }
+  }, [queryClient])
+
+  // Ctrl+S applies while editing.
+  useEffect(() => {
+    if (!editing) return
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === 's') {
+        e.preventDefault()
+        void apply()
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [editing, apply])
 
   function revert() {
     const editor = editorRef.current
