@@ -57,10 +57,10 @@ export function ResourceDetail() {
         <p className="truncate border-b border-line px-4 py-1.5 text-xs font-medium text-ink">
           {selectedResource.name}
         </p>
-        <TabsContent value="yaml">
+        <TabsContent value="yaml" className="flex flex-col overflow-hidden">
           {isLoading && <p className="p-4 text-xs text-ink-2">Loading...</p>}
           {error && <p className="p-4 text-xs text-error">Error: {(error as Error).message}</p>}
-          <div className="flex-1 overflow-hidden">
+          <div className="min-h-0 flex-1">
             <YamlEditor value={yaml} />
           </div>
         </TabsContent>
