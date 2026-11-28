@@ -1,10 +1,12 @@
 import https from 'node:https'
 import {
   AppsV1Api,
+  AutoscalingV2Api,
   BatchV1Api,
   CoreV1Api,
   KubeConfig,
   NetworkingV1Api,
+  PolicyV1Api,
   RbacAuthorizationV1Api,
   StorageV1Api,
   VersionApi,
@@ -34,6 +36,8 @@ export class K8sClientManager {
   private networking?: NetworkingV1Api
   private storage?: StorageV1Api
   private rbac?: RbacAuthorizationV1Api
+  private autoscaling?: AutoscalingV2Api
+  private policy?: PolicyV1Api
   private connection: ConnectionInfo | null = null
   private watches = new Map<string, AbortController>()
   private logStreams = new Map<string, () => void>()
@@ -76,6 +80,8 @@ export class K8sClientManager {
     this.networking = this.kc.makeApiClient(NetworkingV1Api)
     this.storage = this.kc.makeApiClient(StorageV1Api)
     this.rbac = this.kc.makeApiClient(RbacAuthorizationV1Api)
+    this.autoscaling = this.kc.makeApiClient(AutoscalingV2Api)
+    this.policy = this.kc.makeApiClient(PolicyV1Api)
 
     let version: string | undefined
     try {
@@ -104,6 +110,8 @@ export class K8sClientManager {
     this.networking = undefined
     this.storage = undefined
     this.rbac = undefined
+    this.autoscaling = undefined
+    this.policy = undefined
     this.connection = null
     this.onConnectionChanged?.(null)
   }
@@ -136,6 +144,16 @@ export class K8sClientManager {
   private requireRbac(): RbacAuthorizationV1Api {
     if (!this.rbac) throw new Error('Not connected to a cluster')
     return this.rbac
+  }
+
+  private requireAutoscaling(): AutoscalingV2Api {
+    if (!this.autoscaling) throw new Error('Not connected to a cluster')
+    return this.autoscaling
+  }
+
+  private requirePolicy(): PolicyV1Api {
+    if (!this.policy) throw new Error('Not connected to a cluster')
+    return this.policy
   }
 
   async listNamespaces(): Promise<string[]> {
@@ -239,6 +257,15 @@ export class K8sClientManager {
         return (await this.requireRbac().listClusterRole()).items
       case 'clusterrolebindings':
         return (await this.requireRbac().listClusterRoleBinding()).items
+      case 'horizontalpodautoscalers':
+        return namespace
+          ? (await this.requireAutoscaling().listNamespacedHorizontalPodAutoscaler({ namespace }))
+              .items
+          : (await this.requireAutoscaling().listHorizontalPodAutoscalerForAllNamespaces()).items
+      case 'poddisruptionbudgets':
+        return namespace
+          ? (await this.requirePolicy().listNamespacedPodDisruptionBudget({ namespace })).items
+          : (await this.requirePolicy().listPodDisruptionBudgetForAllNamespaces()).items
       default:
         throw new Error(`Unsupported resource type: ${resourceType}`)
     }
@@ -363,6 +390,16 @@ export class K8sClientManager {
         return await this.requireRbac().readClusterRole({ name })
       case 'clusterrolebindings':
         return await this.requireRbac().readClusterRoleBinding({ name })
+      case 'horizontalpodautoscalers':
+        return await this.requireAutoscaling().readNamespacedHorizontalPodAutoscaler({
+          name,
+          namespace: namespace ?? 'default',
+        })
+      case 'poddisruptionbudgets':
+        return await this.requirePolicy().readNamespacedPodDisruptionBudget({
+          name,
+          namespace: namespace ?? 'default',
+        })
       default:
         throw new Error(`Unsupported resource type: ${resourceType}`)
     }
@@ -518,6 +555,18 @@ export class K8sClientManager {
       case 'clusterrolebindings':
         await this.requireRbac().deleteClusterRoleBinding({ name })
         return
+      case 'horizontalpodautoscalers':
+        await this.requireAutoscaling().deleteNamespacedHorizontalPodAutoscaler({
+          name,
+          namespace: namespace ?? 'default',
+        })
+        return
+      case 'poddisruptionbudgets':
+        await this.requirePolicy().deleteNamespacedPodDisruptionBudget({
+          name,
+          namespace: namespace ?? 'default',
+        })
+        return
       case 'namespaces':
         await this.requireCore().deleteNamespace({ name })
         return
@@ -636,6 +685,14 @@ export class K8sClientManager {
         return '/apis/rbac.authorization.k8s.io/v1/clusterroles'
       case 'clusterrolebindings':
         return '/apis/rbac.authorization.k8s.io/v1/clusterrolebindings'
+      case 'horizontalpodautoscalers':
+        return ns
+          ? `/apis/autoscaling/v2/namespaces/${ns}/horizontalpodautoscalers`
+          : '/apis/autoscaling/v2/horizontalpodautoscalers'
+      case 'poddisruptionbudgets':
+        return ns
+          ? `/apis/policy/v1/namespaces/${ns}/poddisruptionbudgets`
+          : '/apis/policy/v1/poddisruptionbudgets'
       case 'services':
         return core('services')
       case 'configmaps':
@@ -879,6 +936,8 @@ const KIND_TO_PLURAL: Record<string, string> = {
   rolebinding: 'rolebindings',
   clusterrole: 'clusterroles',
   clusterrolebinding: 'clusterrolebindings',
+  horizontalpodautoscaler: 'horizontalpodautoscalers',
+  poddisruptionbudget: 'poddisruptionbudgets',
   service: 'services',
   configmap: 'configmaps',
   secret: 'secrets',
@@ -908,6 +967,8 @@ const RESOURCE_TYPE_TO_KIND: Record<ResourceType, string> = {
   rolebindings: 'RoleBinding',
   clusterroles: 'ClusterRole',
   clusterrolebindings: 'ClusterRoleBinding',
+  horizontalpodautoscalers: 'HorizontalPodAutoscaler',
+  poddisruptionbudgets: 'PodDisruptionBudget',
   services: 'Service',
   configmaps: 'ConfigMap',
   secrets: 'Secret',
