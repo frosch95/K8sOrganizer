@@ -10,6 +10,8 @@ import { ResourceTable } from './components/ResourceTable'
 import { Sidebar } from './components/Sidebar'
 import { StatusBar } from './components/StatusBar'
 import { TooltipProvider } from './components/ui/tooltip'
+import { useI18nStore } from './store/i18n'
+import { useThemeStore } from './store/theme'
 import { useUiStore } from './store/ui'
 
 export default function App() {
@@ -35,6 +37,22 @@ export default function App() {
     window.addEventListener('k8s:refresh', handler)
     return () => window.removeEventListener('k8s:refresh', handler)
   }, [queryClient])
+
+  // Application-menu actions arrive from the main process via IPC.
+  useEffect(() => {
+    const off = window.k8sorganizer.onMenuAction((action) => {
+      if (action === 'toggle-theme') useThemeStore.getState().toggle()
+      else if (action === 'toggle-locale') {
+        const { locale, setLocale } = useI18nStore.getState()
+        setLocale(locale === 'en' ? 'de' : 'en')
+      } else if (action === 'command-palette') {
+        window.dispatchEvent(new CustomEvent('k8s:open-palette'))
+      } else if (action === 'disconnect') {
+        void window.k8sorganizer.disconnect()
+      }
+    })
+    return off
+  }, [])
 
   return (
     <TooltipProvider>

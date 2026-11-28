@@ -6,6 +6,7 @@ import type {
   KubeContextInfo,
   LogsChunkPayload,
   LogsEndedPayload,
+  MenuAction,
   ResourceQuery,
   ResourceRef,
   ResourcesChangedPayload,
@@ -76,6 +77,11 @@ const api = {
     const listener = (_e: Electron.IpcRendererEvent, payload: LogsEndedPayload) => cb(payload)
     ipcRenderer.on(IpcEvent.LogsEnded, listener)
     return () => ipcRenderer.removeListener(IpcEvent.LogsEnded, listener)
+  },
+  onMenuAction: (cb: (action: MenuAction) => void): (() => void) => {
+    const listener = (_e: Electron.IpcRendererEvent, action: MenuAction) => cb(action)
+    ipcRenderer.on(IpcEvent.MenuAction, listener)
+    return () => ipcRenderer.removeListener(IpcEvent.MenuAction, listener)
   },
 }
 

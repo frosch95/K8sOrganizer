@@ -31,7 +31,11 @@ export const IpcEvent = {
   LogsChunk: 'k8s:logs-chunk',
   LogsEnded: 'k8s:logs-ended',
   HelmReleasesChanged: 'k8s:helm-releases-changed',
+  MenuAction: 'k8s:menu-action',
 } as const
+
+/** Actions the application menu can trigger in the renderer. */
+export type MenuAction = 'toggle-theme' | 'toggle-locale' | 'command-palette' | 'disconnect'
 
 export interface KubeContextInfo {
   name: string

@@ -3,6 +3,7 @@ import { electronApp, is, optimizer } from '@electron-toolkit/utils'
 import { app, BrowserWindow, shell } from 'electron'
 import { K8sClientManager } from './k8s/client'
 import { registerK8sIpc } from './k8s/ipc'
+import { registerMenu } from './menu'
 
 let mainWindow: BrowserWindow | null = null
 
@@ -13,7 +14,7 @@ function createWindow(): void {
     minWidth: 1024,
     minHeight: 640,
     show: false,
-    autoHideMenuBar: true,
+    autoHideMenuBar: false,
     titleBarStyle: 'hiddenInset',
     webPreferences: {
       preload: join(__dirname, '../preload/index.mjs'),
@@ -45,6 +46,7 @@ function createWindow(): void {
 
   const manager = new K8sClientManager()
   registerK8sIpc(manager, () => mainWindow)
+  registerMenu(() => mainWindow)
 
   if (is.dev && process.env.ELECTRON_RENDERER_URL) {
     void mainWindow.loadURL(process.env.ELECTRON_RENDERER_URL)
