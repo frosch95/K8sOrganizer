@@ -17,17 +17,27 @@ export interface ResourceDraft {
   yaml: string
 }
 
+export interface HelmReleaseRef {
+  name: string
+  namespace: string
+}
+
 interface UiState {
   connection: ConnectionInfo | null
   selectedContext: string | null
+  /** 'resources' shows the resource table, 'helm' the helm releases view. */
+  view: 'resources' | 'helm'
   selectedResourceType: ResourceType
   selectedNamespace: string | null
+  helmRelease: HelmReleaseRef | null
   tabs: ResourceTab[]
   activeTab: ResourceTab | null
   draft: ResourceDraft | null
   setConnection: (c: ConnectionInfo | null) => void
   setSelectedContext: (name: string | null) => void
+  setView: (v: 'resources' | 'helm') => void
   setSelectedResourceType: (t: ResourceType) => void
+  setHelmRelease: (r: HelmReleaseRef | null) => void
   setSelectedNamespace: (ns: string | null) => void
   openResource: (tab: ResourceTab) => void
   closeTab: (tab: ResourceTab) => void
@@ -41,15 +51,19 @@ interface UiState {
 export const useUiStore = create<UiState>((set, get) => ({
   connection: null,
   selectedContext: null,
+  view: 'resources',
   selectedResourceType: 'pods',
   selectedNamespace: null,
+  helmRelease: null,
   tabs: [],
   activeTab: null,
   draft: null,
   setConnection: (connection) => set({ connection, draft: null }),
   setSelectedContext: (selectedContext) => set({ selectedContext }),
+  setView: (view) => set({ view }),
   setSelectedResourceType: (selectedResourceType) =>
-    set({ selectedResourceType, tabs: [], activeTab: null, draft: null }),
+    set({ view: 'resources', selectedResourceType, tabs: [], activeTab: null, draft: null }),
+  setHelmRelease: (helmRelease) => set({ helmRelease }),
   setSelectedNamespace: (selectedNamespace) =>
     set({ selectedNamespace, tabs: [], activeTab: null, draft: null }),
   openResource: (tab) =>

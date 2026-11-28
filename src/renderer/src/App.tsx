@@ -2,6 +2,8 @@ import type { KubeContextInfo } from '@shared/ipc'
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { CommandPalette } from './components/CommandPalette'
+import { HelmReleaseDetail } from './components/HelmReleaseDetail'
+import { HelmReleases } from './components/HelmReleases'
 import { loadDetailWidth, persistDetailWidth, ResizeHandle } from './components/ResizeHandle'
 import { ResourceDetail } from './components/ResourceDetail'
 import { ResourceTable } from './components/ResourceTable'
@@ -14,6 +16,7 @@ export default function App() {
   const [contexts, setContexts] = useState<KubeContextInfo[]>([])
   const [detailWidth, setDetailWidth] = useState(loadDetailWidth)
   const connection = useUiStore((s) => s.connection)
+  const view = useUiStore((s) => s.view)
   const queryClient = useQueryClient()
 
   useEffect(() => {
@@ -39,7 +42,7 @@ export default function App() {
         <div className="flex flex-1 overflow-hidden">
           <Sidebar contexts={contexts} />
           <main className="flex-1 overflow-hidden">
-            <ResourceTable />
+            {view === 'helm' ? <HelmReleases /> : <ResourceTable />}
           </main>
           {connection && (
             <>
@@ -51,7 +54,7 @@ export default function App() {
                 }}
               />
               <div className="shrink-0 border-l border-line" style={{ width: detailWidth }}>
-                <ResourceDetail />
+                {view === 'helm' ? <HelmReleaseDetail /> : <ResourceDetail />}
               </div>
             </>
           )}
