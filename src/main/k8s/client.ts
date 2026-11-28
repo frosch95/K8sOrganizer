@@ -164,6 +164,10 @@ export class K8sClientManager {
         return namespace
           ? (await this.requireBatch().listNamespacedJob({ namespace })).items
           : (await this.requireBatch().listJobForAllNamespaces()).items
+      case 'cronjobs':
+        return namespace
+          ? (await this.requireBatch().listNamespacedCronJob({ namespace })).items
+          : (await this.requireBatch().listCronJobForAllNamespaces()).items
       default:
         throw new Error(`Unsupported resource type: ${resourceType}`)
     }
@@ -227,6 +231,11 @@ export class K8sClientManager {
         })
       case 'jobs':
         return await this.requireBatch().readNamespacedJob({
+          name,
+          namespace: namespace ?? 'default',
+        })
+      case 'cronjobs':
+        return await this.requireBatch().readNamespacedCronJob({
           name,
           namespace: namespace ?? 'default',
         })
@@ -313,6 +322,12 @@ export class K8sClientManager {
           namespace: namespace ?? 'default',
         })
         return
+      case 'cronjobs':
+        await this.requireBatch().deleteNamespacedCronJob({
+          name,
+          namespace: namespace ?? 'default',
+        })
+        return
       case 'namespaces':
         await this.requireCore().deleteNamespace({ name })
         return
@@ -395,6 +410,8 @@ export class K8sClientManager {
         return ns ? `/apis/apps/v1/namespaces/${ns}/statefulsets` : '/apis/apps/v1/statefulsets'
       case 'jobs':
         return ns ? `/apis/batch/v1/namespaces/${ns}/jobs` : '/apis/batch/v1/jobs'
+      case 'cronjobs':
+        return ns ? `/apis/batch/v1/namespaces/${ns}/cronjobs` : '/apis/batch/v1/cronjobs'
       case 'services':
         return core('services')
       case 'configmaps':
@@ -615,6 +632,7 @@ const KIND_TO_PLURAL: Record<string, string> = {
   daemonset: 'daemonsets',
   statefulset: 'statefulsets',
   job: 'jobs',
+  cronjob: 'cronjobs',
   service: 'services',
   configmap: 'configmaps',
   secret: 'secrets',
@@ -630,6 +648,7 @@ const RESOURCE_TYPE_TO_KIND: Record<ResourceType, string> = {
   daemonsets: 'DaemonSet',
   statefulsets: 'StatefulSet',
   jobs: 'Job',
+  cronjobs: 'CronJob',
   services: 'Service',
   configmaps: 'ConfigMap',
   secrets: 'Secret',

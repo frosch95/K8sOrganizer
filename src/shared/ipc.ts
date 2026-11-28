@@ -47,6 +47,7 @@ export type ResourceType =
   | 'daemonsets'
   | 'statefulsets'
   | 'jobs'
+  | 'cronjobs'
   | 'services'
   | 'configmaps'
   | 'secrets'
