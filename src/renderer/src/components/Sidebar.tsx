@@ -1,5 +1,14 @@
 import type { KubeContextInfo, ResourceType } from '@shared/ipc'
-import { type Box, Boxes, ChevronRight, Database, Layers, Network, Server } from 'lucide-react'
+import {
+  type Box,
+  Boxes,
+  ChevronRight,
+  Database,
+  Layers,
+  Network,
+  Server,
+  Shield,
+} from 'lucide-react'
 import { useEffect } from 'react'
 import { useUiStore } from '../store/ui'
 import { Badge } from './ui/badge'
@@ -55,6 +64,16 @@ export const RESOURCE_GROUPS: {
       { type: 'nodes', label: 'Nodes' },
       { type: 'namespaces', label: 'Namespaces' },
       { type: 'persistentvolumes', label: 'PersistentVolumes' },
+    ],
+  },
+  {
+    label: 'RBAC',
+    icon: Shield,
+    types: [
+      { type: 'roles', label: 'Roles' },
+      { type: 'rolebindings', label: 'RoleBindings' },
+      { type: 'clusterroles', label: 'ClusterRoles' },
+      { type: 'clusterrolebindings', label: 'ClusterRoleBindings' },
     ],
   },
 ]
