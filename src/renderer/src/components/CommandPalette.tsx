@@ -79,7 +79,7 @@ export function CommandPalette({ contexts }: { contexts: KubeContextInfo[] }) {
                 </CommandItem>
               ))}
             </CommandGroup>
-            {selectedResourceType !== 'nodes' && (
+            {selectedResourceType !== 'nodes' && !selectedResourceType.startsWith('cr:') && (
               <CommandGroup heading="Actions">
                 <CommandItem value={`new ${selectedResourceType}`} onSelect={() => run(startDraft)}>
                   New {selectedResourceType}

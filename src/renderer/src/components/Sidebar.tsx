@@ -1,11 +1,15 @@
+import { formatCrKey } from '@shared/cr'
 import type { KubeContextInfo, ResourceType } from '@shared/ipc'
+import { useQuery } from '@tanstack/react-query'
 import {
   type Box,
   Boxes,
+  Braces,
   ChevronDown,
   ChevronRight,
   Database,
   Gauge,
+  HardDrive,
   Layers,
   Network,
   Package,
@@ -13,7 +17,7 @@ import {
   Shield,
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { useUiStore } from '../store/ui'
+import { type CrdEntry, useUiStore } from '../store/ui'
 import { Badge } from './ui/badge'
 import { Button } from './ui/button'
 import { Separator } from './ui/separator'
@@ -57,7 +61,14 @@ export const RESOURCE_GROUPS: {
       { type: 'storageclasses', label: 'StorageClasses' },
       { type: 'resourcequotas', label: 'ResourceQuotas' },
       { type: 'limitranges', label: 'LimitRanges' },
+    ],
+  },
+  {
+    label: 'Storage',
+    icon: HardDrive,
+    types: [
       { type: 'persistentvolumeclaims', label: 'PVCs' },
+      { type: 'persistentvolumes', label: 'PersistentVolumes' },
     ],
   },
   {
@@ -66,10 +77,13 @@ export const RESOURCE_GROUPS: {
     types: [
       { type: 'nodes', label: 'Nodes' },
       { type: 'namespaces', label: 'Namespaces' },
-      { type: 'persistentvolumes', label: 'PersistentVolumes' },
-      { type: 'customresourcedefinitions', label: 'CRDs' },
       { type: 'certificatesigningrequests', label: 'CSRs' },
     ],
+  },
+  {
+    label: 'API',
+    icon: Braces,
+    types: [{ type: 'customresourcedefinitions', label: 'CRDs' }],
   },
   {
     label: 'RBAC',
@@ -100,7 +114,51 @@ export function Sidebar({ contexts }: { contexts: KubeContextInfo[] }) {
     setSelectedResourceType,
     setView,
     setConnection,
+    setCrds,
+    crds,
   } = useUiStore()
+
+  // Load installed CRDs once connected; they become the custom-resource
+  // entries in the sidebar (grouped by apiVersion, then kind).
+  const { data: crdItems } = useQuery({
+    queryKey: ['crds'],
+    queryFn: () => window.k8sorganizer.listResources({ resourceType: 'customresourcedefinitions' }),
+    enabled: !!connection,
+  })
+
+  useEffect(() => {
+    const entries: CrdEntry[] = ((crdItems ?? []) as Record<string, unknown>[]).map((crd) => {
+      const spec = (crd.spec ?? {}) as {
+        group?: string
+        names?: { kind?: string; plural?: string }
+        scope?: string
+        versions?: { name?: string; storage?: boolean; served?: boolean }[]
+      }
+      const version =
+        spec.versions?.find((v) => v.storage)?.name ?? spec.versions?.[0]?.name ?? 'v1'
+      const group = spec.group ?? ''
+      const plural = spec.names?.plural ?? ''
+      return {
+        key: formatCrKey(group, version, plural),
+        group,
+        version,
+        plural,
+        kind: spec.names?.kind ?? plural,
+        scope: spec.scope ?? 'Namespaced',
+      }
+    })
+    setCrds(entries)
+  }, [crdItems, setCrds])
+
+  // Custom resources grouped by apiVersion (group/version), then kind.
+  const crByApiVersion = useMemo(() => {
+    const map = new Map<string, CrdEntry[]>()
+    for (const crd of crds) {
+      const apiVersion = `${crd.group}/${crd.version}`
+      map.set(apiVersion, [...(map.get(apiVersion) ?? []), crd])
+    }
+    return [...map.entries()].sort((a, b) => a[0].localeCompare(b[0]))
+  }, [crds])
 
   useEffect(() => {
     const off = window.k8sorganizer.onConnectionChanged((info) => setConnection(info))
@@ -120,6 +178,7 @@ export function Sidebar({ contexts }: { contexts: KubeContextInfo[] }) {
       | { kind: 'group'; key: string; label: string }
       | { kind: 'type'; key: string; type: ResourceType }
       | { kind: 'helm'; key: string }
+      | { kind: 'cr'; key: string; crd: CrdEntry }
     )[] = []
     for (const group of RESOURCE_GROUPS) {
       entries.push({ kind: 'group', key: `group:${group.label}`, label: group.label })
@@ -129,8 +188,9 @@ export function Sidebar({ contexts }: { contexts: KubeContextInfo[] }) {
       }
     }
     entries.push({ kind: 'helm', key: 'helm' })
+    for (const crd of crds) entries.push({ kind: 'cr', key: crd.key, crd })
     return entries
-  }, [connection, collapsed])
+  }, [connection, collapsed, crds])
 
   const [cursor, setCursor] = useState(0)
   const entryRefs = useRef(new Map<number, HTMLElement | null>(new Map()))
@@ -161,6 +221,7 @@ export function Sidebar({ contexts }: { contexts: KubeContextInfo[] }) {
       e.preventDefault()
       if (entry.kind === 'group') toggleGroup(entry.label)
       else if (entry.kind === 'type') setSelectedResourceType(entry.type)
+      else if (entry.kind === 'cr') setSelectedResourceType(entry.key as ResourceType)
       else setView('helm')
     } else if (e.key === 'ArrowRight' && entry?.kind === 'group') {
       e.preventDefault()
@@ -278,6 +339,40 @@ export function Sidebar({ contexts }: { contexts: KubeContextInfo[] }) {
                 </div>
               )
             })}
+          {connection && crByApiVersion.length > 0 && (
+            <div className="mt-4">
+              <p className="px-2 pb-1 text-[11px] font-semibold uppercase tracking-wider text-ink">
+                Custom Resources
+              </p>
+              {crByApiVersion.map(([apiVersion, entries]) => (
+                <div key={apiVersion} className="ml-[13px] border-l border-line pl-1">
+                  <p className="px-2 pb-0.5 pt-1 text-[10px] font-medium text-ink-2">
+                    {apiVersion}
+                  </p>
+                  {entries.map((crd) => {
+                    const active = selectedResourceType === crd.key && view === 'resources'
+                    const idx = entryIndex('cr', `${crd.group}/${crd.version}/${crd.plural}`)
+                    return (
+                      <Button
+                        key={crd.key}
+                        variant="ghost"
+                        size="sm"
+                        ref={(el) => setEntryRef(idx, el)}
+                        tabIndex={cursor === idx ? 0 : -1}
+                        onClick={() => {
+                          setCursor(idx)
+                          setSelectedResourceType(crd.key as ResourceType)
+                        }}
+                        className={`w-full justify-start pl-3 ${active ? 'bg-active text-ink' : ''} ${active ? 'relative before:absolute before:bottom-0 before:left-0 before:top-0 before:w-0.5 before:bg-accent' : ''} ${cursor === idx && !active ? 'bg-hover outline-1 -outline-offset-1 outline-accent/60' : ''}`}
+                      >
+                        {crd.kind}
+                      </Button>
+                    )
+                  })}
+                </div>
+              ))}
+            </div>
+          )}
           {connection && (
             <div className="mt-4">
               <p className="flex items-center gap-1.5 px-2 pb-1 text-[11px] font-semibold uppercase tracking-wider text-ink">
