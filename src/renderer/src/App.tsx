@@ -5,6 +5,8 @@ import { CommandPalette } from './components/CommandPalette'
 import { HelmReleaseDetail } from './components/HelmReleaseDetail'
 import { HelmReleases } from './components/HelmReleases'
 import { loadDetailWidth, persistDetailWidth, ResizeHandle } from './components/ResizeHandle'
+
+import { updateSettings } from './lib/settings'
 import { ResourceDetail } from './components/ResourceDetail'
 import { ResourceTable } from './components/ResourceTable'
 import { Sidebar } from './components/Sidebar'
@@ -69,6 +71,7 @@ export default function App() {
                 onResize={(w) => {
                   setDetailWidth(w)
                   persistDetailWidth(w)
+                  updateSettings({ detailWidth: w })
                 }}
               />
               <div className="shrink-0 border-l border-line" style={{ width: detailWidth }}>

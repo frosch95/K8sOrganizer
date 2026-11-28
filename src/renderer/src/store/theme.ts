@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { updateSettings } from '../lib/settings'
 import { initTheme, setTheme as persistTheme, type Theme } from '../lib/theme'
 
 interface ThemeState {
@@ -11,6 +12,7 @@ export const useThemeStore = create<ThemeState>((set, get) => ({
   toggle: () => {
     const next: Theme = get().theme === 'dark' ? 'light' : 'dark'
     persistTheme(next)
+    updateSettings({ theme: next })
     set({ theme: next })
   },
 }))

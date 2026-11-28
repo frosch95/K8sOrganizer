@@ -9,6 +9,7 @@ import {
 } from '../lib/i18n'
 import { de } from '../lib/locales/de'
 import { en } from '../lib/locales/en'
+import { updateSettings } from '../lib/settings'
 
 interface I18nState {
   locale: Locale
@@ -19,6 +20,7 @@ export const useI18nStore = create<I18nState>((set) => ({
   locale: initLocale(),
   setLocale: (locale) => {
     persistLocale(locale)
+    updateSettings({ locale })
     set({ locale })
   },
 }))
