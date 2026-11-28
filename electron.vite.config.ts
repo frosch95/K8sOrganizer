@@ -47,10 +47,6 @@ export default defineConfig({
           find: /^monaco-editor\/esm\/vs\/editor\/editor\.worker\.js(\?.*)?$/,
           replacement: `${resolve('node_modules/monaco-editor/esm/vs/editor/editor.worker.js')}$1`,
         },
-        {
-          find: /^monaco-yaml\/yaml\.worker(\?.*)?$/,
-          replacement: `${resolve('node_modules/monaco-yaml/yaml.worker.js')}$1`,
-        },
       ],
     },
     root: resolve('src/renderer'),
