@@ -31,6 +31,7 @@ export const RESOURCE_GROUPS: {
     types: [
       { type: 'services', label: 'Services' },
       { type: 'ingresses', label: 'Ingresses' },
+      { type: 'networkpolicies', label: 'NetworkPolicies' },
     ],
   },
   {
