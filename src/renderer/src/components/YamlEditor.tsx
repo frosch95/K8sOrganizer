@@ -2,7 +2,15 @@ import { useEffect, useRef } from 'react'
 import { monaco } from '../lib/monaco'
 import { useThemeStore } from '../store/theme'
 
-export function YamlEditor({ value }: { value: string }) {
+export function YamlEditor({
+  value,
+  readOnly,
+  onEditorReady,
+}: {
+  value: string
+  readOnly: boolean
+  onEditorReady?: (editor: monaco.editor.IStandaloneCodeEditor) => void
+}) {
   const containerRef = useRef<HTMLDivElement>(null)
   const editorRef = useRef<monaco.editor.IStandaloneCodeEditor | null>(null)
   const theme = useThemeStore((s) => s.theme)
@@ -14,7 +22,7 @@ export function YamlEditor({ value }: { value: string }) {
     const editor = monaco.editor.create(containerRef.current, {
       value: '',
       language: 'yaml',
-      readOnly: true,
+      readOnly,
       theme: initialTheme === 'dark' ? 'k8s-dark' : 'k8s-light',
       minimap: { enabled: true },
       folding: true,
@@ -27,11 +35,18 @@ export function YamlEditor({ value }: { value: string }) {
       scrollbar: { vertical: 'auto', horizontal: 'auto' },
     })
     editorRef.current = editor
+    onEditorReady?.(editor)
     return () => {
       editor.dispose()
       editorRef.current = null
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+
+  // Toggle read-only mode (edit mode for applying changes).
+  useEffect(() => {
+    editorRef.current?.updateOptions({ readOnly })
+  }, [readOnly])
 
   // Update the document when the resource changes (skip if identical).
   useEffect(() => {
