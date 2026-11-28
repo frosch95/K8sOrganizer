@@ -251,7 +251,7 @@ export function Sidebar({ contexts }: { contexts: KubeContextInfo[] }) {
       </div>
       <Separator />
       <div className="px-2 py-2">
-        <p className="px-2 pb-1 text-[10px] font-semibold uppercase tracking-wider text-ink-2">
+        <p className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-ink-2">
           Clusters
         </p>
         {contexts.length === 0 && (
@@ -302,7 +302,7 @@ export function Sidebar({ contexts }: { contexts: KubeContextInfo[] }) {
                       toggleGroup(group.label)
                     }}
                     aria-expanded={!isCollapsed}
-                    className={`flex w-full cursor-pointer items-center gap-1.5 px-2 pb-1 text-[11px] font-semibold uppercase tracking-wider text-ink hover:text-ink ${cursor === groupIdx ? 'bg-hover outline-1 -outline-offset-1 outline-accent/60' : ''}`}
+                    className={`flex w-full cursor-pointer items-center gap-1.5 px-2 py-1 text-[11px] font-semibold uppercase tracking-wider text-ink hover:text-ink ${cursor === groupIdx ? 'bg-hover outline-1 -outline-offset-1 outline-accent/60' : ''}`}
                   >
                     {isCollapsed ? (
                       <ChevronRight className="h-3 w-3 shrink-0 text-ink-2" />
@@ -341,7 +341,7 @@ export function Sidebar({ contexts }: { contexts: KubeContextInfo[] }) {
             })}
           {connection && crByApiVersion.length > 0 && (
             <div className="mt-4">
-              <p className="px-2 pb-1 text-[11px] font-semibold uppercase tracking-wider text-ink">
+              <p className="px-2 py-1 text-[11px] font-semibold uppercase tracking-wider text-ink">
                 Custom Resources
               </p>
               {crByApiVersion.map(([apiVersion, entries]) => (
@@ -375,7 +375,7 @@ export function Sidebar({ contexts }: { contexts: KubeContextInfo[] }) {
           )}
           {connection && (
             <div className="mt-4">
-              <p className="flex items-center gap-1.5 px-2 pb-1 text-[11px] font-semibold uppercase tracking-wider text-ink">
+              <p className="flex items-center gap-1.5 px-2 py-1 text-[11px] font-semibold uppercase tracking-wider text-ink">
                 <Package className="h-3 w-3 text-ink-2" />
                 Helm
               </p>

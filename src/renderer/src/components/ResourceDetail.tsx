@@ -304,11 +304,11 @@ export function ResourceDetail() {
           </div>
         </div>
         {deleteError && (
-          <p className="border-b border-line bg-error/10 px-4 py-1.5 text-xs text-error">
+          <p className="border-b border-line bg-error/10 px-4 py-2 text-xs text-error">
             {deleteError}
           </p>
         )}
-        <p className="truncate border-b border-line px-4 py-1.5 text-xs font-medium text-ink">
+        <p className="truncate border-b border-line px-4 py-2 text-xs font-medium text-ink">
           {draft ? `New ${selectedResourceType}` : activeTab?.name}
           {!draft && activeTab?.namespace && (
             <span className="ml-2 text-ink-2">{activeTab.namespace}</span>
@@ -328,7 +328,7 @@ export function ResourceDetail() {
                 </h4>
                 <dl>
                   {section.entries.map((e) => (
-                    <div key={e.label} className="flex gap-3 py-2.5 text-xs">
+                    <div key={e.label} className="flex gap-2 py-2.5 text-xs">
                       <dt className="w-40 shrink-0 truncate text-ink-2" title={e.label}>
                         {e.label}
                       </dt>
@@ -346,7 +346,7 @@ export function ResourceDetail() {
           {isLoading && <p className="p-4 text-xs text-ink-2">Loading...</p>}
           {error && <p className="p-4 text-xs text-error">Error: {(error as Error).message}</p>}
           {applyError && (
-            <p className="border-b border-line bg-error/10 px-4 py-1.5 text-xs text-error">
+            <p className="border-b border-line bg-error/10 px-4 py-2 text-xs text-error">
               {applyError}
             </p>
           )}

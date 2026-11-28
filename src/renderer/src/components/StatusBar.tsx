@@ -10,7 +10,7 @@ export function StatusBar() {
   const toggle = useThemeStore((s) => s.toggle)
 
   return (
-    <footer className="flex h-7 items-center gap-3 border-t border-line bg-panel px-3 text-[11px] text-ink-2">
+    <footer className="flex h-7 items-center gap-2 border-t border-line bg-panel px-3 text-[11px] text-ink-2">
       {connection ? (
         <>
           <Badge variant="ok">
