@@ -44,6 +44,7 @@ export type ResourceType =
   | 'pods'
   | 'deployments'
   | 'replicasets'
+  | 'daemonsets'
   | 'services'
   | 'configmaps'
   | 'secrets'

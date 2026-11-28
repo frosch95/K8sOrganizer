@@ -137,6 +137,10 @@ export class K8sClientManager {
         return namespace
           ? (await this.requireApps().listNamespacedReplicaSet({ namespace })).items
           : (await this.requireApps().listReplicaSetForAllNamespaces()).items
+      case 'daemonsets':
+        return namespace
+          ? (await this.requireApps().listNamespacedDaemonSet({ namespace })).items
+          : (await this.requireApps().listDaemonSetForAllNamespaces()).items
       default:
         throw new Error(`Unsupported resource type: ${resourceType}`)
     }
@@ -185,6 +189,11 @@ export class K8sClientManager {
         })
       case 'replicasets':
         return await this.requireApps().readNamespacedReplicaSet({
+          name,
+          namespace: namespace ?? 'default',
+        })
+      case 'daemonsets':
+        return await this.requireApps().readNamespacedDaemonSet({
           name,
           namespace: namespace ?? 'default',
         })
@@ -249,6 +258,12 @@ export class K8sClientManager {
         return
       case 'replicasets':
         await this.requireApps().deleteNamespacedReplicaSet({
+          name,
+          namespace: namespace ?? 'default',
+        })
+        return
+      case 'daemonsets':
+        await this.requireApps().deleteNamespacedDaemonSet({
           name,
           namespace: namespace ?? 'default',
         })
@@ -329,6 +344,8 @@ export class K8sClientManager {
         return ns ? `/apis/apps/v1/namespaces/${ns}/deployments` : '/apis/apps/v1/deployments'
       case 'replicasets':
         return ns ? `/apis/apps/v1/namespaces/${ns}/replicasets` : '/apis/apps/v1/replicasets'
+      case 'daemonsets':
+        return ns ? `/apis/apps/v1/namespaces/${ns}/daemonsets` : '/apis/apps/v1/daemonsets'
       case 'services':
         return core('services')
       case 'configmaps':
@@ -546,6 +563,7 @@ const KIND_TO_PLURAL: Record<string, string> = {
   pod: 'pods',
   deployment: 'deployments',
   replicaset: 'replicasets',
+  daemonset: 'daemonsets',
   service: 'services',
   configmap: 'configmaps',
   secret: 'secrets',
@@ -558,6 +576,7 @@ const RESOURCE_TYPE_TO_KIND: Record<ResourceType, string> = {
   pods: 'Pod',
   deployments: 'Deployment',
   replicasets: 'ReplicaSet',
+  daemonsets: 'DaemonSet',
   services: 'Service',
   configmaps: 'ConfigMap',
   secrets: 'Secret',
