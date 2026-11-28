@@ -51,6 +51,7 @@ export type ResourceType =
   | 'replicationcontrollers'
   | 'ingresses'
   | 'networkpolicies'
+  | 'endpoints'
   | 'services'
   | 'configmaps'
   | 'secrets'

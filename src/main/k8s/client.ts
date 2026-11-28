@@ -189,6 +189,10 @@ export class K8sClientManager {
         return namespace
           ? (await this.requireNetworking().listNamespacedNetworkPolicy({ namespace })).items
           : (await this.requireNetworking().listNetworkPolicyForAllNamespaces()).items
+      case 'endpoints':
+        return namespace
+          ? (await this.requireCore().listNamespacedEndpoints({ namespace })).items
+          : (await this.requireCore().listEndpointsForAllNamespaces()).items
       default:
         throw new Error(`Unsupported resource type: ${resourceType}`)
     }
@@ -272,6 +276,11 @@ export class K8sClientManager {
         })
       case 'networkpolicies':
         return await this.requireNetworking().readNamespacedNetworkPolicy({
+          name,
+          namespace: namespace ?? 'default',
+        })
+      case 'endpoints':
+        return await this.requireCore().readNamespacedEndpoints({
           name,
           namespace: namespace ?? 'default',
         })
@@ -382,6 +391,12 @@ export class K8sClientManager {
           namespace: namespace ?? 'default',
         })
         return
+      case 'endpoints':
+        await this.requireCore().deleteNamespacedEndpoints({
+          name,
+          namespace: namespace ?? 'default',
+        })
+        return
       case 'namespaces':
         await this.requireCore().deleteNamespace({ name })
         return
@@ -476,6 +491,8 @@ export class K8sClientManager {
         return ns
           ? `/apis/networking.k8s.io/v1/namespaces/${ns}/networkpolicies`
           : '/apis/networking.k8s.io/v1/networkpolicies'
+      case 'endpoints':
+        return core('endpoints')
       case 'services':
         return core('services')
       case 'configmaps':
@@ -700,6 +717,7 @@ const KIND_TO_PLURAL: Record<string, string> = {
   replicationcontroller: 'replicationcontrollers',
   ingress: 'ingresses',
   networkpolicy: 'networkpolicies',
+  endpoints: 'endpoints',
   service: 'services',
   configmap: 'configmaps',
   secret: 'secrets',
@@ -719,6 +737,7 @@ const RESOURCE_TYPE_TO_KIND: Record<ResourceType, string> = {
   replicationcontrollers: 'ReplicationController',
   ingresses: 'Ingress',
   networkpolicies: 'NetworkPolicy',
+  endpoints: 'Endpoints',
   services: 'Service',
   configmaps: 'ConfigMap',
   secrets: 'Secret',
