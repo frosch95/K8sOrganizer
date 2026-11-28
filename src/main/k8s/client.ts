@@ -5,6 +5,7 @@ import {
   CoreV1Api,
   KubeConfig,
   NetworkingV1Api,
+  RbacAuthorizationV1Api,
   StorageV1Api,
   VersionApi,
   Watch,
@@ -32,6 +33,7 @@ export class K8sClientManager {
   private batch?: BatchV1Api
   private networking?: NetworkingV1Api
   private storage?: StorageV1Api
+  private rbac?: RbacAuthorizationV1Api
   private connection: ConnectionInfo | null = null
   private watches = new Map<string, AbortController>()
   private logStreams = new Map<string, () => void>()
@@ -73,6 +75,7 @@ export class K8sClientManager {
     this.batch = this.kc.makeApiClient(BatchV1Api)
     this.networking = this.kc.makeApiClient(NetworkingV1Api)
     this.storage = this.kc.makeApiClient(StorageV1Api)
+    this.rbac = this.kc.makeApiClient(RbacAuthorizationV1Api)
 
     let version: string | undefined
     try {
@@ -100,6 +103,7 @@ export class K8sClientManager {
     this.batch = undefined
     this.networking = undefined
     this.storage = undefined
+    this.rbac = undefined
     this.connection = null
     this.onConnectionChanged?.(null)
   }
@@ -127,6 +131,11 @@ export class K8sClientManager {
   private requireStorage(): StorageV1Api {
     if (!this.storage) throw new Error('Not connected to a cluster')
     return this.storage
+  }
+
+  private requireRbac(): RbacAuthorizationV1Api {
+    if (!this.rbac) throw new Error('Not connected to a cluster')
+    return this.rbac
   }
 
   async listNamespaces(): Promise<string[]> {
@@ -218,6 +227,18 @@ export class K8sClientManager {
         return namespace
           ? (await this.requireCore().listNamespacedLimitRange({ namespace })).items
           : (await this.requireCore().listLimitRangeForAllNamespaces()).items
+      case 'roles':
+        return namespace
+          ? (await this.requireRbac().listNamespacedRole({ namespace })).items
+          : (await this.requireRbac().listRoleForAllNamespaces()).items
+      case 'rolebindings':
+        return namespace
+          ? (await this.requireRbac().listNamespacedRoleBinding({ namespace })).items
+          : (await this.requireRbac().listRoleBindingForAllNamespaces()).items
+      case 'clusterroles':
+        return (await this.requireRbac().listClusterRole()).items
+      case 'clusterrolebindings':
+        return (await this.requireRbac().listClusterRoleBinding()).items
       default:
         throw new Error(`Unsupported resource type: ${resourceType}`)
     }
@@ -328,6 +349,20 @@ export class K8sClientManager {
           name,
           namespace: namespace ?? 'default',
         })
+      case 'roles':
+        return await this.requireRbac().readNamespacedRole({
+          name,
+          namespace: namespace ?? 'default',
+        })
+      case 'rolebindings':
+        return await this.requireRbac().readNamespacedRoleBinding({
+          name,
+          namespace: namespace ?? 'default',
+        })
+      case 'clusterroles':
+        return await this.requireRbac().readClusterRole({ name })
+      case 'clusterrolebindings':
+        return await this.requireRbac().readClusterRoleBinding({ name })
       default:
         throw new Error(`Unsupported resource type: ${resourceType}`)
     }
@@ -465,6 +500,24 @@ export class K8sClientManager {
           namespace: namespace ?? 'default',
         })
         return
+      case 'roles':
+        await this.requireRbac().deleteNamespacedRole({
+          name,
+          namespace: namespace ?? 'default',
+        })
+        return
+      case 'rolebindings':
+        await this.requireRbac().deleteNamespacedRoleBinding({
+          name,
+          namespace: namespace ?? 'default',
+        })
+        return
+      case 'clusterroles':
+        await this.requireRbac().deleteClusterRole({ name })
+        return
+      case 'clusterrolebindings':
+        await this.requireRbac().deleteClusterRoleBinding({ name })
+        return
       case 'namespaces':
         await this.requireCore().deleteNamespace({ name })
         return
@@ -571,6 +624,18 @@ export class K8sClientManager {
         return core('resourcequotas')
       case 'limitranges':
         return core('limitranges')
+      case 'roles':
+        return ns
+          ? `/apis/rbac.authorization.k8s.io/v1/namespaces/${ns}/roles`
+          : '/apis/rbac.authorization.k8s.io/v1/roles'
+      case 'rolebindings':
+        return ns
+          ? `/apis/rbac.authorization.k8s.io/v1/namespaces/${ns}/rolebindings`
+          : '/apis/rbac.authorization.k8s.io/v1/rolebindings'
+      case 'clusterroles':
+        return '/apis/rbac.authorization.k8s.io/v1/clusterroles'
+      case 'clusterrolebindings':
+        return '/apis/rbac.authorization.k8s.io/v1/clusterrolebindings'
       case 'services':
         return core('services')
       case 'configmaps':
@@ -810,6 +875,10 @@ const KIND_TO_PLURAL: Record<string, string> = {
   storageclass: 'storageclasses',
   resourcequota: 'resourcequotas',
   limitrange: 'limitranges',
+  role: 'roles',
+  rolebinding: 'rolebindings',
+  clusterrole: 'clusterroles',
+  clusterrolebinding: 'clusterrolebindings',
   service: 'services',
   configmap: 'configmaps',
   secret: 'secrets',
@@ -835,6 +904,10 @@ const RESOURCE_TYPE_TO_KIND: Record<ResourceType, string> = {
   storageclasses: 'StorageClass',
   resourcequotas: 'ResourceQuota',
   limitranges: 'LimitRange',
+  roles: 'Role',
+  rolebindings: 'RoleBinding',
+  clusterroles: 'ClusterRole',
+  clusterrolebindings: 'ClusterRoleBinding',
   services: 'Service',
   configmaps: 'ConfigMap',
   secrets: 'Secret',
