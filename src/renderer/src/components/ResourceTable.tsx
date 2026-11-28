@@ -653,6 +653,7 @@ export function ResourceTable() {
             role="grid"
             aria-label={`${selectedResourceType} table, arrow keys to navigate, enter to open`}
             onKeyDown={onTableKeyDown}
+            className="focus:outline-none"
           >
             <TableHeader>
               <tr>
