@@ -149,6 +149,10 @@ function columnsFor(resourceType: string): string[] {
     case 'clusterroles':
     case 'clusterrolebindings':
       return ['Name', 'Age']
+    case 'horizontalpodautoscalers':
+      return ['Name', 'Namespace', 'Reference', 'MinPods', 'MaxPods', 'Replicas', 'Age']
+    case 'poddisruptionbudgets':
+      return ['Name', 'Namespace', 'Min Available', 'Max Unavailable', 'Allowed Disruptions', 'Age']
     case 'services':
       return ['Name', 'Namespace', 'Type', 'Cluster IP', 'Ports', 'Status', 'Age']
     case 'nodes':
@@ -307,6 +311,32 @@ function rowFor(resourceType: string, item: K8sObject): string[] {
     case 'clusterroles':
     case 'clusterrolebindings': {
       return [name, age]
+    }
+    case 'horizontalpodautoscalers': {
+      const spec = item.spec ?? {}
+      const target = (spec.scaleTargetRef as { kind?: string; name?: string } | undefined)
+      const s = item.status ?? {}
+      return [
+        name,
+        ns,
+        target ? `${target.kind}/${target.name}` : '-',
+        String(spec.minReplicas ?? 1),
+        String(spec.maxReplicas ?? 1),
+        String(s.currentReplicas ?? 0),
+        age,
+      ]
+    }
+    case 'poddisruptionbudgets': {
+      const spec = item.spec ?? {}
+      const s = item.status ?? {}
+      return [
+        name,
+        ns,
+        String(spec.minAvailable ?? '-'),
+        String(spec.maxUnavailable ?? '-'),
+        String(s.disruptionsAllowed ?? 0),
+        age,
+      ]
     }
     case 'daemonsets': {
       const s = item.status ?? {}

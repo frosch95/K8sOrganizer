@@ -4,6 +4,7 @@ import {
   Boxes,
   ChevronRight,
   Database,
+  Gauge,
   Layers,
   Network,
   Server,
@@ -74,6 +75,14 @@ export const RESOURCE_GROUPS: {
       { type: 'rolebindings', label: 'RoleBindings' },
       { type: 'clusterroles', label: 'ClusterRoles' },
       { type: 'clusterrolebindings', label: 'ClusterRoleBindings' },
+    ],
+  },
+  {
+    label: 'Autoscaling & Policy',
+    icon: Gauge,
+    types: [
+      { type: 'horizontalpodautoscalers', label: 'HPAs' },
+      { type: 'poddisruptionbudgets', label: 'PDBs' },
     ],
   },
 ]
