@@ -2,6 +2,7 @@ import type { KubeContextInfo, ResourceType } from '@shared/ipc'
 import {
   type Box,
   Boxes,
+  ChevronDown,
   ChevronRight,
   Database,
   Gauge,
@@ -10,7 +11,7 @@ import {
   Server,
   Shield,
 } from 'lucide-react'
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { useUiStore } from '../store/ui'
 import { Badge } from './ui/badge'
 import { Button } from './ui/button'
@@ -103,6 +104,11 @@ export function Sidebar({ contexts }: { contexts: KubeContextInfo[] }) {
     return off
   }, [setConnection])
 
+  // Collapsed state per resource group; all groups start expanded.
+  const [collapsed, setCollapsed] = useState<Record<string, boolean>>({})
+  const toggleGroup = (label: string) =>
+    setCollapsed((prev) => ({ ...prev, [label]: !prev[label] }))
+
   const connect = async (name: string) => {
     setSelectedContext(name)
     try {
@@ -152,26 +158,40 @@ export function Sidebar({ contexts }: { contexts: KubeContextInfo[] }) {
       <Separator />
       <nav className="flex-1 overflow-y-auto px-2 py-2">
         {connection &&
-          RESOURCE_GROUPS.map((group) => (
-            <div key={group.label} className="mb-2">
-              <p className="flex items-center gap-1.5 px-2 pb-1 text-[10px] font-semibold uppercase tracking-wider text-ink-2">
-                <group.icon className="h-3 w-3" />
-                {group.label}
-              </p>
-              {group.types.map(({ type, label }) => (
-                <Button
-                  key={type}
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => setSelectedResourceType(type)}
-                  className={`w-full justify-start ${selectedResourceType === type ? 'bg-active text-ink' : ''}`}
+          RESOURCE_GROUPS.map((group) => {
+            const isCollapsed = collapsed[group.label] ?? false
+            return (
+              <div key={group.label} className="mb-2">
+                <button
+                  type="button"
+                  onClick={() => toggleGroup(group.label)}
+                  aria-expanded={!isCollapsed}
+                  className="flex w-full cursor-pointer items-center gap-1.5 px-2 pb-1 text-[10px] font-semibold uppercase tracking-wider text-ink-2 hover:text-ink"
                 >
-                  <ChevronRight className="h-3 w-3 text-ink-2" />
-                  {label}
-                </Button>
-              ))}
-            </div>
-          ))}
+                  {isCollapsed ? (
+                    <ChevronRight className="h-3 w-3 shrink-0" />
+                  ) : (
+                    <ChevronDown className="h-3 w-3 shrink-0" />
+                  )}
+                  <group.icon className="h-3 w-3" />
+                  {group.label}
+                </button>
+                {!isCollapsed &&
+                  group.types.map(({ type, label }) => (
+                    <Button
+                      key={type}
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setSelectedResourceType(type)}
+                      className={`w-full justify-start ${selectedResourceType === type ? 'bg-active text-ink' : ''}`}
+                    >
+                      <ChevronRight className="h-3 w-3 text-ink-2" />
+                      {label}
+                    </Button>
+                  ))}
+              </div>
+            )
+          })}
       </nav>
     </aside>
   )
