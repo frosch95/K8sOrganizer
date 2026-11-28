@@ -68,3 +68,16 @@ Follow-up (done): create vs. edit are now distinguished — drafts go through a
 new `k8s:create-yaml` IPC that checks existence first (GET on the resource
 path) and fails with "already exists" instead of patching the existing
 resource; editing an existing resource keeps using `k8s:apply-yaml`.
+
+## G — Live status & delete handling — DONE
+
+- Status badge column for every resource type (deployments Ready/Progressing/
+  Unavailable, services Active, PVCs Bound/Pending, pods/nodes/namespaces as
+  before)
+- Delete now closes the editor tab and invalidates the table/detail queries
+  immediately (no waiting for the watch); delete errors are shown inline
+- deleteResource supports namespaces, PVCs and nodes (previously only
+  pods/services/configmaps/secrets/deployments)
+- The watch payload's fresh snapshot is used to close tabs whose resource no
+  longer exists in the cluster, so external changes (kubectl delete/scale)
+  are reflected in table and editor right away

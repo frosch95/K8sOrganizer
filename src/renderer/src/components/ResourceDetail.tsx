@@ -61,6 +61,7 @@ export function ResourceDetail() {
   const [editing, setEditing] = useState(false)
   const [applying, setApplying] = useState(false)
   const [applyError, setApplyError] = useState<string | null>(null)
+  const [deleteError, setDeleteError] = useState<string | null>(null)
   const editorRef = useRef<monaco.editor.IStandaloneCodeEditor | null>(null)
   const queryClient = useQueryClient()
 
@@ -84,6 +85,7 @@ export function ResourceDetail() {
   useEffect(() => {
     setEditing(!!draft)
     setApplyError(null)
+    setDeleteError(null)
   }, [selectedKey, draft])
 
   const apply = useCallback(async () => {
@@ -221,6 +223,11 @@ export function ResourceDetail() {
             )}
           </div>
         </div>
+        {deleteError && (
+          <p className="border-b border-line bg-error/10 px-4 py-1.5 text-xs text-error">
+            {deleteError}
+          </p>
+        )}
         <p className="truncate border-b border-line px-4 py-1.5 text-xs font-medium text-ink">
           {draft ? `New ${selectedResourceType}` : activeTab?.name}
           {!draft && activeTab?.namespace && (
@@ -271,8 +278,17 @@ export function ResourceDetail() {
                 namespace: activeTab.namespace ?? selectedNamespace ?? undefined,
                 name: activeTab.name,
               })
-              .then(() => closeTab(activeTab))
-              .catch((err) => console.error('Delete failed:', err))
+              .then(async () => {
+                // Close the editor tab and refresh table + detail immediately,
+                // without waiting for the next watch event.
+                closeTab(activeTab)
+                await queryClient.invalidateQueries({ queryKey: ['resources'] })
+                await queryClient.invalidateQueries({ queryKey: ['resource'] })
+                if (selectedResourceType === 'namespaces') {
+                  await queryClient.invalidateQueries({ queryKey: ['namespaces'] })
+                }
+              })
+              .catch((err) => setDeleteError((err as Error).message))
           }
         />
       )}

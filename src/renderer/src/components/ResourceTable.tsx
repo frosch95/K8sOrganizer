@@ -41,6 +41,22 @@ function statusBadge(
     if (phase === 'Failed') return { variant: 'error', label: phase }
     return { variant: 'info', label: phase }
   }
+  if (resourceType === 'deployments') {
+    const s = item.status ?? {}
+    const ready = Number(s.readyReplicas ?? 0)
+    const replicas = Number(s.replicas ?? 0)
+    if (replicas > 0 && ready === replicas) return { variant: 'ok', label: 'Ready' }
+    return { variant: 'warn', label: ready > 0 ? 'Progressing' : 'Unavailable' }
+  }
+  if (resourceType === 'services') {
+    return { variant: 'ok', label: 'Active' }
+  }
+  if (resourceType === 'persistentvolumeclaims') {
+    const phase = (item.status as { phase?: string } | undefined)?.phase ?? 'Unknown'
+    if (phase === 'Bound') return { variant: 'ok', label: phase }
+    if (phase === 'Pending') return { variant: 'warn', label: phase }
+    return { variant: 'info', label: phase }
+  }
   if (resourceType === 'nodes') {
     const ready = (
       item.status as { conditions?: { type: string; status: string }[] } | undefined
@@ -61,15 +77,15 @@ function columnsFor(resourceType: string): string[] {
     case 'pods':
       return ['Name', 'Namespace', 'Status', 'Node', 'Age']
     case 'deployments':
-      return ['Name', 'Namespace', 'Ready', 'Up-to-date', 'Available', 'Age']
+      return ['Name', 'Namespace', 'Ready', 'Up-to-date', 'Available', 'Status', 'Age']
     case 'services':
-      return ['Name', 'Namespace', 'Type', 'Cluster IP', 'Ports', 'Age']
+      return ['Name', 'Namespace', 'Type', 'Cluster IP', 'Ports', 'Status', 'Age']
     case 'nodes':
       return ['Name', 'Status', 'Roles', 'Version', 'Age']
     case 'namespaces':
       return ['Name', 'Status', 'Age']
     default:
-      return ['Name', 'Namespace', 'Age']
+      return ['Name', 'Namespace', 'Status', 'Age']
   }
 }
 
@@ -94,6 +110,7 @@ function rowFor(resourceType: string, item: K8sObject): string[] {
         `${s.readyReplicas ?? 0}/${s.replicas ?? 0}`,
         String(s.updatedReplicas ?? 0),
         String(s.availableReplicas ?? 0),
+        'STATUS',
         age,
       ]
     }
@@ -105,6 +122,7 @@ function rowFor(resourceType: string, item: K8sObject): string[] {
         String(s.type ?? 'ClusterIP'),
         String(s.clusterIP ?? '-'),
         String(s.ports ?? '-'),
+        'STATUS',
         age,
       ]
     }
@@ -125,7 +143,7 @@ function rowFor(resourceType: string, item: K8sObject): string[] {
       return [name, 'STATUS', age]
     }
     default:
-      return [name, ns, age]
+      return [name, ns, 'STATUS', age]
   }
 }
 
@@ -175,12 +193,21 @@ export function ResourceTable() {
     if (!connection) return
     window.k8sorganizer.startWatch(query)
     const off = window.k8sorganizer.onResourcesChanged((payload) => {
-      if (payload.resourceType === selectedResourceType) {
-        // TanStack Query cache is updated via queryClient in App; here we just trigger refetch
-        window.dispatchEvent(new CustomEvent('k8s:refresh'))
-        if (payload.resourceType === 'namespaces') {
-          queryClient.invalidateQueries({ queryKey: ['namespaces'] })
-        }
+      if (payload.resourceType !== selectedResourceType) return
+      // TanStack Query cache is updated via queryClient in App; here we just trigger refetch
+      window.dispatchEvent(new CustomEvent('k8s:refresh'))
+      if (payload.resourceType === 'namespaces') {
+        queryClient.invalidateQueries({ queryKey: ['namespaces'] })
+      }
+      // The watch payload carries the full fresh snapshot: close tabs whose
+      // resource no longer exists in the cluster (e.g. deleted externally).
+      const items = payload.items as K8sObject[]
+      const present = new Set(
+        items.map((i) => `${i.metadata?.namespace ?? ''}/${i.metadata?.name ?? ''}`),
+      )
+      const { tabs, closeTab } = useUiStore.getState()
+      for (const tab of tabs) {
+        if (!present.has(tabKey(tab))) closeTab(tab)
       }
     })
     return () => {
