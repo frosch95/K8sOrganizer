@@ -1,14 +1,25 @@
 // Side-effect module: configures Monaco workers and our app themes.
 // Import once in main.tsx before any editor is created.
 import * as monaco from 'monaco-editor'
-import editorWorker from 'monaco-editor/esm/vs/editor/editor.worker.js?worker'
 import { configureMonacoYaml } from 'monaco-yaml'
-import yamlWorker from 'monaco-yaml/yaml.worker?worker'
 
+// Workers via relative URLs into node_modules: robust in dev and build,
+// avoids package-exports resolution issues with ?worker imports.
 self.MonacoEnvironment = {
   getWorker(_workerId: string, label: string) {
-    if (label === 'yaml') return new yamlWorker()
-    return new editorWorker()
+    if (label === 'yaml') {
+      return new Worker(
+        new URL('../../../../node_modules/monaco-yaml/yaml.worker.js', import.meta.url),
+        { type: 'module' },
+      )
+    }
+    return new Worker(
+      new URL(
+        '../../../../node_modules/monaco-editor/esm/vs/editor/editor.worker.js',
+        import.meta.url,
+      ),
+      { type: 'module' },
+    )
   },
 }
 

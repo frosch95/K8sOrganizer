@@ -7,14 +7,15 @@ export function YamlEditor({ value }: { value: string }) {
   const editorRef = useRef<monaco.editor.IStandaloneCodeEditor | null>(null)
   const theme = useThemeStore((s) => s.theme)
 
-  // Create the editor once.
+  // Create the editor once; the value effect below populates the model.
   useEffect(() => {
     if (!containerRef.current) return
+    const initialTheme = useThemeStore.getState().theme
     const editor = monaco.editor.create(containerRef.current, {
-      value,
+      value: '',
       language: 'yaml',
       readOnly: true,
-      theme: theme === 'dark' ? 'k8s-dark' : 'k8s-light',
+      theme: initialTheme === 'dark' ? 'k8s-dark' : 'k8s-light',
       minimap: { enabled: true },
       folding: true,
       fontSize: 12,
@@ -29,8 +30,6 @@ export function YamlEditor({ value }: { value: string }) {
       editor.dispose()
       editorRef.current = null
     }
-    // theme is read from the store on creation; changes are handled below
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   // Update the document when the resource changes (skip if identical).
