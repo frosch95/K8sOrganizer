@@ -24,6 +24,7 @@ const CLUSTER_SCOPED_TYPES: ReadonlySet<string> = new Set([
   'nodes',
   'namespaces',
   'persistentvolumes',
+  'storageclasses',
 ])
 
 interface K8sObject {
@@ -136,6 +137,8 @@ function columnsFor(resourceType: string): string[] {
       return ['Name', 'Namespace', 'Secrets', 'Age']
     case 'persistentvolumes':
       return ['Name', 'Capacity', 'Access Modes', 'Status', 'Claim', 'Age']
+    case 'storageclasses':
+      return ['Name', 'Provisioner', 'Reclaim Policy', 'Volume Binding Mode', 'Age']
     case 'services':
       return ['Name', 'Namespace', 'Type', 'Cluster IP', 'Ports', 'Status', 'Age']
     case 'nodes':
@@ -274,6 +277,16 @@ function rowFor(resourceType: string, item: K8sObject): string[] {
       const modes = (spec.accessModes as string[] | undefined)?.join(',') ?? '-'
       const claim = (spec.claimRef as { name?: string } | undefined)?.name ?? '-'
       return [name, capacity, modes, 'STATUS', claim, age]
+    }
+    case 'storageclasses': {
+      const spec = item.spec ?? {}
+      return [
+        name,
+        String(spec.provisioner ?? '-'),
+        String(spec.reclaimPolicy ?? '-'),
+        String(spec.volumeBindingMode ?? '-'),
+        age,
+      ]
     }
     case 'daemonsets': {
       const s = item.status ?? {}
