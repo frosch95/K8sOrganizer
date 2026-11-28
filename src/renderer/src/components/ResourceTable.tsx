@@ -117,6 +117,8 @@ function columnsFor(resourceType: string): string[] {
       return ['Name', 'Namespace', 'Schedule', 'Suspend', 'Active', 'Last Schedule', 'Age']
     case 'ingresses':
       return ['Name', 'Namespace', 'Class', 'Hosts', 'Address', 'Age']
+    case 'networkpolicies':
+      return ['Name', 'Namespace', 'Pod Selector', 'Age']
     case 'services':
       return ['Name', 'Namespace', 'Type', 'Cluster IP', 'Ports', 'Status', 'Age']
     case 'nodes':
@@ -220,6 +222,16 @@ function rowFor(resourceType: string, item: K8sObject): string[] {
         address,
         age,
       ]
+    }
+    case 'networkpolicies': {
+      const spec = item.spec ?? {}
+      const labels =
+        (spec.podSelector as { matchLabels?: Record<string, string> } | undefined)?.matchLabels ??
+        {}
+      const selector = Object.entries(labels)
+        .map(([k, v]) => `${k}=${v}`)
+        .join(',')
+      return [name, ns, selector || '<all>', age]
     }
     case 'daemonsets': {
       const s = item.status ?? {}
