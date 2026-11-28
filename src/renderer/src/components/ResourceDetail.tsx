@@ -321,7 +321,7 @@ export function ResourceDetail() {
             {sections.map((section) => (
               <section
                 key={section.title}
-                className="rounded-md border border-line/60 bg-panel/50 p-3"
+                className="rounded-md border border-accent/25 bg-accent/[0.07] p-3"
               >
                 <h4 className="pb-2 text-[10px] font-semibold uppercase tracking-wider text-ink-2">
                   {section.title}
