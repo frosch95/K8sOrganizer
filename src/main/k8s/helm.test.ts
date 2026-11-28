@@ -28,6 +28,19 @@ describe('decodeReleaseSecret', () => {
     expect(decodeReleaseSecret(encoded)).toEqual(payload)
   })
 
+  it('decodes double-base64-encoded gzip payloads (H4sI...)', () => {
+    const payload = {
+      name: 'traefik',
+      namespace: 'default',
+      version: '1',
+      info: { status: 'deployed' },
+    }
+    const gzipped = zlib.gzipSync(JSON.stringify(payload))
+    // helm stores base64(gzip(json)); some versions encode that string again
+    const doubleEncoded = Buffer.from(gzipped.toString('base64')).toString('base64')
+    expect(decodeReleaseSecret(doubleEncoded)).toEqual(payload)
+  })
+
   it('throws on invalid input', () => {
     expect(() => decodeReleaseSecret('not-valid!!!')).toThrow()
   })

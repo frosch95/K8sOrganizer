@@ -30,18 +30,36 @@ interface HelmSecret {
   data?: Record<string, string>
 }
 
+/** Tries gunzip-then-JSON and plain-JSON on a buffer; null if neither works. */
+function tryDecode(buf: Buffer): HelmReleasePayload | null {
+  try {
+    return JSON.parse(zlib.gunzipSync(buf).toString('utf8')) as HelmReleasePayload
+  } catch {
+    // not gzipped — maybe plain JSON
+  }
+  try {
+    return JSON.parse(buf.toString('utf8')) as HelmReleasePayload
+  } catch {
+    return null
+  }
+}
+
 /**
- * Decodes the base64 `release` field of a helm release Secret. Older helm
- * versions gzip the JSON payload, newer ones store plain JSON — try gunzip
- * first and fall back to plain.
+ * Decodes the `release` field of a helm release Secret. Depending on the
+ * helm version the payload is gzip-compressed or plain JSON, and some
+ * versions base64-encode the result once more ("H4sI..." = base64 of gzip).
+ * We therefore base64-decode repeatedly until gunzip or JSON parsing works.
  */
 export function decodeReleaseSecret(releaseField: string): HelmReleasePayload {
-  const raw = Buffer.from(releaseField, 'base64')
-  try {
-    return JSON.parse(zlib.gunzipSync(raw).toString('utf8')) as HelmReleasePayload
-  } catch {
-    return JSON.parse(raw.toString('utf8')) as HelmReleasePayload
+  let buf = Buffer.from(releaseField, 'base64')
+  for (let i = 0; i < 3; i++) {
+    const decoded = tryDecode(buf)
+    if (decoded) return decoded
+    const text = buf.toString('utf8')
+    if (!/^[A-Za-z0-9+/=\s]+$/.test(text)) break
+    buf = Buffer.from(text, 'base64')
   }
+  throw new Error('release secret is neither gzipped nor plain JSON (possibly double base64)')
 }
 
 function toInfo(secret: HelmSecret, payload: HelmReleasePayload): HelmReleaseInfo {
