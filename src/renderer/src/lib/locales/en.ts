@@ -21,7 +21,7 @@ export const en = {
       Cluster: 'Cluster',
       API: 'API',
       RBAC: 'RBAC',
-      'Autoscaling & Policy': 'Autoscaling & Policy',
+      Scaling: 'Scaling',
     },
     navAria:
       'Resource navigation, arrow keys to move, enter to select, left/right to collapse groups',

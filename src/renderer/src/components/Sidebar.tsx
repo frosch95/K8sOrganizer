@@ -99,7 +99,7 @@ export const RESOURCE_GROUPS: {
     ],
   },
   {
-    label: 'Autoscaling & Policy',
+    label: 'Scaling',
     icon: Gauge,
     types: [
       { type: 'horizontalpodautoscalers', label: 'HPAs' },

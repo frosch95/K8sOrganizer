@@ -23,7 +23,7 @@ export const de: Messages = {
       Cluster: 'Cluster',
       API: 'API',
       RBAC: 'RBAC',
-      'Autoscaling & Policy': 'Autoskalierung & Richtlinien',
+      Scaling: 'Skalierung',
     },
     navAria:
       'Ressourcen-Navigation, Pfeiltasten zum Bewegen, Enter zum Auswählen, links/rechts zum Einklappen',
