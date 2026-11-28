@@ -34,7 +34,13 @@ export function CommandPalette({ contexts }: { contexts: KubeContextInfo[] }) {
       if (e.key === 'Escape') setOpen(false)
     }
     window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
+    // Opened from the application menu (View > Command Palette).
+    const onMenuOpen = () => setOpen(true)
+    window.addEventListener('k8s:open-palette', onMenuOpen)
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      window.removeEventListener('k8s:open-palette', onMenuOpen)
+    }
   }, [])
 
   const run = (action: () => void) => {
