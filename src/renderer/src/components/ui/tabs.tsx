@@ -9,7 +9,7 @@ export function TabsTrigger({ className, ...props }: TabsPrimitive.TabsTriggerPr
   return (
     <TabsPrimitive.Trigger
       className={cn(
-        'rounded-none px-3 py-1.5 text-xs font-medium text-ink-2 transition-colors hover:text-ink data-[state=active]:text-ink data-[state=active]:shadow-[inset_0_-2px_0_0_var(--accent)]',
+        'shrink-0 whitespace-nowrap rounded-none px-3 py-1.5 text-xs font-medium text-ink-2 transition-colors hover:text-ink data-[state=active]:text-ink data-[state=active]:shadow-[inset_0_-2px_0_0_var(--accent)]',
         className,
       )}
       {...props}
