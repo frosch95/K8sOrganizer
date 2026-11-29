@@ -12,7 +12,7 @@ export function ContextMenuContent({
     <ContextMenuPrimitive.Portal>
       <ContextMenuPrimitive.Content
         className={cn(
-          'z-50 min-w-44 rounded-md border border-line bg-elevated p-1 shadow-popover',
+          'z-50 min-w-44 rounded-xl border border-line bg-elevated p-1 shadow-popover',
           className,
         )}
         {...props}

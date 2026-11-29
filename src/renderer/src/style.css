@@ -3,70 +3,71 @@
 /*
  * Design tokens — k8sorganizer
  *
- * One cohesive visual system for both themes. Raw CSS variables hold the
- * values; the `@theme inline` block below re-exposes the ones used by
- * Tailwind utilities (bg-app, text-ink, border-line, ...). Add new tokens in
- * both `:root` (dark) and `.light`, then map them in `@theme inline`.
+ * A Linear/Vercel-inspired visual system: warm near-black canvas, a subtle
+ * surface ladder, hairline borders, a single saturated indigo accent used
+ * sparingly, Inter typography, and a modest 6/12/16px radius scale.
  */
 
 /* Dark theme (default) */
 :root {
   color-scheme: dark;
 
-  /* Surfaces, from deepest (app canvas) to highest (popovers). */
-  --bg-app: #0d0e12;
-  --bg-panel: #14151a;
-  --bg-elevated: #1b1c23;
-  --bg-hover: #1e1f27;
-  --bg-active: #24262f;
+  /* Surfaces, from deepest (canvas) to highest (raised). */
+  --bg-app: #08090a;
+  --bg-panel: #16171c;
+  --bg-elevated: #1e1f25;
+  --bg-hover: #1e1f25;
+  --bg-active: #26272e;
 
-  /* Lines and text. */
-  --line: #24262f;
-  --ink: #e8eaef;
-  --ink-2: #9fa5b1;
+  /* Hairline borders + text. */
+  --line: rgba(255, 255, 255, 0.08);
+  --line-strong: rgba(255, 255, 255, 0.16);
+  --ink: #f7f8f8;
+  --ink-2: #9ca3af;
   --ink-3: #6b7280;
 
   /* Accent + semantic status. */
-  --accent: #5b8def;
-  --accent-hover: #6f9cf3;
+  --accent: #7c86e8;
+  --accent-hover: #8b93ec;
   --ok: #3fb27f;
   --warn: #e0a83c;
-  --error: #ea5f59;
+  --error: #ff6161;
   --info: #4cc2d8;
 
-  /* Text selection + overlay shadows. */
-  --selection: rgba(91, 141, 239, 0.28);
+  /* Text selection + floating-surface shadows. */
+  --selection: rgba(124, 134, 232, 0.28);
   --popover-shadow:
-    0 4px 16px -4px rgb(0 0 0 / 0.5), 0 1px 3px rgb(0 0 0 / 0.35);
-  --overlay-shadow: 0 16px 48px -8px rgb(0 0 0 / 0.65);
+    0 2px 8px -2px rgb(0 0 0 / 0.5), 0 1px 2px rgb(0 0 0 / 0.4);
+  --overlay-shadow: 0 8px 32px -4px rgb(0 0 0 / 0.6);
 }
 
 /* Light theme */
 .light {
   color-scheme: light;
 
-  --bg-app: #f6f7f9;
+  --bg-app: #fcfcfd;
   --bg-panel: #ffffff;
   --bg-elevated: #ffffff;
-  --bg-hover: #f0f1f4;
-  --bg-active: #e7ebf4;
+  --bg-hover: #f4f4f5;
+  --bg-active: #ececef;
 
-  --line: #e6e8ec;
-  --ink: #1b1d22;
-  --ink-2: #5f6672;
-  --ink-3: #8b919c;
+  --line: rgba(0, 0, 0, 0.08);
+  --line-strong: rgba(0, 0, 0, 0.16);
+  --ink: #18181b;
+  --ink-2: #6b7280;
+  --ink-3: #9ca3af;
 
-  --accent: #3564bf;
-  --accent-hover: #2f5cae;
+  --accent: #4c56c0;
+  --accent-hover: #4550b2;
   --ok: #22754f;
   --warn: #875e12;
   --error: #b83b38;
   --info: #0c7186;
 
-  --selection: rgba(59, 111, 212, 0.18);
+  --selection: rgba(76, 86, 192, 0.18);
   --popover-shadow:
-    0 4px 16px -4px rgb(15 23 42 / 0.14), 0 1px 3px rgb(15 23 42 / 0.08);
-  --overlay-shadow: 0 16px 48px -8px rgb(15 23 42 / 0.28);
+    0 2px 8px -2px rgb(15 23 42 / 0.1), 0 1px 2px rgb(15 23 42 / 0.06);
+  --overlay-shadow: 0 8px 32px -4px rgb(15 23 42 / 0.2);
 }
 
 /* Map tokens to Tailwind utilities. */
@@ -93,8 +94,7 @@
 
 /*
  * A left accent bar for the active/selected item. Inset box-shadow avoids the
- * layout shift of a `border-left`, and reads the same in sidebar, table and
- * tab bars. Use together with `bg-active text-ink`.
+ * layout shift of a `border-left`. Use together with `bg-active text-ink`.
  */
 @utility active-bar {
   box-shadow: inset 2px 0 0 0 var(--accent);
@@ -117,9 +117,10 @@ body {
   background-color: var(--bg-app);
   color: var(--ink);
   font-family:
-    'Segoe UI Variable', 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif;
+    'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
   font-size: 13px;
-  line-height: 1.45;
+  line-height: 1.5;
+  font-feature-settings: 'calt', 'liga';
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
   overflow: hidden;
@@ -149,7 +150,7 @@ body {
   height: 10px;
 }
 ::-webkit-scrollbar-thumb {
-  background: var(--line);
+  background: var(--line-strong);
   border-radius: 9999px;
   border: 2px solid transparent;
   background-clip: content-box;

@@ -59,9 +59,9 @@ export function LogViewer({
       // (proposed API in @xterm/addon-search).
       allowProposedApi: true,
       theme: {
-        background: cssVar('--bg-panel', '#14151a'),
-        foreground: cssVar('--ink', '#e8eaef'),
-        cursor: cssVar('--accent', '#5b8def'),
+        background: cssVar('--bg-panel', '#16171c'),
+        foreground: cssVar('--ink', '#f7f8f8'),
+        cursor: cssVar('--accent', '#7c86e8'),
       },
     })
     // Explicit copy of the current selection (mouse selection works out of
