@@ -183,10 +183,18 @@ export function Sidebar({ contexts }: { contexts: KubeContextInfo[] }) {
   const helmCollapsed = isCollapsed(collapsed, 'helm')
 
   const [cursor, setCursor] = useState(0)
+  const cursorRef = useRef(0)
+  const updateCursor = (idx: number) => {
+    cursorRef.current = idx
+    setCursor(idx)
+  }
   const entryRefs = useRef(new Map<number, HTMLElement | null>(new Map()))
   const setEntryRef = (idx: number, el: HTMLElement | null) => {
     if (el) entryRefs.current.set(idx, el)
     else entryRefs.current.delete(idx)
+  }
+  const focusEntry = (idx: number) => {
+    entryRefs.current.get(idx)?.focus({ preventScroll: true })
   }
   const entryIndex = (kind: string, key?: string) =>
     navEntries.findIndex(
@@ -200,26 +208,38 @@ export function Sidebar({ contexts }: { contexts: KubeContextInfo[] }) {
 
   const onNavKeyDown = (e: React.KeyboardEvent) => {
     if (navEntries.length === 0) return
-    const entry = navEntries[cursor]
+    // Use the ref, not the rendered state, so repeated keydown events that
+    // arrive before a re-render still advance one entry at a time.
+    const idx = cursorRef.current
+    const entry = navEntries[idx]
+
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault()
-      setCursor((c) => {
-        const next = e.key === 'ArrowDown' ? c + 1 : c - 1
-        return Math.max(0, Math.min(navEntries.length - 1, next))
-      })
-    } else if (e.key === 'Enter' && entry) {
+      const next =
+        e.key === 'ArrowDown' ? Math.min(navEntries.length - 1, idx + 1) : Math.max(0, idx - 1)
+      updateCursor(next)
+      focusEntry(next)
+      return
+    }
+
+    if ((e.key === 'ArrowRight' || e.key === 'ArrowLeft') && entry) {
+      const key = collapseKeyFor(entry)
+      if (key !== null) {
+        e.preventDefault()
+        setCollapsed((prev) => ({ ...prev, [key]: e.key === 'ArrowLeft' }))
+        focusEntry(idx)
+      }
+      return
+    }
+
+    if (e.key === 'Enter' && entry) {
       e.preventDefault()
       const key = collapseKeyFor(entry)
       if (key !== null) toggleGroup(key)
       else if (entry.kind === 'type') setSelectedResourceType(entry.type)
       else if (entry.kind === 'cr') setSelectedResourceType(entry.key as ResourceType)
       else setView('helm')
-    } else if ((e.key === 'ArrowRight' || e.key === 'ArrowLeft') && entry) {
-      const key = collapseKeyFor(entry)
-      if (key !== null) {
-        e.preventDefault()
-        setCollapsed((prev) => ({ ...prev, [key]: e.key === 'ArrowLeft' }))
-      }
+      focusEntry(idx)
     }
   }
 
@@ -273,7 +293,7 @@ export function Sidebar({ contexts }: { contexts: KubeContextInfo[] }) {
       </div>
       <Separator />
       <nav className="flex-1 overflow-y-auto px-2 py-2">
-        <div role="tree" tabIndex={0} aria-label={t('sidebar.navAria')} onKeyDown={onNavKeyDown}>
+        <div role="tree" tabIndex={-1} aria-label={t('sidebar.navAria')} onKeyDown={onNavKeyDown}>
           {connection &&
             RESOURCE_GROUPS.map((group) => {
               const isCollapsed = collapsed[group.label] ?? false
@@ -285,7 +305,7 @@ export function Sidebar({ contexts }: { contexts: KubeContextInfo[] }) {
                     ref={(el) => setEntryRef(groupIdx, el)}
                     tabIndex={cursor === groupIdx ? 0 : -1}
                     onClick={() => {
-                      setCursor(groupIdx)
+                      updateCursor(groupIdx)
                       toggleGroup(group.label)
                     }}
                     aria-expanded={!isCollapsed}
@@ -312,7 +332,7 @@ export function Sidebar({ contexts }: { contexts: KubeContextInfo[] }) {
                             ref={(el) => setEntryRef(idx, el)}
                             tabIndex={cursor === idx ? 0 : -1}
                             onClick={() => {
-                              setCursor(idx)
+                              updateCursor(idx)
                               setSelectedResourceType(type)
                             }}
                             className={`w-full justify-start pl-3 ${active ? 'bg-active text-ink active-bar' : ''} ${cursor === idx && !active ? 'bg-hover cursor-ring' : ''}`}
@@ -341,7 +361,7 @@ export function Sidebar({ contexts }: { contexts: KubeContextInfo[] }) {
                       ref={(el) => setEntryRef(groupIdx, el)}
                       tabIndex={cursor === groupIdx ? 0 : -1}
                       onClick={() => {
-                        setCursor(groupIdx)
+                        updateCursor(groupIdx)
                         toggleGroup(`cr:${apiVersion}`)
                       }}
                       aria-expanded={!crCollapsed}
@@ -367,7 +387,7 @@ export function Sidebar({ contexts }: { contexts: KubeContextInfo[] }) {
                               ref={(el) => setEntryRef(idx, el)}
                               tabIndex={cursor === idx ? 0 : -1}
                               onClick={() => {
-                                setCursor(idx)
+                                updateCursor(idx)
                                 setSelectedResourceType(crd.key as ResourceType)
                               }}
                               className={`w-full justify-start pl-3 ${active ? 'bg-active text-ink active-bar' : ''} ${cursor === idx && !active ? 'bg-hover cursor-ring' : ''}`}
@@ -390,7 +410,7 @@ export function Sidebar({ contexts }: { contexts: KubeContextInfo[] }) {
                 ref={(el) => setEntryRef(entryIndex('helmGroup', 'helm'), el)}
                 tabIndex={cursor === entryIndex('helmGroup', 'helm') ? 0 : -1}
                 onClick={() => {
-                  setCursor(entryIndex('helmGroup', 'helm'))
+                  updateCursor(entryIndex('helmGroup', 'helm'))
                   toggleGroup('helm')
                 }}
                 aria-expanded={!helmCollapsed}
@@ -412,7 +432,7 @@ export function Sidebar({ contexts }: { contexts: KubeContextInfo[] }) {
                     ref={(el) => setEntryRef(entryIndex('helm'), el)}
                     tabIndex={cursor === entryIndex('helm') ? 0 : -1}
                     onClick={() => {
-                      setCursor(entryIndex('helm'))
+                      updateCursor(entryIndex('helm'))
                       setView('helm')
                     }}
                     className={`w-full justify-start pl-3 ${view === 'helm' ? 'bg-active text-ink active-bar' : ''} ${cursor === entryIndex('helm') && view !== 'helm' ? 'bg-hover cursor-ring' : ''}`}
