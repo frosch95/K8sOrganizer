@@ -6,6 +6,7 @@ import { HelmInstallDialog } from './HelmInstallDialog'
 import { Badge } from './ui/badge'
 import { Button } from './ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from './ui/table'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from './ui/tabs'
 import { YamlEditor } from './YamlEditor'
 
@@ -62,7 +63,7 @@ export function HelmReleaseDetail() {
           </p>
         )}
         <div className="mt-2 flex gap-2">
-          <Button size="sm" variant="ghost" onClick={() => setUpgradeOpen(true)}>
+          <Button size="sm" variant="outline" onClick={() => setUpgradeOpen(true)}>
             {t('helm.upgrade')}
           </Button>
           <Button size="sm" variant="danger" onClick={() => setUninstallOpen(true)}>
@@ -100,7 +101,9 @@ export function HelmReleaseDetail() {
       </Dialog>
       {isLoading && <p className="p-4 text-xs text-ink-2">{t('common.loading')}</p>}
       {error && (
-        <p className="p-4 text-xs text-error">{t('common.error', { message: (error as Error).message })}</p>
+        <p className="p-4 text-xs text-error">
+          {t('common.error', { message: (error as Error).message })}
+        </p>
       )}
       {data && (
         <Tabs
@@ -121,20 +124,20 @@ export function HelmReleaseDetail() {
             <YamlEditor value={data.values || '# no values'} readOnly />
           </TabsContent>
           <TabsContent value="history" className="flex-1 overflow-auto p-4">
-            <table className="w-full text-xs">
-              <thead>
-                <tr className="text-left text-ink-2">
-                  <th className="pb-1">{t('helm.colRev')}</th>
-                  <th className="pb-1">{t('helm.colStatus')}</th>
-                  <th className="pb-1">{t('helm.colChart')}</th>
-                  <th className="pb-1">{t('helm.colUpdated')}</th>
+            <Table>
+              <TableHeader>
+                <tr>
+                  <TableHead>{t('helm.colRev')}</TableHead>
+                  <TableHead>{t('helm.colStatus')}</TableHead>
+                  <TableHead>{t('helm.colChart')}</TableHead>
+                  <TableHead>{t('helm.colUpdated')}</TableHead>
                 </tr>
-              </thead>
-              <tbody>
+              </TableHeader>
+              <TableBody>
                 {data.history.map((h) => (
-                  <tr key={h.revision} className="border-t border-line">
-                    <td className="py-1">{h.revision}</td>
-                    <td className="py-1">
+                  <TableRow key={h.revision} className="cursor-default hover:bg-transparent">
+                    <TableCell>{h.revision}</TableCell>
+                    <TableCell>
                       <Badge
                         variant={
                           h.status === 'deployed' ? 'ok' : h.status === 'failed' ? 'error' : 'warn'
@@ -142,15 +145,13 @@ export function HelmReleaseDetail() {
                       >
                         {h.status}
                       </Badge>
-                    </td>
-                    <td className="py-1">{h.chart}</td>
-                    <td className="py-1">
-                      {h.updated ? new Date(h.updated).toLocaleString() : '-'}
-                    </td>
-                  </tr>
+                    </TableCell>
+                    <TableCell>{h.chart}</TableCell>
+                    <TableCell>{h.updated ? new Date(h.updated).toLocaleString() : '-'}</TableCell>
+                  </TableRow>
                 ))}
-              </tbody>
-            </table>
+              </TableBody>
+            </Table>
           </TabsContent>
           <TabsContent value="notes" className="flex-1 overflow-auto p-4">
             <pre className="whitespace-pre-wrap text-xs text-ink">{data.notes || 'No notes.'}</pre>

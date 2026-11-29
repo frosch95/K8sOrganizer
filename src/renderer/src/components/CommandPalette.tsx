@@ -59,7 +59,7 @@ export function CommandPalette({ contexts }: { contexts: KubeContextInfo[] }) {
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogContent className="top-[15%] w-[480px] translate-y-0 p-0">
+      <DialogContent hideClose className="top-[15%] w-[480px] translate-y-0 overflow-hidden p-0">
         <Command>
           <CommandInput placeholder={t('palette.placeholder')} />
           <CommandList>

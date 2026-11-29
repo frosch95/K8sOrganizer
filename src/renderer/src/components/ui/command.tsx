@@ -5,7 +5,7 @@ import { cn } from '../../lib/utils'
 export function Command({ className, ...props }: ComponentProps<typeof CommandPrimitive>) {
   return (
     <CommandPrimitive
-      className={cn('rounded-lg border border-line bg-panel text-ink', className)}
+      className={cn('overflow-hidden bg-transparent text-ink', className)}
       {...props}
     />
   )
@@ -15,10 +15,10 @@ export function CommandInput({
   ...props
 }: ComponentProps<typeof CommandPrimitive.Input>) {
   return (
-    <div className="border-b border-line px-3 py-2">
+    <div className="flex items-center border-b border-line px-3">
       <CommandPrimitive.Input
         className={cn(
-          'w-full bg-transparent text-xs text-ink placeholder:text-ink-2 focus:outline-none',
+          'w-full bg-transparent py-3 text-sm text-ink placeholder:text-ink-3 focus:outline-none',
           className,
         )}
         {...props}
@@ -50,7 +50,7 @@ export function CommandGroup({
     <CommandPrimitive.Group
       heading={props.heading}
       className={cn(
-        'px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-ink-2 [&_[cmdk-group-heading]]:px-1',
+        'px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-ink-3 [&_[cmdk-group-heading]]:px-1',
         className,
       )}
       {...props}

@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useT } from '../store/i18n'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
+import { Select } from './ui/select'
 
 type StreamStatus = 'live' | 'ended' | 'error'
 
@@ -58,8 +59,8 @@ export function LogViewer({
       // (proposed API in @xterm/addon-search).
       allowProposedApi: true,
       theme: {
-        background: cssVar('--bg-panel', '#14161c'),
-        foreground: cssVar('--ink', '#e8eaee'),
+        background: cssVar('--bg-panel', '#14151a'),
+        foreground: cssVar('--ink', '#e8eaef'),
         cursor: cssVar('--accent', '#5b8def'),
       },
     })
@@ -198,18 +199,18 @@ export function LogViewer({
     <div className="flex h-full flex-col">
       <div className="flex items-center gap-2 border-b border-line px-4 py-2">
         {containers.length > 1 && (
-          <select
+          <Select
             aria-label={t('logs.container')}
             value={effectiveContainer ?? ''}
             onChange={(e) => setContainer(e.target.value)}
-            className="h-7 cursor-pointer rounded-md border border-line bg-panel px-2 text-xs text-ink focus-visible:outline-2 focus-visible:outline-accent"
+            className="h-7"
           >
             {containers.map((c) => (
               <option key={c} value={c}>
                 {c}
               </option>
             ))}
-          </select>
+          </Select>
         )}
         <Button
           variant="ghost"

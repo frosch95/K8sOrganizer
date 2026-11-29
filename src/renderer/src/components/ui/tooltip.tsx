@@ -13,7 +13,7 @@ export function TooltipContent({ className, ...props }: TooltipPrimitive.Tooltip
     <TooltipPrimitive.Portal>
       <TooltipPrimitive.Content
         className={cn(
-          'rounded-md border border-line bg-panel px-2 py-1 text-xs text-ink shadow-md',
+          'rounded-md border border-line bg-elevated px-2 py-1 text-xs text-ink shadow-popover',
           className,
         )}
         {...props}

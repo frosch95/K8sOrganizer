@@ -15,7 +15,7 @@ export function DropdownMenuContent({
       <DropdownMenuPrimitive.Content
         sideOffset={sideOffset}
         className={cn(
-          'z-50 max-h-72 min-w-44 overflow-y-auto rounded-md border border-line bg-panel p-1 shadow-md',
+          'z-50 max-h-72 min-w-44 overflow-y-auto rounded-md border border-line bg-elevated p-1 shadow-popover',
           className,
         )}
         {...props}
@@ -31,7 +31,7 @@ export function DropdownMenuLabel({
   return (
     <DropdownMenuPrimitive.Label
       className={cn(
-        'px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-ink-2',
+        'px-2 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-ink-3',
         className,
       )}
       {...props}
@@ -60,12 +60,12 @@ export function DropdownMenuCheckboxItem({
       checked={checked}
       onCheckedChange={onCheckedChange}
       className={cn(
-        'flex cursor-pointer select-none items-center gap-2 rounded-sm px-2 py-1.5 text-xs text-ink outline-none data-[highlighted]:bg-hover',
+        'flex cursor-pointer select-none items-center gap-2 rounded-md px-2 py-1.5 text-xs text-ink outline-none data-[highlighted]:bg-hover',
         className,
       )}
       {...props}
     >
-      <span className="flex h-3.5 w-3.5 items-center justify-center rounded-sm border border-line">
+      <span className="flex h-3.5 w-3.5 items-center justify-center rounded-sm border border-line bg-panel">
         <DropdownMenuPrimitive.ItemIndicator>
           <Check className="h-3 w-3 text-accent" />
         </DropdownMenuPrimitive.ItemIndicator>

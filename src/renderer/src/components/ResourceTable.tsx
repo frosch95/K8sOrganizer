@@ -568,7 +568,9 @@ export function ResourceTable() {
                 <Plus className="h-3.5 w-3.5" />
               </Button>
             </TooltipTrigger>
-            <TooltipContent>{t('table.newResource', { type: selectedResourceType })}</TooltipContent>
+            <TooltipContent>
+              {t('table.newResource', { type: selectedResourceType })}
+            </TooltipContent>
           </Tooltip>
         )}
       </div>
@@ -599,7 +601,7 @@ export function ResourceTable() {
               <button
                 type="button"
                 aria-label={t('table.filterByNamespace')}
-                className="flex h-8 cursor-pointer items-center gap-1.5 rounded-md border border-line bg-panel px-2 text-xs text-ink hover:bg-hover focus-visible:outline-2 focus-visible:outline-accent"
+                className="flex h-8 cursor-pointer items-center gap-1.5 rounded-md border border-line bg-panel px-2.5 text-xs text-ink transition-colors hover:border-ink-3/60 hover:bg-hover"
               >
                 <span className="max-w-48 truncate">
                   {namespaceFilter.length === 0
@@ -640,7 +642,9 @@ export function ResourceTable() {
       </div>
       {isLoading && <p className="p-4 text-xs text-ink-2">{t('common.loading')}</p>}
       {error && (
-        <p className="p-4 text-xs text-error">{t('common.error', { message: (error as Error).message })}</p>
+        <p className="p-4 text-xs text-error">
+          {t('common.error', { message: (error as Error).message })}
+        </p>
       )}
       <div className="flex-1 overflow-auto">
         {filtered.length === 0 && !isLoading ? (
@@ -659,7 +663,6 @@ export function ResourceTable() {
             role="grid"
             aria-label={t('table.tableAria', { type: selectedResourceType })}
             onKeyDown={onTableKeyDown}
-            className="focus-visible:outline-2 focus-visible:outline-accent focus-visible:-outline-offset-2"
           >
             <TableHeader>
               <tr>
@@ -688,16 +691,12 @@ export function ResourceTable() {
                         name: item.metadata?.name ?? '',
                       })
                     }}
-                    className={`${isActiveTab ? 'bg-active' : ''} ${!isActiveTab && cursor === i ? 'bg-hover' : ''} ${cursor === i ? 'outline-1 -outline-offset-1 outline-accent/60' : ''}`}
+                    className={`${isActiveTab ? 'bg-active' : ''} ${!isActiveTab && cursor === i ? 'bg-hover' : ''} ${cursor === i ? 'cursor-ring' : ''}`}
                   >
                     {row.map((cell, i) => (
                       <TableCell
                         key={columns[i]}
-                        className={
-                          i === 0 && isActiveTab
-                            ? 'relative before:absolute before:bottom-0 before:left-0 before:top-0 before:w-0.5 before:bg-accent'
-                            : undefined
-                        }
+                        className={i === 0 && isActiveTab ? 'active-bar' : undefined}
                       >
                         {cell === 'STATUS' ? (
                           <Badge variant={status.variant}>{status.label}</Badge>
