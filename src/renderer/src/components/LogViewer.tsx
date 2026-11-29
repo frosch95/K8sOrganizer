@@ -213,7 +213,7 @@ export function LogViewer({
           </Select>
         )}
         <Button
-          variant="ghost"
+          variant="secondary"
           size="sm"
           onClick={toggleFollow}
           aria-label={follow ? t('logs.pauseScroll') : t('logs.resumeScroll')}
@@ -237,27 +237,27 @@ export function LogViewer({
           />
           {searchTerm && (
             <span className="absolute right-1 top-1/2 flex -translate-y-1/2 items-center">
-              <button
-                type="button"
+              <Button
+                variant="ghost"
+                size="icon-xs"
                 aria-label={t('logs.prevMatch')}
                 onClick={findPrevious}
-                className="cursor-pointer rounded p-0.5 text-ink-2 hover:bg-hover hover:text-ink"
               >
                 <ChevronUp className="h-3 w-3" />
-              </button>
-              <button
-                type="button"
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon-xs"
                 aria-label={t('logs.nextMatch')}
                 onClick={findNext}
-                className="cursor-pointer rounded p-0.5 text-ink-2 hover:bg-hover hover:text-ink"
               >
                 <ChevronDown className="h-3 w-3" />
-              </button>
+              </Button>
             </span>
           )}
         </div>
         <Button
-          variant="ghost"
+          variant="secondary"
           size="sm"
           onClick={download}
           aria-label={t('logs.downloadAria')}

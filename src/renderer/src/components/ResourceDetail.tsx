@@ -47,7 +47,7 @@ function ActionButton({
   icon: typeof Pencil
   onClick: () => void
   disabled?: boolean
-  variant?: 'primary' | 'ghost' | 'danger'
+  variant?: 'primary' | 'secondary' | 'danger'
 }) {
   return (
     <Tooltip>
@@ -196,14 +196,15 @@ export function ResourceDetail() {
     <div className="flex h-full flex-col bg-panel">
       {!draft && tabs.length > 0 && (
         <div className="flex items-center gap-1 border-b border-line py-1 pl-1 pr-2">
-          <button
-            type="button"
+          <Button
+            variant="ghost"
+            size="icon-xs"
             aria-label={t('detail.scrollTabsLeft')}
             onClick={() => scrollTabs('left')}
-            className="shrink-0 cursor-pointer rounded p-0.5 text-ink-3 hover:bg-hover hover:text-ink"
+            className="shrink-0"
           >
             <ChevronLeft className="h-3.5 w-3.5" />
-          </button>
+          </Button>
           <div
             ref={tabBarRef}
             className="flex flex-1 items-center gap-1 overflow-x-hidden scroll-smooth"
@@ -232,14 +233,14 @@ export function ResourceDetail() {
                       >
                         {tab.name}
                       </button>
-                      <button
-                        type="button"
+                      <Button
+                        variant="ghost"
+                        size="icon-xs"
                         aria-label={t('detail.closeTabAria', { name: tab.name })}
                         onClick={() => closeTab(tab)}
-                        className="cursor-pointer rounded p-0.5 hover:bg-line"
                       >
                         <X className="h-3 w-3" />
-                      </button>
+                      </Button>
                     </div>
                   </ContextMenuTrigger>
                   <ContextMenuContent>
@@ -257,14 +258,15 @@ export function ResourceDetail() {
               )
             })}
           </div>
-          <button
-            type="button"
+          <Button
+            variant="ghost"
+            size="icon-xs"
             aria-label={t('detail.scrollTabsRight')}
             onClick={() => scrollTabs('right')}
-            className="shrink-0 cursor-pointer rounded p-0.5 text-ink-3 hover:bg-hover hover:text-ink"
+            className="shrink-0"
           >
             <ChevronRight className="h-3.5 w-3.5" />
-          </button>
+          </Button>
         </div>
       )}
       <Tabs defaultValue="overview" className="flex h-full flex-col">

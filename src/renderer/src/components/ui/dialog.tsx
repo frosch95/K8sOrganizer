@@ -27,13 +27,14 @@ export function DialogContent({
         {children}
         {!hideClose && (
           <DialogPrimitive.Close asChild>
-            <button
-              type="button"
-              className="absolute right-3 top-3 cursor-pointer rounded-md p-1 text-ink-3 transition-colors hover:bg-hover hover:text-ink"
+            <Button
+              variant="ghost"
+              size="icon"
+              className="absolute right-2 top-2"
               aria-label={t('common.close')}
             >
               <X className="h-4 w-4" />
-            </button>
+            </Button>
           </DialogPrimitive.Close>
         )}
       </DialogPrimitive.Content>
@@ -70,7 +71,7 @@ export function ConfirmDialog({
         <DialogTitle>{title}</DialogTitle>
         <DialogDescription>{description}</DialogDescription>
         <div className="mt-4 flex justify-end gap-2">
-          <Button variant="outline" size="sm" onClick={() => onOpenChange(false)}>
+          <Button variant="secondary" size="sm" onClick={() => onOpenChange(false)}>
             {t('common.cancel')}
           </Button>
           <Button

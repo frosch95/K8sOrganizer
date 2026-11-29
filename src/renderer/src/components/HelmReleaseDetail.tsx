@@ -63,7 +63,7 @@ export function HelmReleaseDetail() {
           </p>
         )}
         <div className="mt-2 flex gap-2">
-          <Button size="sm" variant="outline" onClick={() => setUpgradeOpen(true)}>
+          <Button size="sm" variant="secondary" onClick={() => setUpgradeOpen(true)}>
             {t('helm.upgrade')}
           </Button>
           <Button size="sm" variant="danger" onClick={() => setUninstallOpen(true)}>
@@ -85,7 +85,7 @@ export function HelmReleaseDetail() {
           <DialogTitle>{t('helm.uninstallTitle', { name: helmRelease.name })}</DialogTitle>
           <DialogDescription>{t('helm.uninstallDesc')}</DialogDescription>
           <div className="mt-4 flex justify-end gap-2">
-            <Button variant="ghost" size="sm" onClick={() => setUninstallOpen(false)}>
+            <Button variant="secondary" size="sm" onClick={() => setUninstallOpen(false)}>
               {t('common.cancel')}
             </Button>
             <Button
