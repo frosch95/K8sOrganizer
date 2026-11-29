@@ -4,6 +4,7 @@ import { useT } from '../store/i18n'
 import { Button } from './ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog'
 import { Input } from './ui/input'
+import { Select } from './ui/select'
 import { YamlEditor } from './YamlEditor'
 
 export interface HelmDialogInitial {
@@ -88,17 +89,17 @@ export function HelmInstallDialog({
           </div>
           <div className="flex flex-col gap-1 text-xs text-ink-2">
             {t('helm.namespace')}
-            <select
+            <Select
               value={namespace}
               onChange={(e) => setNamespace(e.target.value)}
-              className="h-8 rounded-md border border-line bg-panel px-2 text-xs text-ink"
+              className="w-full"
             >
               {(namespaces ?? ['default']).map((ns) => (
                 <option key={ns} value={ns}>
                   {ns}
                 </option>
               ))}
-            </select>
+            </Select>
           </div>
           <div className="flex flex-col gap-1 text-xs text-ink-2">
             {t('helm.chart')}
@@ -124,10 +125,11 @@ export function HelmInstallDialog({
             <p className="text-xs text-error">{(mutation.error as Error).message}</p>
           )}
           <div className="flex justify-end gap-2">
-            <Button variant="ghost" size="sm" onClick={() => onOpenChange(false)}>
+            <Button variant="outline" size="sm" onClick={() => onOpenChange(false)}>
               {t('common.cancel')}
             </Button>
             <Button
+              variant="primary"
               size="sm"
               onClick={submit}
               disabled={mutation.isPending || !name.trim() || !chart.trim()}

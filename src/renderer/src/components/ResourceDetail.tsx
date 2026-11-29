@@ -200,7 +200,7 @@ export function ResourceDetail() {
             type="button"
             aria-label={t('detail.scrollTabsLeft')}
             onClick={() => scrollTabs('left')}
-            className="shrink-0 cursor-pointer rounded p-0.5 text-ink-2 hover:bg-hover hover:text-ink"
+            className="shrink-0 cursor-pointer rounded p-0.5 text-ink-3 hover:bg-hover hover:text-ink"
           >
             <ChevronLeft className="h-3.5 w-3.5" />
           </button>
@@ -249,7 +249,9 @@ export function ResourceDetail() {
                     <ContextMenuItem onSelect={() => closeOtherTabs(tab)}>
                       {t('detail.closeOtherTabs')}
                     </ContextMenuItem>
-                    <ContextMenuItem onSelect={closeAllTabs}>{t('detail.closeAllTabs')}</ContextMenuItem>
+                    <ContextMenuItem onSelect={closeAllTabs}>
+                      {t('detail.closeAllTabs')}
+                    </ContextMenuItem>
                   </ContextMenuContent>
                 </ContextMenu>
               )
@@ -259,7 +261,7 @@ export function ResourceDetail() {
             type="button"
             aria-label={t('detail.scrollTabsRight')}
             onClick={() => scrollTabs('right')}
-            className="shrink-0 cursor-pointer rounded p-0.5 text-ink-2 hover:bg-hover hover:text-ink"
+            className="shrink-0 cursor-pointer rounded p-0.5 text-ink-3 hover:bg-hover hover:text-ink"
           >
             <ChevronRight className="h-3.5 w-3.5" />
           </button>
@@ -340,11 +342,8 @@ export function ResourceDetail() {
           )}
           <div className="flex flex-col gap-6">
             {sections.map((section) => (
-              <section
-                key={section.title}
-                className="rounded-md border border-accent/25 bg-accent/[0.07] p-4"
-              >
-                <h4 className="pb-3 text-[10px] font-semibold uppercase tracking-wider text-ink-2">
+              <section key={section.title} className="rounded-lg border border-line bg-app p-4">
+                <h4 className="pb-3 text-[10px] font-semibold uppercase tracking-wider text-ink-3">
                   {section.title}
                 </h4>
                 <dl>

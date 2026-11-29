@@ -33,7 +33,13 @@ function contrast(a: string, b: string): number {
 function badgeBg(color: string, panel: string): string {
   const f = [1, 3, 5].map((i) => Number.parseInt(color.replace('#', '').slice(i - 1, i + 1), 16))
   const b = [1, 3, 5].map((i) => Number.parseInt(panel.replace('#', '').slice(i - 1, i + 1), 16))
-  return `#${f.map((v, i) => Math.round(v * 0.15 + b[i] * 0.85).toString(16).padStart(2, '0')).join('')}`
+  return `#${f
+    .map((v, i) =>
+      Math.round(v * 0.15 + b[i] * 0.85)
+        .toString(16)
+        .padStart(2, '0'),
+    )
+    .join('')}`
 }
 
 const AA = 4.5
@@ -64,7 +70,7 @@ describe('palette tokens in style.css', () => {
 })
 
 describe('focus ring policy', () => {
-  it('style.css disables focus outlines on all elements', () => {
-    expect(css).toMatch(/:focus-visible\s*\{[^}]*outline:\s*none\s*!important/)
+  it('style.css defines a consistent :focus-visible outline using the accent', () => {
+    expect(css).toMatch(/:focus-visible\s*\{[^}]*outline:\s*2px\s+solid\s+var\(--accent\)/)
   })
 })

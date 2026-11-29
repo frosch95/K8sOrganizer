@@ -12,7 +12,7 @@ export function ContextMenuContent({
     <ContextMenuPrimitive.Portal>
       <ContextMenuPrimitive.Content
         className={cn(
-          'z-50 min-w-44 rounded-md border border-line bg-panel p-1 shadow-md',
+          'z-50 min-w-44 rounded-md border border-line bg-elevated p-1 shadow-popover',
           className,
         )}
         {...props}
@@ -28,7 +28,7 @@ export function ContextMenuItem({
   return (
     <ContextMenuPrimitive.Item
       className={cn(
-        'flex cursor-pointer select-none items-center rounded-sm px-2 py-1.5 text-xs text-ink outline-none data-[highlighted]:bg-hover',
+        'flex cursor-pointer select-none items-center rounded-md px-2 py-1.5 text-xs text-ink outline-none data-[highlighted]:bg-hover',
         className,
       )}
       {...props}

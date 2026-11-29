@@ -6,12 +6,7 @@ import { useEffect, useState } from 'react'
 
 import { stringify as stringifyYaml } from 'yaml'
 
-import {
-  type DataEntry,
-  dataToEntries,
-  entriesToData,
-  validateEntries,
-} from '../lib/keyvalue'
+import { type DataEntry, dataToEntries, entriesToData, validateEntries } from '../lib/keyvalue'
 import { base64Decode, base64Encode, isValidBase64 } from '../lib/secret'
 import { useT } from '../store/i18n'
 
@@ -100,7 +95,9 @@ export function DataEditor({
     setError(null)
     try {
       const data = entriesToData(
-        secret ? entries.map((e) => ({ key: e.key, value: e.decoded ? base64Encode(e.value) : e.value })) : entries,
+        secret
+          ? entries.map((e) => ({ key: e.key, value: e.decoded ? base64Encode(e.value) : e.value }))
+          : entries,
       )
       const next: Record<string, unknown> = { ...resource }
       if (data) next.data = data
@@ -155,12 +152,12 @@ export function DataEditor({
             {entries.map((entry) => (
               <div
                 key={entry.id}
-                className="flex items-start gap-2 rounded-md border border-line bg-panel p-3"
+                className="flex items-start gap-2 rounded-lg border border-line bg-app p-3"
               >
                 <div className="flex w-56 flex-col gap-1">
                   <label
                     htmlFor={`cm-key-${entry.id}`}
-                    className="text-[10px] font-semibold uppercase tracking-wider text-ink-2"
+                    className="text-[10px] font-semibold uppercase tracking-wider text-ink-3"
                   >
                     {t('configmap.key')}
                   </label>
@@ -173,7 +170,7 @@ export function DataEditor({
                 <div className="flex min-w-0 flex-1 flex-col gap-1">
                   <label
                     htmlFor={`cm-value-${entry.id}`}
-                    className="text-[10px] font-semibold uppercase tracking-wider text-ink-2"
+                    className="text-[10px] font-semibold uppercase tracking-wider text-ink-3"
                   >
                     {t('configmap.value')}
                     {secret && !entry.decoded && ' (base64)'}
@@ -184,7 +181,7 @@ export function DataEditor({
                     onChange={(e) => updateEntry(entry.id, { value: e.target.value })}
                     wrap="off"
                     rows={Math.min(12, Math.max(2, entry.value.split('\n').length))}
-                    className="w-full overflow-x-auto whitespace-pre rounded-md border border-line bg-app px-2.5 py-1.5 font-mono text-xs text-ink focus-visible:outline-2 focus-visible:outline-accent"
+                    className="w-full overflow-x-auto whitespace-pre rounded-md border border-line bg-panel px-2.5 py-1.5 font-mono text-xs text-ink"
                   />
                 </div>
                 {secret && (
@@ -194,7 +191,9 @@ export function DataEditor({
                         variant="ghost"
                         size="icon"
                         className="mt-4 shrink-0"
-                        aria-label={entry.decoded ? t('secret.showEncoded') : t('secret.showDecoded')}
+                        aria-label={
+                          entry.decoded ? t('secret.showEncoded') : t('secret.showDecoded')
+                        }
                         onClick={() => toggleEncoding(entry)}
                       >
                         {entry.decoded ? (

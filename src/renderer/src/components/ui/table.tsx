@@ -10,7 +10,7 @@ export function Table({ className, ...props }: HTMLAttributes<HTMLTableElement>)
   return <table className={cn('w-full border-collapse text-xs', className)} {...props} />
 }
 export function TableHeader({ className, ...props }: HTMLAttributes<HTMLTableSectionElement>) {
-  return <thead className={cn('sticky top-0 bg-panel', className)} {...props} />
+  return <thead className={cn('sticky top-0 z-10 bg-panel', className)} {...props} />
 }
 export function TableBody({ className, ...props }: HTMLAttributes<HTMLTableSectionElement>) {
   return <tbody className={className} {...props} />
@@ -20,7 +20,7 @@ export const TableRow = forwardRef<HTMLTableRowElement, HTMLAttributes<HTMLTable
     <tr
       ref={ref}
       className={cn(
-        'border-b border-line cursor-pointer hover:bg-hover transition-colors',
+        'border-b border-line transition-colors cursor-pointer hover:bg-hover',
         className,
       )}
       {...props}
@@ -31,7 +31,10 @@ TableRow.displayName = 'TableRow'
 export function TableHead({ className, ...props }: ThHTMLAttributes<HTMLTableCellElement>) {
   return (
     <th
-      className={cn('px-3 py-2 text-left font-semibold text-ink-2 tabular', className)}
+      className={cn(
+        'border-b border-line px-3 py-2 text-left text-[11px] font-medium uppercase tracking-wide text-ink-3 tabular',
+        className,
+      )}
       {...props}
     />
   )

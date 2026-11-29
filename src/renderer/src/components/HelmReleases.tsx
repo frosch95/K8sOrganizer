@@ -90,7 +90,9 @@ export function HelmReleases() {
       <HelmInstallDialog open={installOpen} onOpenChange={setInstallOpen} mode="install" />
       {isLoading && <p className="p-4 text-xs text-ink-2">{t('common.loading')}</p>}
       {error && (
-        <p className="p-4 text-xs text-error">{t('common.error', { message: (error as Error).message })}</p>
+        <p className="p-4 text-xs text-error">
+          {t('common.error', { message: (error as Error).message })}
+        </p>
       )}
       <div className="flex-1 overflow-auto">
         {releases.length === 0 && !isLoading ? (
@@ -112,19 +114,15 @@ export function HelmReleases() {
               {releases.map((r: HelmReleaseInfo) => {
                 const status = statusBadge(r.status)
                 const key = `${r.namespace}/${r.name}`
+                const isActive =
+                  helmRelease?.name === r.name && helmRelease?.namespace === r.namespace
                 return (
                   <TableRow
                     key={key}
                     onClick={() => setHelmRelease({ name: r.name, namespace: r.namespace })}
-                    className={
-                      helmRelease &&
-                      helmRelease.name === r.name &&
-                      helmRelease.namespace === r.namespace
-                        ? 'bg-active'
-                        : ''
-                    }
+                    className={isActive ? 'bg-active' : ''}
                   >
-                    <TableCell>{r.name}</TableCell>
+                    <TableCell className={isActive ? 'active-bar' : undefined}>{r.name}</TableCell>
                     <TableCell>{r.namespace}</TableCell>
                     <TableCell>{r.revision}</TableCell>
                     <TableCell>

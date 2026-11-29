@@ -17,7 +17,7 @@ import {
   Shield,
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { type FlatKey } from '../lib/i18n'
+import type { FlatKey } from '../lib/i18n'
 import { buildNavEntries, collapseKeyFor, isCollapsed } from '../lib/nav'
 import { useT } from '../store/i18n'
 import { type CrdEntry, useUiStore } from '../store/ui'
@@ -236,13 +236,15 @@ export function Sidebar({ contexts }: { contexts: KubeContextInfo[] }) {
 
   return (
     <aside className="flex h-full w-60 flex-col border-r border-line bg-panel">
-      <div className="flex items-center gap-2 px-4 py-3">
-        <Layers className="h-4 w-4 text-accent" />
-        <h1 className="text-sm font-semibold tracking-wide text-ink">k8sorganizer</h1>
+      <div className="flex items-center gap-2.5 px-4 py-3">
+        <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-accent/15 text-accent">
+          <Layers className="h-4 w-4" />
+        </div>
+        <h1 className="text-sm font-semibold tracking-tight text-ink">k8sorganizer</h1>
       </div>
       <Separator />
       <div className="px-2 py-2">
-        <p className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-ink-2">
+        <p className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-ink-3">
           {t('sidebar.clusters')}
         </p>
         {contexts.length === 0 && (
@@ -256,9 +258,9 @@ export function Sidebar({ contexts }: { contexts: KubeContextInfo[] }) {
               variant="ghost"
               size="sm"
               onClick={() => void connect(ctx.name)}
-              className={`w-full justify-start gap-2 ${active ? 'bg-active text-ink' : ''}`}
+              className={`w-full justify-start gap-2 ${active ? 'bg-active text-ink active-bar' : ''}`}
             >
-              <span className={`h-2 w-2 shrink-0 rounded-full ${active ? 'bg-ok' : 'bg-line'}`} />
+              <span className={`h-2 w-2 shrink-0 rounded-full ${active ? 'bg-ok' : 'bg-ink-3'}`} />
               <span className="truncate">{ctx.name}</span>
               {ctx.current && (
                 <Badge variant="info" className="ml-auto">
@@ -271,13 +273,7 @@ export function Sidebar({ contexts }: { contexts: KubeContextInfo[] }) {
       </div>
       <Separator />
       <nav className="flex-1 overflow-y-auto px-2 py-2">
-        <div
-          role="tree"
-          tabIndex={0}
-          aria-label={t('sidebar.navAria')}
-          onKeyDown={onNavKeyDown}
-          className="focus-visible:outline-2 focus-visible:outline-accent"
-        >
+        <div role="tree" tabIndex={0} aria-label={t('sidebar.navAria')} onKeyDown={onNavKeyDown}>
           {connection &&
             RESOURCE_GROUPS.map((group) => {
               const isCollapsed = collapsed[group.label] ?? false
@@ -293,7 +289,7 @@ export function Sidebar({ contexts }: { contexts: KubeContextInfo[] }) {
                       toggleGroup(group.label)
                     }}
                     aria-expanded={!isCollapsed}
-                    className={`flex w-full cursor-pointer items-center gap-1.5 px-2 py-1 text-[11px] font-semibold uppercase tracking-wider text-ink hover:text-ink ${cursor === groupIdx ? 'bg-hover outline-1 -outline-offset-1 outline-accent/60' : ''}`}
+                    className={`flex w-full cursor-pointer items-center gap-1.5 px-2 py-1 text-[11px] font-semibold uppercase tracking-wider text-ink-2 hover:text-ink ${cursor === groupIdx ? 'bg-hover cursor-ring' : ''}`}
                   >
                     {isCollapsed ? (
                       <ChevronRight className="h-3 w-3 shrink-0 text-ink-2" />
@@ -319,7 +315,7 @@ export function Sidebar({ contexts }: { contexts: KubeContextInfo[] }) {
                               setCursor(idx)
                               setSelectedResourceType(type)
                             }}
-                            className={`w-full justify-start pl-3 ${active ? 'bg-active text-ink' : ''} ${active ? 'relative before:absolute before:bottom-0 before:left-0 before:top-0 before:w-0.5 before:bg-accent' : ''} ${cursor === idx && !active ? 'bg-hover outline-1 -outline-offset-1 outline-accent/60' : ''}`}
+                            className={`w-full justify-start pl-3 ${active ? 'bg-active text-ink active-bar' : ''} ${cursor === idx && !active ? 'bg-hover cursor-ring' : ''}`}
                           >
                             {label}
                           </Button>
@@ -332,7 +328,7 @@ export function Sidebar({ contexts }: { contexts: KubeContextInfo[] }) {
             })}
           {connection && crByApiVersion.length > 0 && (
             <div className="mt-4">
-              <p className="px-2 py-1 text-[11px] font-semibold uppercase tracking-wider text-ink">
+              <p className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-ink-3">
                 {t('sidebar.customResources')}
               </p>
               {crByApiVersion.map(([apiVersion, entries]) => {
@@ -349,7 +345,7 @@ export function Sidebar({ contexts }: { contexts: KubeContextInfo[] }) {
                         toggleGroup(`cr:${apiVersion}`)
                       }}
                       aria-expanded={!crCollapsed}
-                      className={`flex w-full cursor-pointer items-center gap-1.5 px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-ink-2 hover:text-ink ${cursor === groupIdx ? 'bg-hover outline-1 -outline-offset-1 outline-accent/60' : ''}`}
+                      className={`flex w-full cursor-pointer items-center gap-1.5 px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-ink-2 hover:text-ink ${cursor === groupIdx ? 'bg-hover cursor-ring' : ''}`}
                     >
                       {crCollapsed ? (
                         <ChevronRight className="h-3 w-3 shrink-0" />
@@ -374,7 +370,7 @@ export function Sidebar({ contexts }: { contexts: KubeContextInfo[] }) {
                                 setCursor(idx)
                                 setSelectedResourceType(crd.key as ResourceType)
                               }}
-                              className={`w-full justify-start pl-3 ${active ? 'bg-active text-ink' : ''} ${active ? 'relative before:absolute before:bottom-0 before:left-0 before:top-0 before:w-0.5 before:bg-accent' : ''} ${cursor === idx && !active ? 'bg-hover outline-1 -outline-offset-1 outline-accent/60' : ''}`}
+                              className={`w-full justify-start pl-3 ${active ? 'bg-active text-ink active-bar' : ''} ${cursor === idx && !active ? 'bg-hover cursor-ring' : ''}`}
                             >
                               {crd.kind}
                             </Button>
@@ -398,7 +394,7 @@ export function Sidebar({ contexts }: { contexts: KubeContextInfo[] }) {
                   toggleGroup('helm')
                 }}
                 aria-expanded={!helmCollapsed}
-                className={`flex w-full cursor-pointer items-center gap-1.5 px-2 py-1 text-[11px] font-semibold uppercase tracking-wider text-ink hover:text-ink ${cursor === entryIndex('helmGroup', 'helm') ? 'bg-hover outline-1 -outline-offset-1 outline-accent/60' : ''}`}
+                className={`flex w-full cursor-pointer items-center gap-1.5 px-2 py-1 text-[11px] font-semibold uppercase tracking-wider text-ink-2 hover:text-ink ${cursor === entryIndex('helmGroup', 'helm') ? 'bg-hover cursor-ring' : ''}`}
               >
                 {helmCollapsed ? (
                   <ChevronRight className="h-3 w-3 shrink-0 text-ink-2" />
@@ -419,7 +415,7 @@ export function Sidebar({ contexts }: { contexts: KubeContextInfo[] }) {
                       setCursor(entryIndex('helm'))
                       setView('helm')
                     }}
-                    className={`w-full justify-start pl-3 ${view === 'helm' ? 'relative bg-active text-ink before:absolute before:bottom-0 before:left-0 before:top-0 before:w-0.5 before:bg-accent' : ''} ${cursor === entryIndex('helm') && view !== 'helm' ? 'bg-hover outline-1 -outline-offset-1 outline-accent/60' : ''}`}
+                    className={`w-full justify-start pl-3 ${view === 'helm' ? 'bg-active text-ink active-bar' : ''} ${cursor === entryIndex('helm') && view !== 'helm' ? 'bg-hover cursor-ring' : ''}`}
                   >
                     {t('sidebar.releases')}
                   </Button>
