@@ -33,7 +33,7 @@ const crByApiVersion: [string, CrdEntry[]][] = [
 ]
 
 describe('buildNavEntries', () => {
-  it('lists groups and helm expanded by default, but CR subgroups collapsed', () => {
+  it('lists groups and helm before CR subgroups, with CR subgroups collapsed', () => {
     const entries = buildNavEntries(groups, {}, crByApiVersion)
     expect(entries.map((e) => e.kind)).toEqual([
       'group',
@@ -41,10 +41,10 @@ describe('buildNavEntries', () => {
       'type',
       'group',
       'type',
-      'crGroup',
-      'crGroup',
       'helmGroup',
       'helm',
+      'crGroup',
+      'crGroup',
     ])
   })
 

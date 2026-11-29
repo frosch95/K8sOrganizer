@@ -346,6 +346,46 @@ export function Sidebar({ contexts }: { contexts: KubeContextInfo[] }) {
                 </div>
               )
             })}
+          {connection && (
+            <div className="mt-4">
+              <button
+                type="button"
+                ref={(el) => setEntryRef(entryIndex('helmGroup', 'helm'), el)}
+                tabIndex={cursor === entryIndex('helmGroup', 'helm') ? 0 : -1}
+                onClick={() => {
+                  updateCursor(entryIndex('helmGroup', 'helm'))
+                  toggleGroup('helm')
+                }}
+                aria-expanded={!helmCollapsed}
+                className={`flex w-full cursor-pointer items-center gap-1.5 px-2 py-1 text-[11px] font-semibold uppercase tracking-wider text-ink-2 hover:text-ink ${cursor === entryIndex('helmGroup', 'helm') ? 'bg-hover cursor-ring' : ''}`}
+              >
+                {helmCollapsed ? (
+                  <ChevronRight className="h-3 w-3 shrink-0 text-ink-2" />
+                ) : (
+                  <ChevronDown className="h-3 w-3 shrink-0 text-ink-2" />
+                )}
+                <Package className="h-3 w-3 text-ink-2" />
+                {t('sidebar.helm')}
+              </button>
+              {!helmCollapsed && (
+                <div className="ml-3 border-l border-line pl-1">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    ref={(el) => setEntryRef(entryIndex('helm'), el)}
+                    tabIndex={cursor === entryIndex('helm') ? 0 : -1}
+                    onClick={() => {
+                      updateCursor(entryIndex('helm'))
+                      setView('helm')
+                    }}
+                    className={`w-full justify-start pl-3 ${view === 'helm' ? 'bg-active text-ink active-bar' : ''} ${cursor === entryIndex('helm') && view !== 'helm' ? 'bg-hover cursor-ring' : ''}`}
+                  >
+                    {t('sidebar.releases')}
+                  </Button>
+                </div>
+              )}
+            </div>
+          )}
           {connection && crByApiVersion.length > 0 && (
             <div className="mt-4">
               <p className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-ink-3">
@@ -401,46 +441,6 @@ export function Sidebar({ contexts }: { contexts: KubeContextInfo[] }) {
                   </div>
                 )
               })}
-            </div>
-          )}
-          {connection && (
-            <div className="mt-4">
-              <button
-                type="button"
-                ref={(el) => setEntryRef(entryIndex('helmGroup', 'helm'), el)}
-                tabIndex={cursor === entryIndex('helmGroup', 'helm') ? 0 : -1}
-                onClick={() => {
-                  updateCursor(entryIndex('helmGroup', 'helm'))
-                  toggleGroup('helm')
-                }}
-                aria-expanded={!helmCollapsed}
-                className={`flex w-full cursor-pointer items-center gap-1.5 px-2 py-1 text-[11px] font-semibold uppercase tracking-wider text-ink-2 hover:text-ink ${cursor === entryIndex('helmGroup', 'helm') ? 'bg-hover cursor-ring' : ''}`}
-              >
-                {helmCollapsed ? (
-                  <ChevronRight className="h-3 w-3 shrink-0 text-ink-2" />
-                ) : (
-                  <ChevronDown className="h-3 w-3 shrink-0 text-ink-2" />
-                )}
-                <Package className="h-3 w-3 text-ink-2" />
-                {t('sidebar.helm')}
-              </button>
-              {!helmCollapsed && (
-                <div className="ml-3 border-l border-line pl-1">
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    ref={(el) => setEntryRef(entryIndex('helm'), el)}
-                    tabIndex={cursor === entryIndex('helm') ? 0 : -1}
-                    onClick={() => {
-                      updateCursor(entryIndex('helm'))
-                      setView('helm')
-                    }}
-                    className={`w-full justify-start pl-3 ${view === 'helm' ? 'bg-active text-ink active-bar' : ''} ${cursor === entryIndex('helm') && view !== 'helm' ? 'bg-hover cursor-ring' : ''}`}
-                  >
-                    {t('sidebar.releases')}
-                  </Button>
-                </div>
-              )}
             </div>
           )}
         </div>

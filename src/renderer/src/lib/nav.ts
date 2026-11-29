@@ -34,8 +34,8 @@ export function isCollapsed(collapsed: Record<string, boolean>, key: string): bo
 }
 
 /**
- * Flat list of visible nav entries in render order (groups, CR subgroups,
- * helm), used for arrow-key navigation with a moving cursor. Collapsed
+ * Flat list of visible nav entries in render order (groups, helm, CR
+ * subgroups), used for arrow-key navigation with a moving cursor. Collapsed
  * groups contribute only their header entry, not their children.
  */
 export function buildNavEntries(
@@ -50,13 +50,13 @@ export function buildNavEntries(
       for (const t of group.types) entries.push({ kind: 'type', key: `type:${t.type}`, type: t.type })
     }
   }
+  entries.push({ kind: 'helmGroup', key: 'helmGroup:helm', label: 'Helm' })
+  if (!isCollapsed(collapsed, 'helm')) entries.push({ kind: 'helm', key: 'helm' })
   for (const [apiVersion, crds] of crByApiVersion) {
     entries.push({ kind: 'crGroup', key: `crGroup:${apiVersion}`, label: apiVersion })
     if (!isCollapsed(collapsed, `cr:${apiVersion}`)) {
       for (const crd of crds) entries.push({ kind: 'cr', key: crd.key, crd })
     }
   }
-  entries.push({ kind: 'helmGroup', key: 'helmGroup:helm', label: 'Helm' })
-  if (!isCollapsed(collapsed, 'helm')) entries.push({ kind: 'helm', key: 'helm' })
   return entries
 }
