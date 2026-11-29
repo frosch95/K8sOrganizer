@@ -269,7 +269,7 @@ export function ResourceDetail() {
       )}
       <Tabs defaultValue="overview" className="flex h-full flex-col">
         <div className="flex items-center gap-2 border-b border-line px-4 py-2">
-          <TabsList className="px-0 pt-0">
+          <TabsList className="min-w-0 flex-1 overflow-x-auto px-0 pt-0">
             <TabsTrigger value="overview">{t('detail.tabOverview')}</TabsTrigger>
             {(selectedResourceType === 'configmaps' || selectedResourceType === 'secrets') && (
               <TabsTrigger value="data">{t('configmap.tab')}</TabsTrigger>
@@ -283,7 +283,7 @@ export function ResourceDetail() {
           <h3 className="hidden">
             {draft ? t('detail.newResource', { type: selectedResourceType }) : activeTab?.name}
           </h3>
-          <div className="ml-auto flex items-center gap-1.5">
+          <div className="flex shrink-0 items-center gap-1.5">
             {editing && (
               <>
                 <Badge variant="warn">{t('detail.editing')}</Badge>
