@@ -188,7 +188,7 @@ export function DataEditor({
                   <Tooltip>
                     <TooltipTrigger asChild>
                       <Button
-                        variant="ghost"
+                        variant="secondary"
                         size="icon"
                         className="mt-4 shrink-0"
                         aria-label={
@@ -209,7 +209,7 @@ export function DataEditor({
                   </Tooltip>
                 )}
                 <Button
-                  variant="ghost"
+                  variant="secondary"
                   size="icon"
                   className="mt-4 shrink-0"
                   aria-label={t('configmap.removeEntry')}
@@ -225,7 +225,7 @@ export function DataEditor({
           </div>
         )}
         <Button
-          variant="ghost"
+          variant="secondary"
           size="sm"
           className="mt-3"
           onClick={() => {

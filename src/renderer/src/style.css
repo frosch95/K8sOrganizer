@@ -26,9 +26,11 @@
   --ink-2: #9ca3af;
   --ink-3: #6b7280;
 
-  /* Accent + semantic status. */
+  /* Accent + semantic status. `--accent-ink` is the readable foreground on
+     an accent-filled surface (primary buttons). */
   --accent: #7c86e8;
   --accent-hover: #8b93ec;
+  --accent-ink: #0b0c10;
   --ok: #3fb27f;
   --warn: #e0a83c;
   --error: #ff6161;
@@ -59,6 +61,7 @@
 
   --accent: #4c56c0;
   --accent-hover: #4550b2;
+  --accent-ink: #ffffff;
   --ok: #22754f;
   --warn: #875e12;
   --error: #b83b38;
@@ -83,6 +86,7 @@
   --color-ink-3: var(--ink-3);
   --color-accent: var(--accent);
   --color-accent-hover: var(--accent-hover);
+  --color-accent-ink: var(--accent-ink);
   --color-ok: var(--ok);
   --color-warn: var(--warn);
   --color-error: var(--error);

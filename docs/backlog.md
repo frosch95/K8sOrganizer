@@ -193,3 +193,10 @@ spacing for power-user tools). In rough priority order.
   sidebar (click/Enter/ArrowLeft/ArrowRight, same as built-in groups). Nav logic
   extracted to `lib/nav.ts` with unit tests; files: `components/Sidebar.tsx`,
   `lib/nav.ts`, `lib/nav.test.ts`.
+- U10 — DONE — One button grammar: `secondary` is the default action surface,
+  `primary` the single accent CTA, `danger` destructive, and `ghost` only for
+  navigation/chrome/in-field controls. Every stand-alone action (including the
+  table/Helm "+" buttons, namespace filter, data-editor and log-toolbar
+  actions) now uses the shared `Button`; ad-hoc `<button>` styles and the
+  `outline` variant were removed. Files: `components/ui/button.tsx`,
+  `style.css`, `components/*.tsx`.

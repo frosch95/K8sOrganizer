@@ -72,9 +72,9 @@ export function HelmReleases() {
         <Tooltip>
           <TooltipTrigger asChild>
             <Button
-              variant="ghost"
+              variant="secondary"
               size="icon"
-              className="ml-auto h-6 w-6"
+              className="ml-auto"
               onClick={() => setInstallOpen(true)}
               aria-label={t('helm.installAria')}
             >

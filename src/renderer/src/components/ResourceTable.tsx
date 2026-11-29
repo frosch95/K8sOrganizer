@@ -559,9 +559,9 @@ export function ResourceTable() {
           <Tooltip>
             <TooltipTrigger asChild>
               <Button
-                variant="ghost"
+                variant="secondary"
                 size="icon"
-                className="ml-auto h-6 w-6"
+                className="ml-auto"
                 onClick={() => startDraft()}
                 aria-label={t('table.newResource', { type: selectedResourceType })}
               >
@@ -585,23 +585,25 @@ export function ResourceTable() {
             className="pl-7 pr-6"
           />
           {search && (
-            <button
-              type="button"
+            <Button
+              variant="ghost"
+              size="icon-xs"
               aria-label={t('table.clearNameFilter')}
               onClick={() => setSearch('')}
-              className="absolute right-1 top-1/2 -translate-y-1/2 cursor-pointer rounded p-0.5 text-ink-2 hover:bg-hover hover:text-ink"
+              className="absolute right-1 top-1/2 -translate-y-1/2"
             >
               <X className="h-3 w-3" />
-            </button>
+            </Button>
           )}
         </div>
         {showNamespaceFilter && (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <button
-                type="button"
+              <Button
+                variant="secondary"
+                size="md"
                 aria-label={t('table.filterByNamespace')}
-                className="flex h-8 cursor-pointer items-center gap-1.5 rounded-md border border-line bg-panel px-2.5 text-xs text-ink transition-colors hover:border-ink-3/60 hover:bg-hover"
+                className="gap-1.5 px-2.5 font-normal"
               >
                 <span className="max-w-48 truncate">
                   {namespaceFilter.length === 0
@@ -611,7 +613,7 @@ export function ResourceTable() {
                       : t('table.nNamespaces', { count: namespaceFilter.length })}
                 </span>
                 <ChevronDown className="h-3.5 w-3.5 shrink-0 text-ink-2" />
-              </button>
+              </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent>
               <DropdownMenuLabel>{t('table.namespaces')}</DropdownMenuLabel>
