@@ -152,7 +152,7 @@ export function DataEditor({
             {entries.map((entry) => (
               <div
                 key={entry.id}
-                className="flex items-start gap-2 rounded-lg border border-line bg-app p-3"
+                className="flex items-start gap-2 rounded-xl border border-line bg-app p-3"
               >
                 <div className="flex w-56 flex-col gap-1">
                   <label

@@ -10,7 +10,7 @@ export function Table({ className, ...props }: HTMLAttributes<HTMLTableElement>)
   return <table className={cn('w-full border-collapse text-xs', className)} {...props} />
 }
 export function TableHeader({ className, ...props }: HTMLAttributes<HTMLTableSectionElement>) {
-  return <thead className={cn('sticky top-0 z-10 bg-panel', className)} {...props} />
+  return <thead className={cn('sticky top-0 z-10 bg-app', className)} {...props} />
 }
 export function TableBody({ className, ...props }: HTMLAttributes<HTMLTableSectionElement>) {
   return <tbody className={className} {...props} />
