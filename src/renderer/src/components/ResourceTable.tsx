@@ -1,13 +1,15 @@
 import { isCrKey } from '@shared/cr'
 import type { ResourceQuery } from '@shared/ipc'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ChevronDown, Inbox, Plus, Search, X } from 'lucide-react'
+import { ChevronDown, Inbox, Plus, RotateCw, Search, Trash2, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { stringify as stringifyYaml } from 'yaml'
 import { filterResources } from '../lib/filter'
 import { useT } from '../store/i18n'
 import { tabKey, useUiStore } from '../store/ui'
 import { Badge } from './ui/badge'
 import { Button } from './ui/button'
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog'
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -435,6 +437,15 @@ export function ResourceTable() {
   const rowRefs = useRef(new Map<string, HTMLTableRowElement>())
   // Keyboard cursor for arrow-key navigation through the rows.
   const [cursor, setCursor] = useState<number | null>(null)
+  // Multi-select: set of "namespace/name" keys. Independent from cursor.
+  const [selected, setSelected] = useState<Set<string>>(new Set())
+  const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false)
+  const [bulkScaleOpen, setBulkScaleOpen] = useState(false)
+  const [bulkRunning, setBulkRunning] = useState(false)
+  const [bulkError, setBulkError] = useState<string | null>(null)
+  const [bulkResult, setBulkResult] = useState<{ ok: number; failed: number } | null>(null)
+  const [scaleTarget, setScaleTarget] = useState('0')
+  const lastSelectedIdx = useRef<number | null>(null)
 
   // Keep the row of the resource shown in the detail view scrolled into view.
   useEffect(() => {
@@ -467,6 +478,8 @@ export function ResourceTable() {
     setSearch('')
     setNamespaceFilter([])
     setCursor(null)
+    setSelected(new Set())
+    lastSelectedIdx.current = null
   }
 
   const toggleNamespace = (ns: string) =>
@@ -505,6 +518,115 @@ export function ResourceTable() {
     [items, search, namespaceFilter],
   )
 
+  const rowKey = (item: K8sObject) =>
+    `${item.metadata?.namespace ?? ''}/${item.metadata?.name ?? ''}`
+
+  // Drop selections for resources that no longer exist after a watch update.
+  useEffect(() => {
+    setSelected((prev) => {
+      const present = new Set(filtered.map(rowKey))
+      const next = new Set([...prev].filter((k) => present.has(k)))
+      return next.size === prev.size ? prev : next
+    })
+  }, [filtered])
+
+  const toggleRow = (key: string) =>
+    setSelected((prev) => {
+      const next = new Set(prev)
+      if (next.has(key)) next.delete(key)
+      else next.add(key)
+      return next
+    })
+
+  const allFilteredSelected =
+    filtered.length > 0 && filtered.every((item) => selected.has(rowKey(item)))
+
+  const toggleSelectAll = () =>
+    setSelected((prev) => {
+      if (allFilteredSelected) return new Set()
+      return new Set(filtered.map(rowKey))
+    })
+
+  const selectedItems = filtered.filter((item) => selected.has(rowKey(item)))
+
+  const SCALABLE = new Set([
+    'deployments',
+    'replicasets',
+    'statefulsets',
+    'replicationcontrollers',
+  ])
+  const RESTARTABLE = new Set(['deployments', 'statefulsets', 'daemonsets'])
+  const canScale = SCALABLE.has(selectedResourceType)
+  const canRestart = RESTARTABLE.has(selectedResourceType)
+
+  const runBulk = async (op: (item: K8sObject) => Promise<unknown>) => {
+    setBulkRunning(true)
+    setBulkError(null)
+    setBulkResult(null)
+    let ok = 0
+    let failed = 0
+    const errors: string[] = []
+    for (const item of selectedItems) {
+      try {
+        await op(item)
+        ok++
+      } catch (err) {
+        failed++
+        errors.push(`${rowKey(item)}: ${err instanceof Error ? err.message : String(err)}`)
+      }
+    }
+    setBulkResult({ ok, failed })
+    if (errors.length > 0) setBulkError(errors.join('\n'))
+    setBulkRunning(false)
+    await queryClient.invalidateQueries({ queryKey: ['resources'] })
+    await queryClient.invalidateQueries({ queryKey: ['resource'] })
+    setSelected(new Set())
+  }
+
+  const bulkDelete = () =>
+    runBulk((item) =>
+      window.k8sorganizer.deleteResource({
+        resourceType: selectedResourceType,
+        namespace: item.metadata?.namespace ?? undefined,
+        name: item.metadata?.name ?? '',
+      }),
+    )
+
+  const bulkScale = () => {
+    const replicas = Number.parseInt(scaleTarget, 10)
+    if (Number.isNaN(replicas) || replicas < 0) return
+    return runBulk(async (item) => {
+      const full = (await window.k8sorganizer.getResource({
+        resourceType: selectedResourceType,
+        namespace: item.metadata?.namespace ?? undefined,
+        name: item.metadata?.name ?? '',
+      })) as Record<string, unknown>
+      const spec = (full.spec ?? {}) as Record<string, unknown>
+      spec.replicas = replicas
+      full.spec = spec
+      await window.k8sorganizer.applyYaml(stringifyYaml(full))
+    })
+  }
+
+  const bulkRestart = () =>
+    runBulk(async (item) => {
+      const full = (await window.k8sorganizer.getResource({
+        resourceType: selectedResourceType,
+        namespace: item.metadata?.namespace ?? undefined,
+        name: item.metadata?.name ?? '',
+      })) as Record<string, unknown>
+      const spec = (full.spec ?? {}) as Record<string, unknown>
+      const template = (spec.template ?? {}) as Record<string, unknown>
+      const meta = (template.metadata ?? {}) as Record<string, unknown>
+      const annotations = (meta.annotations ?? {}) as Record<string, string>
+      annotations['kubectl.kubernetes.io/restartedAt'] = new Date().toISOString()
+      meta.annotations = annotations
+      template.metadata = meta
+      spec.template = template
+      full.spec = spec
+      await window.k8sorganizer.applyYaml(stringifyYaml(full))
+    })
+
   // Keep the cursor row scrolled into view.
   useEffect(() => {
     if (cursor === null) return
@@ -520,8 +642,25 @@ export function ResourceTable() {
       e.preventDefault()
       setCursor((c) => {
         const next = e.key === 'ArrowDown' ? (c ?? -1) + 1 : (c ?? filtered.length) - 1
-        return Math.max(0, Math.min(filtered.length - 1, next))
+        const clamped = Math.max(0, Math.min(filtered.length - 1, next))
+        // Shift+Arrow extends selection as a range from the last anchor.
+        if (e.shiftKey) {
+          const anchor = lastSelectedIdx.current ?? c ?? 0
+          const [lo, hi] = anchor <= clamped ? [anchor, clamped] : [clamped, anchor]
+          setSelected((prev) => {
+            const nextSel = new Set(prev)
+            for (let i = lo; i <= hi; i++) nextSel.add(rowKey(filtered[i]))
+            return nextSel
+          })
+        }
+        lastSelectedIdx.current = clamped
+        return clamped
       })
+    } else if (e.key === ' ' && cursor !== null && filtered[cursor]) {
+      e.preventDefault()
+      const key = rowKey(filtered[cursor])
+      lastSelectedIdx.current = cursor
+      toggleRow(key)
     } else if (e.key === 'Enter' && cursor !== null && filtered[cursor]) {
       const item = filtered[cursor]
       openResource({ namespace: item.metadata?.namespace, name: item.metadata?.name ?? '' })
@@ -643,6 +782,64 @@ export function ResourceTable() {
             : t('table.itemsFiltered', { shown: filtered.length, total: items.length })}
         </span>
       </div>
+      {selected.size > 0 && (
+        <div className="flex items-center gap-2 border-b border-line bg-active px-4 py-1.5">
+          <span className="text-xs font-medium text-ink">
+            {t('table.selectedCount', { count: selected.size })}
+          </span>
+          <Button
+            variant="danger"
+            size="sm"
+            onClick={() => setBulkDeleteOpen(true)}
+            disabled={bulkRunning}
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+            {t('table.bulkDelete')}
+          </Button>
+          {canScale && (
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => setBulkScaleOpen(true)}
+              disabled={bulkRunning}
+            >
+              {t('table.bulkScale')}
+            </Button>
+          )}
+          {canRestart && (
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => void bulkRestart()}
+              disabled={bulkRunning}
+            >
+              <RotateCw className="h-3.5 w-3.5" />
+              {t('table.bulkRestart')}
+            </Button>
+          )}
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            aria-label={t('table.clearSelection')}
+            onClick={() => setSelected(new Set())}
+            className="ml-auto"
+          >
+            <X className="h-3 w-3" />
+          </Button>
+        </div>
+      )}
+      {bulkResult && (
+        <div
+          className={`border-b border-line px-4 py-1.5 text-xs ${bulkResult.failed > 0 ? 'bg-error/10 text-error' : 'bg-ok/10 text-ok'}`}
+        >
+          {t('table.bulkResult', { ok: bulkResult.ok, total: bulkResult.ok + bulkResult.failed })}
+        </div>
+      )}
+      {bulkError && (
+        <div className="border-b border-line bg-error/10 px-4 py-2">
+          <ErrorMessage message={bulkError} />
+        </div>
+      )}
       {isLoading && <p className="p-4 text-xs text-ink-2">{t('common.loading')}</p>}
       {error && (
         <div className="p-4">
@@ -669,6 +866,15 @@ export function ResourceTable() {
           >
             <TableHeader>
               <tr>
+                <TableHead className="w-8 px-2">
+                  <input
+                    type="checkbox"
+                    checked={allFilteredSelected}
+                    onChange={toggleSelectAll}
+                    aria-label={t('table.selectAll')}
+                    className="h-3.5 w-3.5 cursor-pointer accent-accent"
+                  />
+                </TableHead>
                 {columns.map((c) => (
                   <TableHead key={c}>{c}</TableHead>
                 ))}
@@ -696,6 +902,16 @@ export function ResourceTable() {
                     }}
                     className={`${isActiveTab ? 'bg-active' : ''} ${!isActiveTab && cursor === i ? 'bg-hover' : ''} ${cursor === i ? 'cursor-ring' : ''}`}
                   >
+                    <TableCell className="w-8 px-2">
+                      <input
+                        type="checkbox"
+                        checked={selected.has(key)}
+                        onChange={() => toggleRow(key)}
+                        onClick={(e) => e.stopPropagation()}
+                        aria-label={t('table.selectRow', { name: item.metadata?.name ?? '' })}
+                        className="h-3.5 w-3.5 cursor-pointer accent-accent"
+                      />
+                    </TableCell>
                     {row.map((cell, i) => (
                       <TableCell
                         key={columns[i]}
@@ -715,6 +931,85 @@ export function ResourceTable() {
           </Table>
         )}
       </div>
+      <Dialog open={bulkScaleOpen} onOpenChange={setBulkScaleOpen}>
+        <DialogContent>
+          <DialogTitle>{t('table.bulkScaleTitle', { count: selected.size })}</DialogTitle>
+          <DialogDescription>{t('table.bulkScaleDesc')}</DialogDescription>
+          <div className="mt-4 flex items-center gap-2">
+            <Input
+              type="number"
+              min={0}
+              value={scaleTarget}
+              onChange={(e) => setScaleTarget(e.target.value)}
+              className="w-24"
+              aria-label={t('table.scaleReplicas')}
+            />
+            <span className="text-xs text-ink-2">{t('table.scaleReplicas')}</span>
+          </div>
+          <div className="mt-4 flex justify-end gap-2">
+            <Button variant="secondary" size="sm" onClick={() => setBulkScaleOpen(false)}>
+              {t('common.cancel')}
+            </Button>
+            <Button
+              variant="primary"
+              size="sm"
+              disabled={bulkRunning}
+              onClick={() => {
+                setBulkScaleOpen(false)
+                void bulkScale()
+              }}
+            >
+              {t('table.bulkScale')}
+            </Button>
+          </div>
+          {selected.size > 0 && (
+            <div className="mt-3 max-h-32 overflow-auto rounded-md border border-line">
+              {selectedItems.map((item) => (
+                <div
+                  key={rowKey(item)}
+                  className="truncate border-b border-line px-2 py-1 text-[11px] text-ink-2 last:border-0"
+                >
+                  {rowKey(item)}
+                </div>
+              ))}
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+      {bulkDeleteOpen && (
+        <Dialog open={bulkDeleteOpen} onOpenChange={setBulkDeleteOpen}>
+          <DialogContent className="w-[440px]">
+            <DialogTitle>{t('table.bulkDeleteTitle', { count: selected.size })}</DialogTitle>
+            <DialogDescription>{t('table.bulkDeleteDesc')}</DialogDescription>
+            <div className="mt-3 max-h-48 overflow-auto rounded-md border border-line">
+              {selectedItems.map((item) => (
+                <div
+                  key={rowKey(item)}
+                  className="truncate border-b border-line px-2 py-1 text-[11px] text-ink-2 last:border-0"
+                >
+                  {rowKey(item)}
+                </div>
+              ))}
+            </div>
+            <div className="mt-4 flex justify-end gap-2">
+              <Button variant="secondary" size="sm" onClick={() => setBulkDeleteOpen(false)}>
+                {t('common.cancel')}
+              </Button>
+              <Button
+                variant="danger"
+                size="sm"
+                disabled={bulkRunning}
+                onClick={() => {
+                  setBulkDeleteOpen(false)
+                  void bulkDelete()
+                }}
+              >
+                {t('detail.deleteConfirm')}
+              </Button>
+            </div>
+          </DialogContent>
+        </Dialog>
+      )}
     </div>
   )
 }
