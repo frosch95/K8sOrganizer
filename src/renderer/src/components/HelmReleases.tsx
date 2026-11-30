@@ -1,6 +1,6 @@
 import type { HelmReleaseInfo } from '@shared/ipc'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Inbox, Plus } from 'lucide-react'
+import { Inbox, Loader2, Plus } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useT } from '../store/i18n'
 import { useUiStore } from '../store/ui'
@@ -106,7 +106,7 @@ export function HelmReleases() {
         </span>
       </div>
       <HelmInstallDialog open={installOpen} onOpenChange={setInstallOpen} mode="install" />
-      {isLoading && <p className="p-4 text-xs text-ink-2">{t('common.loading')}</p>}
+      {isLoading && (<p className="flex items-center gap-2 p-4 text-xs text-ink-2"><Loader2 className="h-3.5 w-3.5 animate-spin" />{t('common.loading')}</p>)}
       {error && (
         <div className="p-4">
           <ErrorMessage message={(error as Error).message} />

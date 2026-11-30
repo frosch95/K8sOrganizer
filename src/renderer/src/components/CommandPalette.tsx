@@ -115,6 +115,8 @@ export function CommandPalette({ contexts }: { contexts: KubeContextInfo[] }) {
                   key={key}
                   value={`shortcut ${keys}`}
                   onSelect={() => setOpen(false)}
+                  className="cursor-default opacity-70"
+                  aria-disabled="true"
                 >
                   <span className="font-mono text-[11px] text-ink-2">{keys}</span>
                   <span className="ml-2">{t(key as never)}</span>
