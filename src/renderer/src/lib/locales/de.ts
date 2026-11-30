@@ -126,6 +126,16 @@ export const de: Messages = {
     newResource: 'Neu: {type}',
     toggleTheme: 'Hell/Dunkel wechseln',
     currentSuffix: ' (aktuell)',
+    shortcuts: 'Tastenkürzel',
+    sc: {
+      openPalette: 'Befehlspalette öffnen',
+      apply: 'YAML auf Cluster anwenden',
+      navigate: 'Liste / Sidebar navigieren',
+      open: 'Ausgewählte Ressource öffnen',
+      selectRow: 'Zeile auswählen',
+      rangeSelect: 'Auswahl erweitern',
+      close: 'Dialog / Palette schließen',
+    },
   },
   helm: {
     releasesTitle: 'Helm-Releases',

@@ -123,6 +123,16 @@ export const en = {
     newResource: 'New {type}',
     toggleTheme: 'Toggle light/dark theme',
     currentSuffix: ' (current)',
+    shortcuts: 'Keyboard shortcuts',
+    sc: {
+      openPalette: 'Open command palette',
+      apply: 'Apply YAML to cluster',
+      navigate: 'Navigate list / sidebar',
+      open: 'Open selected resource',
+      selectRow: 'Toggle row selection',
+      rangeSelect: 'Extend selection range',
+      close: 'Close dialog / palette',
+    },
   },
   helm: {
     releasesTitle: 'Helm Releases',

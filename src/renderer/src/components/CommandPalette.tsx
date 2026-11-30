@@ -99,6 +99,28 @@ export function CommandPalette({ contexts }: { contexts: KubeContextInfo[] }) {
                 {t('palette.toggleTheme')}
               </CommandItem>
             </CommandGroup>
+            <CommandGroup heading={t('palette.shortcuts')}>
+              {(
+                [
+                  ['Ctrl+K', 'palette.sc.openPalette'],
+                  ['Ctrl+S', 'palette.sc.apply'],
+                  ['↑/↓', 'palette.sc.navigate'],
+                  ['Enter', 'palette.sc.open'],
+                  ['Space', 'palette.sc.selectRow'],
+                  ['Shift+↑/↓', 'palette.sc.rangeSelect'],
+                  ['Esc', 'palette.sc.close'],
+                ] as const
+              ).map(([keys, key]) => (
+                <CommandItem
+                  key={key}
+                  value={`shortcut ${keys}`}
+                  onSelect={() => setOpen(false)}
+                >
+                  <span className="font-mono text-[11px] text-ink-2">{keys}</span>
+                  <span className="ml-2">{t(key as never)}</span>
+                </CommandItem>
+              ))}
+            </CommandGroup>
           </CommandList>
         </Command>
       </DialogContent>
