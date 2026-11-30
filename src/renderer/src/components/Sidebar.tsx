@@ -11,10 +11,12 @@ import {
   Gauge,
   HardDrive,
   Layers,
+  Loader2,
   Network,
   Package,
   Server,
   Shield,
+  WifiOff,
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { FlatKey } from '../lib/i18n'
@@ -114,10 +116,14 @@ export function Sidebar({ contexts }: { contexts: KubeContextInfo[] }) {
     connection,
     view,
     selectedResourceType,
+    connectingContext,
+    connectError,
     setSelectedContext,
     setSelectedResourceType,
     setView,
     setConnection,
+    setConnectingContext,
+    setConnectError,
     setCrds,
     crds,
   } = useUiStore()
@@ -245,12 +251,17 @@ export function Sidebar({ contexts }: { contexts: KubeContextInfo[] }) {
 
   const connect = async (name: string) => {
     setSelectedContext(name)
+    setConnectError(null)
+    setConnectingContext(name)
     try {
       const info = await window.k8sorganizer.connect(name)
       setConnection(info)
     } catch (err) {
-      console.error('Connect failed:', err)
+      const message = err instanceof Error ? err.message : String(err)
+      setConnectError({ context: name, message })
       setSelectedContext(null)
+    } finally {
+      setConnectingContext(null)
     }
   }
 
@@ -272,22 +283,48 @@ export function Sidebar({ contexts }: { contexts: KubeContextInfo[] }) {
         )}
         {contexts.map((ctx) => {
           const active = connection?.contextName === ctx.name
+          const isConnecting = connectingContext === ctx.name
+          const failed = connectError?.context === ctx.name
           return (
-            <Button
-              key={ctx.name}
-              variant="ghost"
-              size="sm"
-              onClick={() => void connect(ctx.name)}
-              className={`w-full justify-start gap-2 ${active ? 'bg-active text-ink active-bar' : ''}`}
-            >
-              <span className={`h-2 w-2 shrink-0 rounded-full ${active ? 'bg-ok' : 'bg-ink-3'}`} />
-              <span className="truncate">{ctx.name}</span>
-              {ctx.current && (
-                <Badge variant="info" className="ml-auto">
-                  {t('sidebar.current')}
-                </Badge>
+            <div key={ctx.name}>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => void connect(ctx.name)}
+                disabled={isConnecting}
+                className={`w-full justify-start gap-2 ${active ? 'bg-active text-ink active-bar' : ''}`}
+              >
+                {isConnecting ? (
+                  <Loader2 className="h-2 w-2 shrink-0 animate-spin text-accent" />
+                ) : (
+                  <span
+                    className={`h-2 w-2 shrink-0 rounded-full ${active ? 'bg-ok' : failed ? 'bg-error' : 'bg-ink-3'}`}
+                  />
+                )}
+                <span className="truncate">{ctx.name}</span>
+                {isConnecting && (
+                  <span className="ml-auto text-[10px] text-ink-3">{t('sidebar.connecting')}</span>
+                )}
+                {!isConnecting && ctx.current && (
+                  <Badge variant="info" className="ml-auto">
+                    {t('sidebar.current')}
+                  </Badge>
+                )}
+              </Button>
+              {failed && (
+                <div className="mx-2 mb-1 flex items-center gap-1.5 rounded-md bg-error/10 px-2 py-1 text-[11px] text-error ring-1 ring-inset ring-error/25">
+                  <WifiOff className="h-3 w-3 shrink-0" />
+                  <span className="truncate">{t('sidebar.connectFailed')}</span>
+                  <button
+                    type="button"
+                    onClick={() => void connect(ctx.name)}
+                    className="ml-auto shrink-0 rounded px-1 py-0.5 font-medium underline-offset-2 hover:underline"
+                  >
+                    {t('sidebar.retry')}
+                  </button>
+                </div>
               )}
-            </Button>
+            </div>
           )
         })}
       </div>

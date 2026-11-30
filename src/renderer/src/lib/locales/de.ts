@@ -12,6 +12,9 @@ export const de: Messages = {
     clusters: 'Cluster',
     noContexts: 'Keine Kontexte in ~/.kube/config gefunden',
     current: 'aktuell',
+    connecting: 'Verbinde...',
+    connectFailed: 'Verbindung fehlgeschlagen',
+    retry: 'Erneut versuchen',
     customResources: 'Eigene Ressourcen',
     helm: 'Helm',
     releases: 'Releases',
@@ -77,6 +80,8 @@ export const de: Messages = {
   statusbar: {
     connected: 'verbunden',
     notConnected: 'nicht verbunden',
+    connecting: 'Verbinde mit {context}...',
+    connectError: 'Verbindung zu {context} fehlgeschlagen',
     toggleTheme: 'Design wechseln',
     language: 'Sprache',
   },
