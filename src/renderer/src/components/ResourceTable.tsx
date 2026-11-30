@@ -1,7 +1,7 @@
 import { isCrKey } from '@shared/cr'
 import type { ResourceQuery } from '@shared/ipc'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ChevronDown, Inbox, Plus, RotateCw, Search, Trash2, X } from 'lucide-react'
+import { ChevronDown, Inbox, Loader2, Plus, RotateCw, Search, Trash2, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { stringify as stringifyYaml } from 'yaml'
 import { filterResources } from '../lib/filter'
@@ -849,7 +849,7 @@ export function ResourceTable() {
           <ErrorMessage message={bulkError} />
         </div>
       )}
-      {isLoading && <p className="p-4 text-xs text-ink-2">{t('common.loading')}</p>}
+      {isLoading && (<p className="flex items-center gap-2 p-4 text-xs text-ink-2"><Loader2 className="h-3.5 w-3.5 animate-spin" />{t('common.loading')}</p>)}
       {error && (
         <div className="flex items-center gap-2 p-4">
           <ErrorMessage message={(error as Error).message} />
