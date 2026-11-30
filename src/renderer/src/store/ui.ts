@@ -48,7 +48,6 @@ interface UiState {
   /** 'resources' shows the resource table, 'helm' the helm releases view. */
   view: 'resources' | 'helm'
   selectedResourceType: ResourceType
-  selectedNamespace: string | null
   helmRelease: HelmReleaseRef | null
   crds: CrdEntry[]
   setCrds: (crds: CrdEntry[]) => void
@@ -62,7 +61,6 @@ interface UiState {
   setView: (v: 'resources' | 'helm') => void
   setSelectedResourceType: (t: ResourceType) => void
   setHelmRelease: (r: HelmReleaseRef | null) => void
-  setSelectedNamespace: (ns: string | null) => void
   openResource: (tab: ResourceTab) => void
   closeTab: (tab: ResourceTab) => void
   closeOtherTabs: (tab: ResourceTab) => void
@@ -79,7 +77,6 @@ export const useUiStore = create<UiState>((set, get) => ({
   connectError: null,
   view: 'resources',
   selectedResourceType: 'pods',
-  selectedNamespace: null,
   helmRelease: null,
   crds: [],
   setCrds: (crds) => set({ crds }),
@@ -94,8 +91,6 @@ export const useUiStore = create<UiState>((set, get) => ({
   setSelectedResourceType: (selectedResourceType) =>
     set({ view: 'resources', selectedResourceType, tabs: [], activeTab: null, draft: null }),
   setHelmRelease: (helmRelease) => set({ helmRelease }),
-  setSelectedNamespace: (selectedNamespace) =>
-    set({ selectedNamespace, tabs: [], activeTab: null, draft: null }),
   openResource: (tab) =>
     set((s) => {
       const exists = s.tabs.some((t) => tabKey(t) === tabKey(tab))

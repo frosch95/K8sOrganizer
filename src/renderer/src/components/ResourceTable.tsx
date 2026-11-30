@@ -425,7 +425,6 @@ export function ResourceTable() {
   const {
     connection,
     selectedResourceType,
-    selectedNamespace,
     activeTab,
     openResource,
     startDraft,
@@ -454,8 +453,8 @@ export function ResourceTable() {
   }, [activeTab])
 
   const query: ResourceQuery = useMemo(
-    () => ({ resourceType: selectedResourceType, namespace: selectedNamespace ?? undefined }),
-    [selectedResourceType, selectedNamespace],
+    () => ({ resourceType: selectedResourceType }),
+    [selectedResourceType],
   )
 
   const { data, error, isLoading } = useQuery({
@@ -692,9 +691,6 @@ export function ResourceTable() {
         <h2 className="text-sm font-semibold capitalize text-ink">
           {activeCrd ? `${activeCrd.kind}s` : selectedResourceType}
         </h2>
-        {selectedNamespace && (
-          <Badge variant="info">{t('table.nsBadge', { ns: selectedNamespace })}</Badge>
-        )}
         {selectedResourceType !== 'nodes' && !isCrKey(selectedResourceType) && (
           <Tooltip>
             <TooltipTrigger asChild>
