@@ -8,7 +8,7 @@ export const en = {
   },
   errors: {
     forbidden: 'Permission denied — your RBAC role does not allow this action.',
-    forbiddenReason: 'Permission denied.',
+    forbiddenReason: 'Permission denied: {reason}',
     notFound: 'Resource not found — it may have been deleted already.',
     conflict: 'Conflict — the resource was modified by someone else. Refresh and try again.',
     invalid: 'Invalid request — check the YAML for errors.',
@@ -111,6 +111,7 @@ export const en = {
     notConnected: 'not connected',
     connecting: 'connecting to {context}...',
     connectError: 'Connection to {context} failed',
+    lastUpdated: 'updated {time}',
     toggleTheme: 'Toggle theme',
     language: 'Language',
   },

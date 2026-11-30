@@ -45,6 +45,8 @@ interface UiState {
   connectingContext: string | null
   /** Last connect failure, cleared on success or retry. */
   connectError: ConnectError | null
+  /** Timestamp of the last watch-driven refresh, for the status bar. */
+  lastUpdated: number | null
   /** 'resources' shows the resource table, 'helm' the helm releases view. */
   view: 'resources' | 'helm'
   selectedResourceType: ResourceType
@@ -58,6 +60,7 @@ interface UiState {
   setSelectedContext: (name: string | null) => void
   setConnectingContext: (name: string | null) => void
   setConnectError: (err: ConnectError | null) => void
+  setLastUpdated: (ts: number | null) => void
   setView: (v: 'resources' | 'helm') => void
   setSelectedResourceType: (t: ResourceType) => void
   setHelmRelease: (r: HelmReleaseRef | null) => void
@@ -75,6 +78,7 @@ export const useUiStore = create<UiState>((set, get) => ({
   selectedContext: null,
   connectingContext: null,
   connectError: null,
+  lastUpdated: null,
   view: 'resources',
   selectedResourceType: 'pods',
   helmRelease: null,
@@ -87,6 +91,7 @@ export const useUiStore = create<UiState>((set, get) => ({
   setSelectedContext: (selectedContext) => set({ selectedContext }),
   setConnectingContext: (connectingContext) => set({ connectingContext }),
   setConnectError: (connectError) => set({ connectError }),
+  setLastUpdated: (lastUpdated) => set({ lastUpdated }),
   setView: (view) => set({ view }),
   setSelectedResourceType: (selectedResourceType) =>
     set({ view: 'resources', selectedResourceType, tabs: [], activeTab: null, draft: null }),

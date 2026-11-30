@@ -25,7 +25,7 @@ export function ErrorMessage({
     <div className={`flex flex-col gap-1 ${className}`}>
       <p className="flex items-center gap-1.5 text-xs text-error">
         <TriangleAlert className="h-3.5 w-3.5 shrink-0" />
-        <span>{t(mapped.summary as never)}</span>
+        <span>{t(mapped.summary as never, mapped.vars)}</span>
       </p>
       {mapped.raw !== mapped.summary && (
         <button
