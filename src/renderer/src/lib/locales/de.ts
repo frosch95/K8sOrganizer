@@ -77,6 +77,10 @@ export const de: Messages = {
     bulkScaleDesc: 'Setzt die Replica-Anzahl für alle ausgewählten Ressourcen.',
     scaleReplicas: 'Replikas',
     bulkResult: '{ok} von {total} erfolgreich',
+    bulkProgress: 'Verarbeite {done} von {total}...',
+    bulkRestartTitle: '{count} Ressourcen neu starten?',
+    bulkRestartDesc: 'Dies löst einen Rollout-Neustart für alle ausgewählten Ressourcen aus.',
+    retry: 'Erneut versuchen',
   },
   detail: {
     noResource: 'Keine Ressource ausgewählt',
