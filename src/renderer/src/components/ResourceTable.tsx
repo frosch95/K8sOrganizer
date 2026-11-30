@@ -440,7 +440,9 @@ export function ResourceTable() {
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false)
   const [bulkScaleOpen, setBulkScaleOpen] = useState(false)
+  const [bulkRestartOpen, setBulkRestartOpen] = useState(false)
   const [bulkRunning, setBulkRunning] = useState(false)
+  const [bulkProgress, setBulkProgress] = useState<{ done: number; total: number } | null>(null)
   const [bulkError, setBulkError] = useState<string | null>(null)
   const [bulkResult, setBulkResult] = useState<{ ok: number; failed: number } | null>(null)
   const [scaleTarget, setScaleTarget] = useState('0')
@@ -457,7 +459,7 @@ export function ResourceTable() {
     [selectedResourceType],
   )
 
-  const { data, error, isLoading } = useQuery({
+  const { data, error, isLoading, refetch } = useQuery({
     queryKey: ['resources', query],
     queryFn: () => window.k8sorganizer.listResources(query),
     enabled: !!connection,
@@ -562,8 +564,10 @@ export function ResourceTable() {
     setBulkRunning(true)
     setBulkError(null)
     setBulkResult(null)
+    setBulkProgress({ done: 0, total: selectedItems.length })
     let ok = 0
     let failed = 0
+    let done = 0
     const errors: string[] = []
     for (const item of selectedItems) {
       try {
@@ -573,8 +577,11 @@ export function ResourceTable() {
         failed++
         errors.push(`${rowKey(item)}: ${err instanceof Error ? err.message : String(err)}`)
       }
+      done++
+      setBulkProgress({ done, total: selectedItems.length })
     }
     setBulkResult({ ok, failed })
+    setBulkProgress(null)
     if (errors.length > 0) setBulkError(errors.join('\n'))
     setBulkRunning(false)
     await queryClient.invalidateQueries({ queryKey: ['resources'] })
@@ -806,7 +813,7 @@ export function ResourceTable() {
             <Button
               variant="secondary"
               size="sm"
-              onClick={() => void bulkRestart()}
+              onClick={() => setBulkRestartOpen(true)}
               disabled={bulkRunning}
             >
               <RotateCw className="h-3.5 w-3.5" />
@@ -824,22 +831,31 @@ export function ResourceTable() {
           </Button>
         </div>
       )}
-      {bulkResult && (
+      {(bulkRunning || bulkResult) && (
         <div
-          className={`border-b border-line px-4 py-1.5 text-xs ${bulkResult.failed > 0 ? 'bg-error/10 text-error' : 'bg-ok/10 text-ok'}`}
+          role="status"
+          aria-live="polite"
+          className={`border-b border-line px-4 py-1.5 text-xs ${bulkResult && bulkResult.failed > 0 ? 'bg-error/10 text-error' : bulkResult ? 'bg-ok/10 text-ok' : 'text-ink-2'}`}
         >
-          {t('table.bulkResult', { ok: bulkResult.ok, total: bulkResult.ok + bulkResult.failed })}
+          {bulkRunning && bulkProgress
+            ? t('table.bulkProgress', { done: bulkProgress.done, total: bulkProgress.total })
+            : bulkResult
+              ? t('table.bulkResult', { ok: bulkResult.ok, total: bulkResult.ok + bulkResult.failed })
+              : null}
         </div>
       )}
       {bulkError && (
-        <div className="border-b border-line bg-error/10 px-4 py-2">
+        <div role="alert" className="border-b border-line bg-error/10 px-4 py-2">
           <ErrorMessage message={bulkError} />
         </div>
       )}
       {isLoading && <p className="p-4 text-xs text-ink-2">{t('common.loading')}</p>}
       {error && (
-        <div className="p-4">
+        <div className="flex items-center gap-2 p-4">
           <ErrorMessage message={(error as Error).message} />
+          <Button variant="secondary" size="sm" onClick={() => void refetch()}>
+            {t('table.retry')}
+          </Button>
         </div>
       )}
       <div className="flex-1 overflow-auto">
@@ -972,6 +988,30 @@ export function ResourceTable() {
           )}
         </DialogContent>
       </Dialog>
+      {bulkRestartOpen && (
+        <Dialog open={bulkRestartOpen} onOpenChange={setBulkRestartOpen}>
+          <DialogContent>
+            <DialogTitle>{t('table.bulkRestartTitle', { count: selected.size })}</DialogTitle>
+            <DialogDescription>{t('table.bulkRestartDesc')}</DialogDescription>
+            <div className="mt-4 flex justify-end gap-2">
+              <Button variant="secondary" size="sm" onClick={() => setBulkRestartOpen(false)}>
+                {t('common.cancel')}
+              </Button>
+              <Button
+                variant="primary"
+                size="sm"
+                disabled={bulkRunning}
+                onClick={() => {
+                  setBulkRestartOpen(false)
+                  void bulkRestart()
+                }}
+              >
+                {t('table.bulkRestart')}
+              </Button>
+            </div>
+          </DialogContent>
+        </Dialog>
+      )}
       {bulkDeleteOpen && (
         <Dialog open={bulkDeleteOpen} onOpenChange={setBulkDeleteOpen}>
           <DialogContent className="w-[440px]">

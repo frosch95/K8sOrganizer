@@ -74,6 +74,10 @@ export const en = {
     bulkScaleDesc: 'Set the replica count for all selected resources.',
     scaleReplicas: 'Replicas',
     bulkResult: '{ok} of {total} succeeded',
+    bulkProgress: 'Processing {done} of {total}...',
+    bulkRestartTitle: 'Restart {count} resources?',
+    bulkRestartDesc: 'This triggers a rollout restart on all selected resources.',
+    retry: 'Retry',
   },
   detail: {
     noResource: 'No resource selected',
