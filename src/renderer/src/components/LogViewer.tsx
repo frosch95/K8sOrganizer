@@ -268,7 +268,11 @@ export function LogViewer({
         <span className="ml-auto text-xs text-ink-2">
           {status === 'live' && <span className="text-ok">{t('logs.live')}</span>}
           {status === 'ended' && t('logs.streamEnded')}
-          {status === 'error' && <span className="text-error">{error ?? 'error'}</span>}
+          {status === 'error' && error && (
+            <span className="text-error" title={error}>
+              {t('errors.unknown' as never)}
+            </span>
+          )}
         </span>
       </div>
       <div ref={termDivRef} className="min-h-0 flex-1 overflow-hidden p-1" />

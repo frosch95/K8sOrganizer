@@ -6,6 +6,7 @@ import { HelmInstallDialog } from './HelmInstallDialog'
 import { Badge } from './ui/badge'
 import { Button } from './ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog'
+import { ErrorMessage } from './ui/error-message'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from './ui/table'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from './ui/tabs'
 import { YamlEditor } from './YamlEditor'
@@ -71,7 +72,9 @@ export function HelmReleaseDetail() {
           </Button>
         </div>
         {uninstall.error && (
-          <p className="mt-1 text-xs text-error">{(uninstall.error as Error).message}</p>
+          <div className="mt-1">
+            <ErrorMessage message={(uninstall.error as Error).message} />
+          </div>
         )}
       </div>
       <HelmInstallDialog
@@ -101,9 +104,9 @@ export function HelmReleaseDetail() {
       </Dialog>
       {isLoading && <p className="p-4 text-xs text-ink-2">{t('common.loading')}</p>}
       {error && (
-        <p className="p-4 text-xs text-error">
-          {t('common.error', { message: (error as Error).message })}
-        </p>
+        <div className="p-4">
+          <ErrorMessage message={(error as Error).message} />
+        </div>
       )}
       {data && (
         <Tabs

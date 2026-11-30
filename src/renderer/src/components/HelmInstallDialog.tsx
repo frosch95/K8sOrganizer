@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { useT } from '../store/i18n'
 import { Button } from './ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog'
+import { ErrorMessage } from './ui/error-message'
 import { Input } from './ui/input'
 import { Select } from './ui/select'
 import { YamlEditor } from './YamlEditor'
@@ -122,7 +123,7 @@ export function HelmInstallDialog({
             </div>
           </div>
           {mutation.error && (
-            <p className="text-xs text-error">{(mutation.error as Error).message}</p>
+            <ErrorMessage message={(mutation.error as Error).message} />
           )}
           <div className="flex justify-end gap-2">
             <Button variant="secondary" size="sm" onClick={() => onOpenChange(false)}>

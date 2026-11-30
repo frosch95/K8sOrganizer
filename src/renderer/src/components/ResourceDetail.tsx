@@ -31,6 +31,7 @@ import {
 } from './ui/context-menu'
 import { ConfirmDialog } from './ui/dialog'
 import { EmptyState } from './ui/empty-state'
+import { ErrorMessage } from './ui/error-message'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from './ui/tabs'
 import { Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip'
 import { YamlEditor } from './YamlEditor'
@@ -325,9 +326,9 @@ export function ResourceDetail() {
           </div>
         </div>
         {deleteError && (
-          <p className="border-b border-line bg-error/10 px-4 py-2 text-xs text-error">
-            {t('common.error', { message: deleteError })}
-          </p>
+          <div className="border-b border-line bg-error/10 px-4 py-2">
+            <ErrorMessage message={deleteError} />
+          </div>
         )}
         <p className="truncate border-b border-line px-4 py-2 text-xs font-medium text-ink">
           {draft ? t('detail.newResource', { type: selectedResourceType }) : activeTab?.name}
@@ -338,9 +339,9 @@ export function ResourceDetail() {
         <TabsContent value="overview" className="flex-1 overflow-auto p-4">
           {isLoading && <p className="text-xs text-ink-2">{t('common.loading')}</p>}
           {error && (
-            <p className="text-xs text-error">
-              {t('common.error', { message: (error as Error).message })}
-            </p>
+            <div className="p-4">
+              <ErrorMessage message={(error as Error).message} />
+            </div>
           )}
           <div className="flex flex-col gap-6">
             {sections.map((section) => (
@@ -383,14 +384,14 @@ export function ResourceDetail() {
         <TabsContent value="yaml" className="flex flex-col overflow-hidden">
           {isLoading && <p className="p-4 text-xs text-ink-2">{t('common.loading')}</p>}
           {error && (
-            <p className="p-4 text-xs text-error">
-              {t('common.error', { message: (error as Error).message })}
-            </p>
+            <div className="p-4">
+              <ErrorMessage message={(error as Error).message} />
+            </div>
           )}
           {applyError && (
-            <p className="border-b border-line bg-error/10 px-4 py-2 text-xs text-error">
-              {t('common.error', { message: applyError })}
-            </p>
+            <div className="border-b border-line bg-error/10 px-4 py-2">
+              <ErrorMessage message={applyError} />
+            </div>
           )}
           <div className="min-h-0 flex-1">
             <YamlEditor

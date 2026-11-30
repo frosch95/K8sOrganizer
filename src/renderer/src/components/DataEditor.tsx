@@ -13,6 +13,7 @@ import { useT } from '../store/i18n'
 import { Badge } from './ui/badge'
 import { Button } from './ui/button'
 import { EmptyState } from './ui/empty-state'
+import { ErrorMessage } from './ui/error-message'
 import { Input } from './ui/input'
 import { Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip'
 
@@ -136,9 +137,13 @@ export function DataEditor({
         </div>
       </div>
       {(errorKey || error) && (
-        <p className="border-b border-line bg-error/10 px-4 py-2 text-xs text-error">
-          {errorKey ?? (error ? t('common.error', { message: error }) : null)}
-        </p>
+        <div className="border-b border-line bg-error/10 px-4 py-2">
+          {errorKey ? (
+            <p className="text-xs text-error">{errorKey}</p>
+          ) : error ? (
+            <ErrorMessage message={error} />
+          ) : null}
+        </div>
       )}
       <div className="flex-1 overflow-auto p-4">
         {entries.length === 0 ? (
