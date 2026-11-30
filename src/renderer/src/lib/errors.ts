@@ -18,8 +18,10 @@ export type ErrorCategory =
 
 export interface MappedError {
   category: ErrorCategory
-  /** Plain-language summary suitable for display. */
+  /** Plain-language i18n key for the summary. */
   summary: string
+  /** Template variables for the summary (e.g. extracted reason). */
+  vars?: Record<string, string>
   /** The original raw message, shown on expand. */
   raw: string
 }
@@ -77,7 +79,8 @@ export function mapError(rawMessage: string): MappedError {
     const reason = extractReason(raw)
     return {
       category: 'forbidden',
-      summary: reason ? `errors.forbiddenReason` : 'errors.forbidden',
+      summary: 'errors.forbiddenReason',
+      vars: reason ? { reason } : undefined,
       raw,
     }
   }

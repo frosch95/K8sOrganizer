@@ -35,6 +35,7 @@ export default function App() {
     const handler = () => {
       queryClient.invalidateQueries({ queryKey: ['resources'] })
       queryClient.invalidateQueries({ queryKey: ['events'] })
+      useUiStore.getState().setLastUpdated(Date.now())
     }
     window.addEventListener('k8s:refresh', handler)
     return () => window.removeEventListener('k8s:refresh', handler)

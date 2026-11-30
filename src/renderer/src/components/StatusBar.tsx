@@ -22,6 +22,7 @@ export function StatusBar() {
   const connection = useUiStore((s) => s.connection)
   const connectingContext = useUiStore((s) => s.connectingContext)
   const connectError = useUiStore((s) => s.connectError)
+  const lastUpdated = useUiStore((s) => s.lastUpdated)
   const theme = useThemeStore((s) => s.theme)
   const toggle = useThemeStore((s) => s.toggle)
   const locale = useI18nStore((s) => s.locale)
@@ -36,6 +37,13 @@ export function StatusBar() {
           </Badge>
           <span className="truncate">{connection.contextName}</span>
           {connection.version && <span className="tabular">{connection.version}</span>}
+          {lastUpdated && (
+            <span className="text-ink-3" title={new Date(lastUpdated).toLocaleString()}>
+              {t('statusbar.lastUpdated', {
+                time: new Date(lastUpdated).toLocaleTimeString(),
+              })}
+            </span>
+          )}
         </>
       ) : connectingContext ? (
         <Badge variant="info">

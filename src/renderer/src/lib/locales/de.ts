@@ -10,7 +10,7 @@ export const de: Messages = {
   },
   errors: {
     forbidden: 'Zugriff verweigert — deine RBAC-Rolle erlaubt diese Aktion nicht.',
-    forbiddenReason: 'Zugriff verweigert.',
+    forbiddenReason: 'Zugriff verweigert: {reason}',
     notFound: 'Ressource nicht gefunden — möglicherweise bereits gelöscht.',
     conflict: 'Konflikt — die Ressource wurde von jemand anderem geändert. Aktualisiere und versuche es erneut.',
     invalid: 'Ungültige Anfrage — prüfe das YAML auf Fehler.',
@@ -114,6 +114,7 @@ export const de: Messages = {
     notConnected: 'nicht verbunden',
     connecting: 'Verbinde mit {context}...',
     connectError: 'Verbindung zu {context} fehlgeschlagen',
+    lastUpdated: 'aktualisiert {time}',
     toggleTheme: 'Design wechseln',
     language: 'Sprache',
   },
