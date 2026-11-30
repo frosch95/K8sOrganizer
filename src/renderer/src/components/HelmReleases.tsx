@@ -8,6 +8,7 @@ import { HelmInstallDialog } from './HelmInstallDialog'
 import { Badge } from './ui/badge'
 import { Button } from './ui/button'
 import { EmptyState } from './ui/empty-state'
+import { ErrorMessage } from './ui/error-message'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from './ui/table'
 import { Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip'
 
@@ -90,9 +91,9 @@ export function HelmReleases() {
       <HelmInstallDialog open={installOpen} onOpenChange={setInstallOpen} mode="install" />
       {isLoading && <p className="p-4 text-xs text-ink-2">{t('common.loading')}</p>}
       {error && (
-        <p className="p-4 text-xs text-error">
-          {t('common.error', { message: (error as Error).message })}
-        </p>
+        <div className="p-4">
+          <ErrorMessage message={(error as Error).message} />
+        </div>
       )}
       <div className="flex-1 overflow-auto">
         {releases.length === 0 && !isLoading ? (
