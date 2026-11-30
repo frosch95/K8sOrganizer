@@ -81,7 +81,6 @@ export function ResourceDetail() {
     draft,
     clearDraft,
     selectedResourceType,
-    selectedNamespace,
   } = useUiStore()
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [editing, setEditing] = useState(false)
@@ -105,11 +104,11 @@ export function ResourceDetail() {
   const queryClient = useQueryClient()
 
   const { data, error, isLoading } = useQuery({
-    queryKey: ['resource', selectedResourceType, selectedNamespace, activeTab],
+    queryKey: ['resource', selectedResourceType, activeTab],
     queryFn: () =>
       window.k8sorganizer.getResource({
         resourceType: selectedResourceType,
-        namespace: activeTab?.namespace ?? selectedNamespace ?? undefined,
+        namespace: activeTab?.namespace ?? undefined,
         name: activeTab?.name ?? '',
       }),
     enabled: !!activeTab && !draft,
@@ -406,7 +405,7 @@ export function ResourceDetail() {
             {activeTab && !draft && (
               <LogViewer
                 pod={activeTab.name}
-                namespace={activeTab.namespace ?? selectedNamespace ?? 'default'}
+                namespace={activeTab.namespace ?? 'default'}
                 containers={logContainers}
               />
             )}
@@ -416,7 +415,7 @@ export function ResourceDetail() {
           {activeTab && !draft ? (
             <EventList
               resourceType={selectedResourceType}
-              namespace={activeTab.namespace ?? selectedNamespace ?? 'default'}
+              namespace={activeTab.namespace ?? 'default'}
               name={activeTab.name}
             />
           ) : (
@@ -438,7 +437,7 @@ export function ResourceDetail() {
             window.k8sorganizer
               .deleteResource({
                 resourceType: selectedResourceType,
-                namespace: activeTab.namespace ?? selectedNamespace ?? undefined,
+                namespace: activeTab.namespace ?? undefined,
                 name: activeTab.name,
               })
               .then(async () => {

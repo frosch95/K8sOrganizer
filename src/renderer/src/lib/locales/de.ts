@@ -55,7 +55,6 @@ export const de: Messages = {
     namespaces: 'Namespaces',
     allNamespaces: 'Alle Namespaces',
     nNamespaces: '{count} Namespaces',
-    nsBadge: 'Ns: {ns}',
     items: '{count} Einträge',
     itemsFiltered: '{shown} von {total} Einträgen',
     noResources: 'Keine Ressourcen',

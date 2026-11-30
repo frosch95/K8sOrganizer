@@ -53,7 +53,6 @@ export const en = {
     namespaces: 'Namespaces',
     allNamespaces: 'All namespaces',
     nNamespaces: '{count} namespaces',
-    nsBadge: 'ns: {ns}',
     items: '{count} items',
     itemsFiltered: '{shown} of {total} items',
     noResources: 'No resources',
