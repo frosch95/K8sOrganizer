@@ -1,4 +1,4 @@
-import { Languages, Moon, Sun, Wifi } from 'lucide-react'
+import { Languages, Loader2, Moon, Sun, Wifi } from 'lucide-react'
 
 import { useT } from '../store/i18n'
 import { useThemeStore } from '../store/theme'
@@ -20,6 +20,8 @@ const LOCALE_NAMES: Record<string, string> = { en: 'English', de: 'Deutsch' }
 export function StatusBar() {
   const t = useT()
   const connection = useUiStore((s) => s.connection)
+  const connectingContext = useUiStore((s) => s.connectingContext)
+  const connectError = useUiStore((s) => s.connectError)
   const theme = useThemeStore((s) => s.theme)
   const toggle = useThemeStore((s) => s.toggle)
   const locale = useI18nStore((s) => s.locale)
@@ -35,6 +37,14 @@ export function StatusBar() {
           <span className="truncate">{connection.contextName}</span>
           {connection.version && <span className="tabular">{connection.version}</span>}
         </>
+      ) : connectingContext ? (
+        <Badge variant="info">
+          <Loader2 className="h-3 w-3 animate-spin" /> {t('statusbar.connecting', { context: connectingContext })}
+        </Badge>
+      ) : connectError ? (
+        <Badge variant="error" title={connectError.message}>
+          {t('statusbar.connectError', { context: connectError.context })}
+        </Badge>
       ) : (
         <Badge variant="neutral">{t('statusbar.notConnected')}</Badge>
       )}

@@ -10,6 +10,9 @@ export const en = {
     clusters: 'Clusters',
     noContexts: 'No contexts found in ~/.kube/config',
     current: 'current',
+    connecting: 'Connecting...',
+    connectFailed: 'Connection failed',
+    retry: 'Retry',
     customResources: 'Custom Resources',
     helm: 'Helm',
     releases: 'Releases',
@@ -75,6 +78,8 @@ export const en = {
   statusbar: {
     connected: 'connected',
     notConnected: 'not connected',
+    connecting: 'connecting to {context}...',
+    connectError: 'Connection to {context} failed',
     toggleTheme: 'Toggle theme',
     language: 'Language',
   },

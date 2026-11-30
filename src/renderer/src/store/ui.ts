@@ -33,9 +33,18 @@ export interface HelmReleaseRef {
   namespace: string
 }
 
+export interface ConnectError {
+  context: string
+  message: string
+}
+
 interface UiState {
   connection: ConnectionInfo | null
   selectedContext: string | null
+  /** Context currently being connected to, or null when idle. */
+  connectingContext: string | null
+  /** Last connect failure, cleared on success or retry. */
+  connectError: ConnectError | null
   /** 'resources' shows the resource table, 'helm' the helm releases view. */
   view: 'resources' | 'helm'
   selectedResourceType: ResourceType
@@ -48,6 +57,8 @@ interface UiState {
   draft: ResourceDraft | null
   setConnection: (c: ConnectionInfo | null) => void
   setSelectedContext: (name: string | null) => void
+  setConnectingContext: (name: string | null) => void
+  setConnectError: (err: ConnectError | null) => void
   setView: (v: 'resources' | 'helm') => void
   setSelectedResourceType: (t: ResourceType) => void
   setHelmRelease: (r: HelmReleaseRef | null) => void
@@ -64,6 +75,8 @@ interface UiState {
 export const useUiStore = create<UiState>((set, get) => ({
   connection: null,
   selectedContext: null,
+  connectingContext: null,
+  connectError: null,
   view: 'resources',
   selectedResourceType: 'pods',
   selectedNamespace: null,
@@ -73,8 +86,10 @@ export const useUiStore = create<UiState>((set, get) => ({
   tabs: [],
   activeTab: null,
   draft: null,
-  setConnection: (connection) => set({ connection, draft: null }),
+  setConnection: (connection) => set({ connection, draft: null, connectError: null }),
   setSelectedContext: (selectedContext) => set({ selectedContext }),
+  setConnectingContext: (connectingContext) => set({ connectingContext }),
+  setConnectError: (connectError) => set({ connectError }),
   setView: (view) => set({ view }),
   setSelectedResourceType: (selectedResourceType) =>
     set({ view: 'resources', selectedResourceType, tabs: [], activeTab: null, draft: null }),
