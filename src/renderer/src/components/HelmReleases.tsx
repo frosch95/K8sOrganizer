@@ -34,6 +34,8 @@ export function HelmReleases() {
   const { connection, setHelmRelease, helmRelease } = useUiStore()
   const queryClient = useQueryClient()
   const [installOpen, setInstallOpen] = useState(false)
+  // Keyboard cursor for arrow-key navigation through release rows.
+  const [cursor, setCursor] = useState<number | null>(null)
 
   // Live updates: watch owner=helm secrets in the main process and
   // invalidate the helm queries on every change.
@@ -66,6 +68,21 @@ export function HelmReleases() {
   }
 
   const releases = data ?? []
+
+  const onTableKeyDown = (e: React.KeyboardEvent) => {
+    if (releases.length === 0) return
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault()
+      setCursor((c) => {
+        const next = e.key === 'ArrowDown' ? (c ?? -1) + 1 : (c ?? releases.length) - 1
+        return Math.max(0, Math.min(releases.length - 1, next))
+      })
+    } else if (e.key === 'Enter' && cursor !== null && releases[cursor]) {
+      const r = releases[cursor]
+      setHelmRelease({ name: r.name, namespace: r.namespace })
+    }
+  }
+
   return (
     <div className="flex h-full flex-col">
       <div className="flex items-center gap-2 border-b border-line px-4 py-2">
@@ -103,7 +120,12 @@ export function HelmReleases() {
             description={t('helm.noReleasesDesc')}
           />
         ) : (
-          <Table>
+          <Table
+            tabIndex={0}
+            role="grid"
+            aria-label={t('helm.releasesTitle')}
+            onKeyDown={onTableKeyDown}
+          >
             <TableHeader>
               <tr>
                 {COLUMNS.map((c) => (
@@ -120,8 +142,11 @@ export function HelmReleases() {
                 return (
                   <TableRow
                     key={key}
-                    onClick={() => setHelmRelease({ name: r.name, namespace: r.namespace })}
-                    className={isActive ? 'bg-active' : ''}
+                    onClick={() => {
+                      setCursor(releases.indexOf(r))
+                      setHelmRelease({ name: r.name, namespace: r.namespace })
+                    }}
+                    className={`${isActive ? 'bg-active' : ''} ${!isActive && cursor === releases.indexOf(r) ? 'bg-hover' : ''} ${cursor === releases.indexOf(r) ? 'cursor-ring' : ''}`}
                   >
                     <TableCell className={isActive ? 'active-bar' : undefined}>{r.name}</TableCell>
                     <TableCell>{r.namespace}</TableCell>

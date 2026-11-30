@@ -162,7 +162,7 @@ export function DataEditor({
                 <div className="flex w-56 flex-col gap-1">
                   <label
                     htmlFor={`cm-key-${entry.id}`}
-                    className="text-[10px] font-semibold uppercase tracking-wider text-ink-3"
+                    className="text-[11px] font-semibold uppercase tracking-wider text-ink-2"
                   >
                     {t('configmap.key')}
                   </label>
@@ -175,7 +175,7 @@ export function DataEditor({
                 <div className="flex min-w-0 flex-1 flex-col gap-1">
                   <label
                     htmlFor={`cm-value-${entry.id}`}
-                    className="text-[10px] font-semibold uppercase tracking-wider text-ink-3"
+                    className="text-[11px] font-semibold uppercase tracking-wider text-ink-2"
                   >
                     {t('configmap.value')}
                     {secret && !entry.decoded && ' (base64)'}

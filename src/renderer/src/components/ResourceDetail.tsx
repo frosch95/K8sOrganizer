@@ -346,7 +346,7 @@ export function ResourceDetail() {
           <div className="flex flex-col gap-6">
             {sections.map((section) => (
               <section key={section.title} className="rounded-xl border border-line bg-app p-4">
-                <h4 className="pb-3 text-[10px] font-semibold uppercase tracking-wider text-ink-3">
+                <h4 className="pb-3 text-[11px] font-semibold uppercase tracking-wider text-ink-2">
                   {section.title}
                 </h4>
                 <dl>
