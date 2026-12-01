@@ -3,7 +3,7 @@ import type { KubeContextInfo, ResourceType } from '@shared/ipc'
 import { Search } from 'lucide-react'
 
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-
+import { nextPaletteCursor, type PaletteNavigationKey } from '../lib/command-palette-navigation'
 import { useT } from '../store/i18n'
 import { useThemeStore } from '../store/theme'
 import { useUiStore } from '../store/ui'
@@ -144,20 +144,23 @@ export function CommandPalette({ contexts }: { contexts: KubeContextInfo[] }) {
 
   const onKeyDown = (e: React.KeyboardEvent) => {
     if (filtered.length === 0) return
-    const n = filtered.length
-    if (e.key === 'ArrowDown') {
+
+    const navigationKeys: PaletteNavigationKey[] = ['ArrowDown', 'ArrowUp', 'Home', 'End']
+    if (navigationKeys.includes(e.key as PaletteNavigationKey)) {
       e.preventDefault()
-      setCursor((c) => (c + 1) % n)
-    } else if (e.key === 'ArrowUp') {
-      e.preventDefault()
-      setCursor((c) => (c - 1 + n) % n)
-    } else if (e.key === 'Home') {
-      e.preventDefault()
-      setCursor(0)
-    } else if (e.key === 'End') {
-      e.preventDefault()
-      setCursor(n - 1)
+      const next = nextPaletteCursor(
+        cursor,
+        filtered.length,
+        e.key as PaletteNavigationKey,
+        e.target === inputRef.current,
+      )
+      setCursor(next)
+      listRef.current?.querySelector<HTMLElement>(`#palette-opt-${next}`)?.focus()
     } else if (e.key === 'Enter') {
+      e.preventDefault()
+      const item = filtered[cursor]
+      if (item) run(item.action)
+    } else if (e.key === ' ' && e.target !== inputRef.current) {
       e.preventDefault()
       const item = filtered[cursor]
       if (item) run(item.action)
@@ -189,6 +192,7 @@ export function CommandPalette({ contexts }: { contexts: KubeContextInfo[] }) {
           e.preventDefault()
           inputRef.current?.focus()
         }}
+        onKeyDown={onKeyDown}
       >
         <div className="flex items-center gap-2 border-b border-line px-3">
           <Search className="h-4 w-4 shrink-0 text-ink-2" />
@@ -200,7 +204,6 @@ export function CommandPalette({ contexts }: { contexts: KubeContextInfo[] }) {
               setQuery(e.target.value)
               setCursor(0)
             }}
-            onKeyDown={onKeyDown}
             placeholder={t('palette.placeholder')}
             role="combobox"
             aria-expanded="true"
@@ -232,11 +235,12 @@ export function CommandPalette({ contexts }: { contexts: KubeContextInfo[] }) {
                   id={`palette-opt-${i}`}
                   role="option"
                   aria-selected={cursor === i}
-                  tabIndex={-1}
+                  tabIndex={cursor === i ? 0 : -1}
                   onMouseEnter={() => setCursor(i)}
                   onClick={() => run(item.action)}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter' || e.key === ' ') {
+                      e.stopPropagation()
                       e.preventDefault()
                       run(item.action)
                     }
