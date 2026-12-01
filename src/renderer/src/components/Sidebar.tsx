@@ -215,13 +215,20 @@ export function Sidebar({ contexts }: { contexts: KubeContextInfo[] }) {
       .filter(([, entries]) => entries.length > 0)
   }, [filtering, q, crByApiVersion])
 
+  // The apiVersion group of the currently active custom resource is always
+  // expanded so the selected item is never hidden inside a collapsed group.
+  const activeCrd = crds.find((c) => c.key === selectedResourceType)
+  const activeCrApiVersion = activeCrd ? `${activeCrd.group}/${activeCrd.version}` : null
+
   const effectiveCollapsed = useMemo(() => {
-    if (!filtering) return collapsed
-    const map: Record<string, boolean> = { helm: false }
-    for (const g of RESOURCE_GROUPS) map[g.label] = false
-    for (const [av] of crByApiVersion) map[`cr:${av}`] = false
+    const map: Record<string, boolean> = filtering ? { helm: false } : { ...collapsed }
+    if (filtering) {
+      for (const g of RESOURCE_GROUPS) map[g.label] = false
+      for (const [av] of crByApiVersion) map[`cr:${av}`] = false
+    }
+    if (activeCrApiVersion) map[`cr:${activeCrApiVersion}`] = false
     return map
-  }, [filtering, collapsed, crByApiVersion])
+  }, [filtering, collapsed, crByApiVersion, activeCrApiVersion])
 
   // Flat list of visible nav entries in render order, used for arrow-key
   // navigation with a moving cursor.

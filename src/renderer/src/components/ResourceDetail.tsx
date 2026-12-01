@@ -335,17 +335,23 @@ export function ResourceDetail() {
             <ErrorMessage message={deleteError} />
           </div>
         )}
-        <p className="truncate border-b border-line px-4 py-2 text-xs font-medium text-ink">
-          {draft ? t('detail.newResource', { type: selectedResourceType }) : activeTab?.name}
-          {!draft && activeTab?.namespace && (
-            <span className="ml-2 text-ink-2">{activeTab.namespace}</span>
-          )}
-          {deleting && (
-            <Badge variant="warn" className="ml-2">
-              {t('common.deleting')}
-            </Badge>
-          )}
-        </p>
+        {/* The resource name lives in the tab strip (and the hidden h3), so this
+            bar only carries the namespace / draft label / deleting status. */}
+        {(draft || (!draft && activeTab?.namespace) || deleting) && (
+          <p className="flex items-center truncate border-b border-line px-4 py-2 text-xs font-medium text-ink">
+            {draft && t('detail.newResource', { type: selectedResourceType })}
+            {!draft && activeTab?.namespace && (
+              <span className={draft ? 'ml-2 text-ink-2' : 'text-ink-2'}>
+                {activeTab.namespace}
+              </span>
+            )}
+            {deleting && (
+              <Badge variant="warn" className="ml-2">
+                {t('common.deleting')}
+              </Badge>
+            )}
+          </p>
+        )}
         <TabsContent value="overview" className="flex-1 overflow-auto p-4">
           {isLoading && (
             <p className="flex items-center gap-2 text-xs text-ink-2">
