@@ -39,6 +39,10 @@ export const de: Messages = {
     connectFailed: 'Verbindung fehlgeschlagen',
     retry: 'Erneut versuchen',
     customResources: 'Eigene Ressourcen',
+    resources: 'Ressourcen',
+    filterResources: 'Ressourcen filtern...',
+    noMatchingResources: 'Keine passenden Ressourcen',
+    browseHint: 'Verbinde dich mit einem Cluster, um seine Ressourcen zu durchsuchen.',
     helm: 'Helm',
     releases: 'Releases',
     group: {

@@ -13,16 +13,19 @@ import {
   Layers,
   Network,
   Package,
+  Search,
   Server,
   Shield,
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { FlatKey } from '../lib/i18n'
 import { buildNavEntries, collapseKeyFor, isCollapsed } from '../lib/nav'
+import { iconForResourceType } from '../lib/resource-icons'
 import { useT } from '../store/i18n'
 import { type CrdEntry, useUiStore } from '../store/ui'
 import { ContextSelector } from './ContextSelector'
 import { Button } from './ui/button'
+import { Input } from './ui/input'
 import { Separator } from './ui/separator'
 
 export const RESOURCE_GROUPS: {
@@ -178,13 +181,55 @@ export function Sidebar({ contexts }: { contexts: KubeContextInfo[] }) {
   const toggleGroup = (label: string) =>
     setCollapsed((prev) => ({ ...prev, [label]: !prev[label] }))
 
+  // Resource filter. While filtering, every group is treated as expanded so
+  // matches in collapsed sections are still visible and keyboard-navigable.
+  const [navQuery, setNavQuery] = useState('')
+  const filtering = navQuery.trim().length > 0
+  const q = navQuery.trim().toLowerCase()
+
+  const filteredGroups = useMemo(() => {
+    if (!filtering) return RESOURCE_GROUPS
+    return RESOURCE_GROUPS.map((g) => ({
+      ...g,
+      types: g.types.filter(
+        (t) => t.label.toLowerCase().includes(q) || t.type.toLowerCase().includes(q),
+      ),
+    })).filter((g) => g.types.length > 0)
+  }, [filtering, q])
+
+  const filteredCrs = useMemo(() => {
+    if (!filtering) return crByApiVersion
+    return crByApiVersion
+      .map(
+        ([av, entries]) =>
+          [
+            av,
+            entries.filter(
+              (c) =>
+                c.kind.toLowerCase().includes(q) ||
+                c.plural.toLowerCase().includes(q) ||
+                av.toLowerCase().includes(q),
+            ),
+          ] as [string, CrdEntry[]],
+      )
+      .filter(([, entries]) => entries.length > 0)
+  }, [filtering, q, crByApiVersion])
+
+  const effectiveCollapsed = useMemo(() => {
+    if (!filtering) return collapsed
+    const map: Record<string, boolean> = { helm: false }
+    for (const g of RESOURCE_GROUPS) map[g.label] = false
+    for (const [av] of crByApiVersion) map[`cr:${av}`] = false
+    return map
+  }, [filtering, collapsed, crByApiVersion])
+
   // Flat list of visible nav entries in render order, used for arrow-key
   // navigation with a moving cursor.
   const navEntries = useMemo(
-    () => (connection ? buildNavEntries(RESOURCE_GROUPS, collapsed, crByApiVersion) : []),
-    [connection, collapsed, crByApiVersion],
+    () => (connection ? buildNavEntries(filteredGroups, effectiveCollapsed, filteredCrs) : []),
+    [connection, effectiveCollapsed, filteredGroups, filteredCrs],
   )
-  const helmCollapsed = isCollapsed(collapsed, 'helm')
+  const helmCollapsed = isCollapsed(effectiveCollapsed, 'helm')
 
   const [cursor, setCursor] = useState(0)
   const cursorRef = useRef(0)
@@ -290,37 +335,60 @@ export function Sidebar({ contexts }: { contexts: KubeContextInfo[] }) {
       </div>
       <Separator />
       <nav className="flex-1 overflow-y-auto px-2 py-2">
+        {connection && (
+          <div className="sticky top-0 z-10 -mx-2 mb-1 bg-panel px-2 pb-1 pt-0">
+            <p className="px-2 pb-1 pt-1 text-[11px] font-semibold uppercase tracking-wider text-ink-2">
+              {t('sidebar.resources')}
+            </p>
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-2 top-1/2 h-3 w-3 -translate-y-1/2 text-ink-3" />
+              <Input
+                value={navQuery}
+                onChange={(e) => setNavQuery(e.target.value)}
+                placeholder={t('sidebar.filterResources')}
+                className="h-7 pl-7"
+                aria-label={t('sidebar.filterResources')}
+              />
+            </div>
+          </div>
+        )}
         <div role="tree" tabIndex={-1} aria-label={t('sidebar.navAria')} onKeyDown={onNavKeyDown}>
+          {!connection && (
+            <p className="px-2 py-3 text-xs leading-relaxed text-ink-3">
+              {t('sidebar.browseHint')}
+            </p>
+          )}
           {connection &&
-            RESOURCE_GROUPS.map((group) => {
-              const isCollapsed = collapsed[group.label] ?? false
+            filteredGroups.map((group) => {
+              const groupCollapsed = isCollapsed(effectiveCollapsed, group.label)
               const groupIdx = entryIndex('group', group.label)
               return (
-                <div key={group.label} className="mt-4 first:mt-0">
+                <div key={group.label} className="mt-3 first:mt-0">
                   <button
                     type="button"
                     ref={(el) => setEntryRef(groupIdx, el)}
                     tabIndex={cursor === groupIdx ? 0 : -1}
                     onClick={() => {
                       updateCursor(groupIdx)
-                      toggleGroup(group.label)
+                      if (!filtering) toggleGroup(group.label)
                     }}
-                    aria-expanded={!isCollapsed}
-                    className={`flex w-full cursor-pointer items-center gap-1.5 px-2 py-1 text-[11px] font-semibold uppercase tracking-wider text-ink-2 hover:text-ink ${cursor === groupIdx ? 'bg-hover cursor-ring' : ''}`}
+                    aria-expanded={!groupCollapsed}
+                    className={`flex w-full cursor-pointer items-center gap-1.5 rounded-md px-2 py-1 text-[11px] font-semibold uppercase tracking-wider text-ink-2 hover:bg-hover hover:text-ink ${cursor === groupIdx ? 'bg-hover cursor-ring' : ''}`}
                   >
-                    {isCollapsed ? (
-                      <ChevronRight className="h-3 w-3 shrink-0 text-ink-2" />
+                    {groupCollapsed ? (
+                      <ChevronRight className="h-3 w-3 shrink-0 text-ink-3" />
                     ) : (
-                      <ChevronDown className="h-3 w-3 shrink-0 text-ink-2" />
+                      <ChevronDown className="h-3 w-3 shrink-0 text-ink-3" />
                     )}
-                    <group.icon className="h-3 w-3 text-ink-2" />
-                    {t(`sidebar.group.${group.label}` as FlatKey)}
+                    <group.icon className="h-3.5 w-3.5 text-ink-3" />
+                    <span className="truncate">{t(`sidebar.group.${group.label}` as FlatKey)}</span>
                   </button>
-                  {!isCollapsed && (
+                  {!groupCollapsed && (
                     <div className="ml-3 border-l border-line pl-1">
                       {group.types.map(({ type, label }) => {
                         const active = selectedResourceType === type && view === 'resources'
                         const idx = entryIndex('type', type)
+                        const Icon = iconForResourceType(type)
                         return (
                           <Button
                             key={type}
@@ -332,9 +400,12 @@ export function Sidebar({ contexts }: { contexts: KubeContextInfo[] }) {
                               updateCursor(idx)
                               setSelectedResourceType(type)
                             }}
-                            className={`w-full justify-start pl-3 ${active ? 'bg-active text-ink active-bar' : ''} ${cursor === idx && !active ? 'bg-hover cursor-ring' : ''}`}
+                            className={`w-full justify-start gap-2 pl-3 ${active ? 'bg-active text-ink active-bar' : ''} ${cursor === idx && !active ? 'bg-hover cursor-ring' : ''}`}
                           >
-                            {label}
+                            <Icon
+                              className={`h-3.5 w-3.5 shrink-0 ${active ? 'text-accent' : 'text-ink-3'}`}
+                            />
+                            <span className="truncate">{label}</span>
                           </Button>
                         )
                       })}
@@ -344,24 +415,24 @@ export function Sidebar({ contexts }: { contexts: KubeContextInfo[] }) {
               )
             })}
           {connection && (
-            <div className="mt-4">
+            <div className="mt-3">
               <button
                 type="button"
                 ref={(el) => setEntryRef(entryIndex('helmGroup', 'helm'), el)}
                 tabIndex={cursor === entryIndex('helmGroup', 'helm') ? 0 : -1}
                 onClick={() => {
                   updateCursor(entryIndex('helmGroup', 'helm'))
-                  toggleGroup('helm')
+                  if (!filtering) toggleGroup('helm')
                 }}
                 aria-expanded={!helmCollapsed}
-                className={`flex w-full cursor-pointer items-center gap-1.5 px-2 py-1 text-[11px] font-semibold uppercase tracking-wider text-ink-2 hover:text-ink ${cursor === entryIndex('helmGroup', 'helm') ? 'bg-hover cursor-ring' : ''}`}
+                className={`flex w-full cursor-pointer items-center gap-1.5 rounded-md px-2 py-1 text-[11px] font-semibold uppercase tracking-wider text-ink-2 hover:bg-hover hover:text-ink ${cursor === entryIndex('helmGroup', 'helm') ? 'bg-hover cursor-ring' : ''}`}
               >
                 {helmCollapsed ? (
-                  <ChevronRight className="h-3 w-3 shrink-0 text-ink-2" />
+                  <ChevronRight className="h-3 w-3 shrink-0 text-ink-3" />
                 ) : (
-                  <ChevronDown className="h-3 w-3 shrink-0 text-ink-2" />
+                  <ChevronDown className="h-3 w-3 shrink-0 text-ink-3" />
                 )}
-                <Package className="h-3 w-3 text-ink-2" />
+                <Package className="h-3.5 w-3.5 text-ink-3" />
                 {t('sidebar.helm')}
               </button>
               {!helmCollapsed && (
@@ -375,21 +446,24 @@ export function Sidebar({ contexts }: { contexts: KubeContextInfo[] }) {
                       updateCursor(entryIndex('helm'))
                       setView('helm')
                     }}
-                    className={`w-full justify-start pl-3 ${view === 'helm' ? 'bg-active text-ink active-bar' : ''} ${cursor === entryIndex('helm') && view !== 'helm' ? 'bg-hover cursor-ring' : ''}`}
+                    className={`w-full justify-start gap-2 pl-3 ${view === 'helm' ? 'bg-active text-ink active-bar' : ''} ${cursor === entryIndex('helm') && view !== 'helm' ? 'bg-hover cursor-ring' : ''}`}
                   >
-                    {t('sidebar.releases')}
+                    <Package
+                      className={`h-3.5 w-3.5 shrink-0 ${view === 'helm' ? 'text-accent' : 'text-ink-3'}`}
+                    />
+                    <span className="truncate">{t('sidebar.releases')}</span>
                   </Button>
                 </div>
               )}
             </div>
           )}
-          {connection && crByApiVersion.length > 0 && (
-            <div className="mt-4">
+          {connection && filteredCrs.length > 0 && (
+            <div className="mt-3">
               <p className="px-2 py-1 text-[11px] font-semibold uppercase tracking-wider text-ink-2">
                 {t('sidebar.customResources')}
               </p>
-              {crByApiVersion.map(([apiVersion, entries]) => {
-                const crCollapsed = isCollapsed(collapsed, `cr:${apiVersion}`)
+              {filteredCrs.map(([apiVersion, entries]) => {
+                const crCollapsed = isCollapsed(effectiveCollapsed, `cr:${apiVersion}`)
                 const groupIdx = entryIndex('crGroup', apiVersion)
                 return (
                   <div key={apiVersion}>
@@ -399,23 +473,29 @@ export function Sidebar({ contexts }: { contexts: KubeContextInfo[] }) {
                       tabIndex={cursor === groupIdx ? 0 : -1}
                       onClick={() => {
                         updateCursor(groupIdx)
-                        toggleGroup(`cr:${apiVersion}`)
+                        if (!filtering) toggleGroup(`cr:${apiVersion}`)
                       }}
                       aria-expanded={!crCollapsed}
-                      className={`flex w-full cursor-pointer items-center gap-1.5 px-2 py-1 text-[11px] font-semibold uppercase tracking-wider text-ink-2 hover:text-ink ${cursor === groupIdx ? 'bg-hover cursor-ring' : ''}`}
+                      className={`flex w-full cursor-pointer items-center gap-1.5 rounded-md px-2 py-1 text-[11px] font-semibold uppercase tracking-wider text-ink-2 hover:bg-hover hover:text-ink ${cursor === groupIdx ? 'bg-hover cursor-ring' : ''}`}
                     >
                       {crCollapsed ? (
-                        <ChevronRight className="h-3 w-3 shrink-0" />
+                        <ChevronRight className="h-3 w-3 shrink-0 text-ink-3" />
                       ) : (
-                        <ChevronDown className="h-3 w-3 shrink-0" />
+                        <ChevronDown className="h-3 w-3 shrink-0 text-ink-3" />
                       )}
-                      {apiVersion}
+                      <span className="truncate font-mono normal-case tracking-normal text-ink-2">
+                        {apiVersion}
+                      </span>
+                      <span className="ml-auto shrink-0 text-[10px] tabular text-ink-3">
+                        {entries.length}
+                      </span>
                     </button>
                     {!crCollapsed && (
                       <div className="ml-3 border-l border-line pl-1">
                         {entries.map((crd) => {
                           const active = selectedResourceType === crd.key && view === 'resources'
                           const idx = entryIndex('cr', `${crd.group}/${crd.version}/${crd.plural}`)
+                          const Icon = iconForResourceType(crd.key)
                           return (
                             <Button
                               key={crd.key}
@@ -427,9 +507,12 @@ export function Sidebar({ contexts }: { contexts: KubeContextInfo[] }) {
                                 updateCursor(idx)
                                 setSelectedResourceType(crd.key as ResourceType)
                               }}
-                              className={`w-full justify-start pl-3 ${active ? 'bg-active text-ink active-bar' : ''} ${cursor === idx && !active ? 'bg-hover cursor-ring' : ''}`}
+                              className={`w-full justify-start gap-2 pl-3 ${active ? 'bg-active text-ink active-bar' : ''} ${cursor === idx && !active ? 'bg-hover cursor-ring' : ''}`}
                             >
-                              {crd.kind}
+                              <Icon
+                                className={`h-3.5 w-3.5 shrink-0 ${active ? 'text-accent' : 'text-ink-3'}`}
+                              />
+                              <span className="truncate">{crd.kind}</span>
                             </Button>
                           )
                         })}
@@ -439,6 +522,11 @@ export function Sidebar({ contexts }: { contexts: KubeContextInfo[] }) {
                 )
               })}
             </div>
+          )}
+          {connection && filtering && filteredGroups.length === 0 && filteredCrs.length === 0 && (
+            <p className="px-2 py-4 text-center text-xs text-ink-2">
+              {t('sidebar.noMatchingResources')}
+            </p>
           )}
         </div>
       </nav>
