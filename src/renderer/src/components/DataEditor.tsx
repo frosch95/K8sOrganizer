@@ -27,11 +27,16 @@ interface Row extends DataEntry {
 const toRows = (list: DataEntry[]): Row[] =>
   list.map((e) => ({ ...e, id: crypto.randomUUID(), decoded: false }))
 
+/** Auto-grow row count for a multiline value, clamped to a readable range. */
+const rowsFor = (value: string): number => Math.min(16, Math.max(2, value.split('\n').length))
+
 /**
- * Form editor for the `data` map of a ConfigMap or Secret. Secrets add a
- * per-field toggle to show/edit the value decoded (plaintext) or encoded
- * (base64); saving always writes base64 into `data`. Saves via server-side
- * apply of the full updated resource YAML (same path as the YAML editor).
+ * Form editor for the `data` map of a ConfigMap or Secret. Rendered as a
+ * bordered key/value grid: one column header, then one row per entry with a
+ * mono key input, a soft-wrapping auto-growing textarea (multiline values),
+ * and an actions cell. Secrets add a per-field toggle to show/edit the value
+ * decoded (plaintext) or encoded (base64); saving always writes base64 into
+ * `data`. Saves via server-side apply of the full updated resource YAML.
  */
 export function DataEditor({
   resource,
@@ -85,6 +90,7 @@ export function DataEditor({
         ? t('configmap.invalidKey', { key: validationError.key })
         : t('configmap.duplicateKey', { key: validationError.key })
     : null
+  const badKey = validationError && 'key' in validationError ? validationError.key : null
 
   const save = async () => {
     if (validationError) return
@@ -114,6 +120,16 @@ export function DataEditor({
     } finally {
       setSaving(false)
     }
+  }
+
+  const addEntry = () => {
+    setEntries((prev) => [...prev, { id: crypto.randomUUID(), key: '', value: '', decoded: false }])
+    setSaved(false)
+  }
+
+  const removeEntry = (id: string) => {
+    setEntries((prev) => prev.filter((e) => e.id !== id))
+    setSaved(false)
   }
 
   return (
@@ -147,103 +163,95 @@ export function DataEditor({
       )}
       <div className="flex-1 overflow-auto p-4">
         {entries.length === 0 ? (
-          <EmptyState
-            icon={Inbox}
-            title={t('configmap.empty')}
-            description={t('configmap.emptyDesc')}
-          />
-        ) : (
-          <div className="flex flex-col gap-3">
-            {entries.map((entry) => (
-              <div
-                key={entry.id}
-                className="flex items-start gap-2 rounded-xl border border-line bg-app p-3"
-              >
-                <div className="flex w-56 flex-col gap-1">
-                  <label
-                    htmlFor={`cm-key-${entry.id}`}
-                    className="text-[11px] font-semibold uppercase tracking-wider text-ink-2"
-                  >
-                    {t('configmap.key')}
-                  </label>
-                  <Input
-                    id={`cm-key-${entry.id}`}
-                    value={entry.key}
-                    onChange={(e) => updateEntry(entry.id, { key: e.target.value })}
-                  />
-                </div>
-                <div className="flex min-w-0 flex-1 flex-col gap-1">
-                  <label
-                    htmlFor={`cm-value-${entry.id}`}
-                    className="text-[11px] font-semibold uppercase tracking-wider text-ink-2"
-                  >
-                    {t('configmap.value')}
-                    {secret && !entry.decoded && ' (base64)'}
-                  </label>
-                  <textarea
-                    id={`cm-value-${entry.id}`}
-                    value={entry.value}
-                    onChange={(e) => updateEntry(entry.id, { value: e.target.value })}
-                    wrap="off"
-                    rows={Math.min(12, Math.max(2, entry.value.split('\n').length))}
-                    className="w-full overflow-x-auto whitespace-pre rounded-md border border-line bg-panel px-2.5 py-1.5 font-mono text-xs text-ink"
-                  />
-                </div>
-                {secret && (
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <Button
-                        variant="secondary"
-                        size="icon"
-                        className="mt-4 shrink-0"
-                        aria-label={
-                          entry.decoded ? t('secret.showEncoded') : t('secret.showDecoded')
-                        }
-                        onClick={() => toggleEncoding(entry)}
-                      >
-                        {entry.decoded ? (
-                          <EyeOff className="h-3.5 w-3.5" />
-                        ) : (
-                          <Eye className="h-3.5 w-3.5" />
-                        )}
-                      </Button>
-                    </TooltipTrigger>
-                    <TooltipContent>
-                      {entry.decoded ? t('secret.showEncoded') : t('secret.showDecoded')}
-                    </TooltipContent>
-                  </Tooltip>
-                )}
-                <Button
-                  variant="secondary"
-                  size="icon"
-                  className="mt-4 shrink-0"
-                  aria-label={t('configmap.removeEntry')}
-                  onClick={() => {
-                    setEntries((prev) => prev.filter((e) => e.id !== entry.id))
-                    setSaved(false)
-                  }}
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                </Button>
-              </div>
-            ))}
+          <div className="flex h-full flex-col">
+            <EmptyState
+              icon={Inbox}
+              title={t('configmap.empty')}
+              description={t('configmap.emptyDesc')}
+            />
+            <Button variant="secondary" size="sm" className="mt-3 self-start" onClick={addEntry}>
+              <Plus className="h-3.5 w-3.5" />
+              {t('configmap.addEntry')}
+            </Button>
           </div>
+        ) : (
+          <>
+            <div className="overflow-hidden rounded-xl border border-line bg-app">
+              {/* Column header */}
+              <div className="grid grid-cols-[220px_1fr_auto] items-center gap-3 border-b border-line bg-panel px-3 py-2">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-2">
+                  {t('configmap.key')}
+                </span>
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-2">
+                  {t('configmap.value')}
+                </span>
+                <span className="w-16" aria-hidden="true" />
+              </div>
+              {entries.map((entry) => {
+                const isBad = badKey !== null && entry.key === badKey
+                return (
+                  <div
+                    key={entry.id}
+                    className="grid grid-cols-[220px_1fr_auto] items-start gap-3 border-b border-line px-3 py-2.5 last:border-0"
+                  >
+                    <Input
+                      value={entry.key}
+                      onChange={(e) => updateEntry(entry.id, { key: e.target.value })}
+                      aria-label={t('configmap.key')}
+                      aria-invalid={isBad}
+                      className={`font-mono ${isBad ? 'border-error/60 ring-1 ring-error/40' : ''}`}
+                    />
+                    <textarea
+                      value={entry.value}
+                      onChange={(e) => updateEntry(entry.id, { value: e.target.value })}
+                      rows={rowsFor(entry.value)}
+                      aria-label={t('configmap.value')}
+                      spellCheck={false}
+                      className="w-full resize-none rounded-md border border-line bg-panel px-2.5 py-1.5 font-mono text-xs leading-relaxed text-ink whitespace-pre-wrap break-words transition-colors hover:border-ink-3/60"
+                    />
+                    <div className="flex w-16 items-center justify-end gap-1 pt-0.5">
+                      {secret && (
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              aria-label={
+                                entry.decoded ? t('secret.showEncoded') : t('secret.showDecoded')
+                              }
+                              onClick={() => toggleEncoding(entry)}
+                            >
+                              {entry.decoded ? (
+                                <EyeOff className="h-3.5 w-3.5" />
+                              ) : (
+                                <Eye className="h-3.5 w-3.5" />
+                              )}
+                            </Button>
+                          </TooltipTrigger>
+                          <TooltipContent>
+                            {entry.decoded ? t('secret.showEncoded') : t('secret.showDecoded')}
+                          </TooltipContent>
+                        </Tooltip>
+                      )}
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        aria-label={t('configmap.removeEntry')}
+                        onClick={() => removeEntry(entry.id)}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </Button>
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+            <Button variant="secondary" size="sm" className="mt-3" onClick={addEntry}>
+              <Plus className="h-3.5 w-3.5" />
+              {t('configmap.addEntry')}
+            </Button>
+          </>
         )}
-        <Button
-          variant="secondary"
-          size="sm"
-          className="mt-3"
-          onClick={() => {
-            setEntries((prev) => [
-              ...prev,
-              { id: crypto.randomUUID(), key: '', value: '', decoded: false },
-            ])
-            setSaved(false)
-          }}
-        >
-          <Plus className="h-3.5 w-3.5" />
-          {t('configmap.addEntry')}
-        </Button>
       </div>
     </div>
   )
