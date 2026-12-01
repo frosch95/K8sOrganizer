@@ -22,6 +22,7 @@ import { filterResources } from '../lib/filter'
 import { getTableState, setTableState, type TableViewState } from '../lib/settings'
 import { useT } from '../store/i18n'
 import { tabKey, useUiStore } from '../store/ui'
+import { Badge } from './ui/badge'
 import { Button } from './ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog'
 import {
@@ -70,6 +71,9 @@ export function ResourceTable() {
   const [cursor, setCursor] = useState<number | null>(null)
   // Multi-select: set of "namespace/name" keys. Independent from cursor.
   const [selected, setSelected] = useState<Set<string>>(new Set())
+  // Keys currently being deleted; rows stay visible (marked "Deleting...")
+  // until the watch confirms the cluster no longer returns them.
+  const [deletingKeys, setDeletingKeys] = useState<Set<string>>(new Set())
   const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false)
   const [bulkScaleOpen, setBulkScaleOpen] = useState(false)
   const [bulkRestartOpen, setBulkRestartOpen] = useState(false)
@@ -194,9 +198,15 @@ export function ResourceTable() {
     [],
   )
 
-  // Drop selections for resources that no longer exist after a watch update.
+  // Drop selections and deleting markers for resources that no longer exist
+  // after a watch update.
   useEffect(() => {
     setSelected((prev) => {
+      const present = new Set(filtered.map(rowKey))
+      const next = new Set([...prev].filter((k) => present.has(k)))
+      return next.size === prev.size ? prev : next
+    })
+    setDeletingKeys((prev) => {
       const present = new Set(filtered.map(rowKey))
       const next = new Set([...prev].filter((k) => present.has(k)))
       return next.size === prev.size ? prev : next
@@ -256,14 +266,28 @@ export function ResourceTable() {
     setSelected(new Set())
   }
 
-  const bulkDelete = () =>
-    runBulk((item) =>
-      window.k8sorganizer.deleteResource({
-        resourceType: selectedResourceType,
-        namespace: item.metadata?.namespace ?? undefined,
-        name: item.metadata?.name ?? '',
-      }),
-    )
+  const bulkDelete = () => {
+    // Mark rows as deleting; they stay in the table until the watch snapshot
+    // no longer contains them (cleared in the effect above). On per-item
+    // failure the marker is removed immediately so the row isn't stuck.
+    setDeletingKeys(new Set(selectedItems.map(rowKey)))
+    return runBulk(async (item) => {
+      try {
+        await window.k8sorganizer.deleteResource({
+          resourceType: selectedResourceType,
+          namespace: item.metadata?.namespace ?? undefined,
+          name: item.metadata?.name ?? '',
+        })
+      } catch (err) {
+        setDeletingKeys((prev) => {
+          const next = new Set(prev)
+          next.delete(rowKey(item))
+          return next
+        })
+        throw err
+      }
+    })
+  }
 
   const bulkScale = () => {
     const replicas = Number.parseInt(scaleTarget, 10)
@@ -654,7 +678,11 @@ export function ResourceTable() {
                         key={c.id}
                         className={`${ci === 0 && isActiveTab ? 'active-bar' : ''} ${ci === 0 ? 'max-w-72 truncate' : ''}`}
                       >
-                        {c.cell(item)}
+                        {c.id === 'status' && deletingKeys.has(key) ? (
+                          <Badge variant="warn">{t('common.deleting')}</Badge>
+                        ) : (
+                          c.cell(item)
+                        )}
                       </TableCell>
                     ))}
                   </TableRow>

@@ -5,6 +5,7 @@ export const en = {
     error: 'Error: {message}',
     cancel: 'Cancel',
     close: 'Close',
+    deleting: 'Deleting...',
   },
   errors: {
     forbidden: 'Permission denied — your RBAC role does not allow this action.',
