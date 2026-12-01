@@ -11,19 +11,17 @@ import {
   Gauge,
   HardDrive,
   Layers,
-  Loader2,
   Network,
   Package,
   Server,
   Shield,
-  WifiOff,
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { FlatKey } from '../lib/i18n'
 import { buildNavEntries, collapseKeyFor, isCollapsed } from '../lib/nav'
 import { useT } from '../store/i18n'
 import { type CrdEntry, useUiStore } from '../store/ui'
-import { Badge } from './ui/badge'
+import { ContextSelector } from './ContextSelector'
 import { Button } from './ui/button'
 import { Separator } from './ui/separator'
 
@@ -278,55 +276,17 @@ export function Sidebar({ contexts }: { contexts: KubeContextInfo[] }) {
         <p className="px-2 py-1 text-[11px] font-semibold uppercase tracking-wider text-ink-2">
           {t('sidebar.clusters')}
         </p>
-        {contexts.length === 0 && (
+        {contexts.length === 0 ? (
           <p className="px-2 py-1 text-xs text-ink-2">{t('sidebar.noContexts')}</p>
+        ) : (
+          <ContextSelector
+            contexts={contexts}
+            activeContext={connection?.contextName ?? null}
+            connectingContext={connectingContext}
+            connectError={connectError}
+            onConnect={(name) => void connect(name)}
+          />
         )}
-        {contexts.map((ctx) => {
-          const active = connection?.contextName === ctx.name
-          const isConnecting = connectingContext === ctx.name
-          const failed = connectError?.context === ctx.name
-          return (
-            <div key={ctx.name}>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => void connect(ctx.name)}
-                disabled={isConnecting}
-                className={`w-full justify-start gap-2 ${active ? 'bg-active text-ink active-bar' : ''}`}
-              >
-                {isConnecting ? (
-                  <Loader2 className="h-2 w-2 shrink-0 animate-spin text-accent" />
-                ) : (
-                  <span
-                    className={`h-2 w-2 shrink-0 rounded-full ${active ? 'bg-ok' : failed ? 'bg-error' : 'bg-ink-3'}`}
-                  />
-                )}
-                <span className="truncate">{ctx.name}</span>
-                {isConnecting && (
-                  <span className="ml-auto text-[11px] text-ink-2">{t('sidebar.connecting')}</span>
-                )}
-                {!isConnecting && ctx.current && (
-                  <Badge variant="info" className="ml-auto">
-                    {t('sidebar.current')}
-                  </Badge>
-                )}
-              </Button>
-              {failed && (
-                <div className="mx-2 mb-1 flex items-center gap-1.5 rounded-md bg-error/10 px-2 py-1 text-[11px] text-error ring-1 ring-inset ring-error/25">
-                  <WifiOff className="h-3 w-3 shrink-0" />
-                  <span className="truncate">{t('sidebar.connectFailed')}</span>
-                  <button
-                    type="button"
-                    onClick={() => void connect(ctx.name)}
-                    className="ml-auto shrink-0 rounded px-1 py-0.5 font-medium underline-offset-2 hover:underline"
-                  >
-                    {t('sidebar.retry')}
-                  </button>
-                </div>
-              )}
-            </div>
-          )
-        })}
       </div>
       <Separator />
       <nav className="flex-1 overflow-y-auto px-2 py-2">
