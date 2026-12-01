@@ -7,6 +7,7 @@ export const de: Messages = {
     error: 'Fehler: {message}',
     cancel: 'Abbrechen',
     close: 'Schließen',
+    deleting: 'Lösche...',
   },
   errors: {
     forbidden: 'Zugriff verweigert — deine RBAC-Rolle erlaubt diese Aktion nicht.',

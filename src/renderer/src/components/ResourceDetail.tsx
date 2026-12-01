@@ -4,13 +4,13 @@ import {
   ChevronLeft,
   ChevronRight,
   Inbox,
+  Loader2,
   MousePointerClick,
   Pencil,
   RotateCcw,
   Save,
   Trash2,
   X,
-  Loader2,
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { parse as parseYaml } from 'yaml'
@@ -88,6 +88,9 @@ export function ResourceDetail() {
   const [applying, setApplying] = useState(false)
   const [applyError, setApplyError] = useState<string | null>(null)
   const [deleteError, setDeleteError] = useState<string | null>(null)
+  // True while a delete is in flight; the tab stays open until the watch
+  // confirms the resource is gone from the cluster.
+  const [deleting, setDeleting] = useState(false)
   const tabBarRef = useRef<HTMLDivElement>(null)
   const tabRefs = useRef(new Map<string, HTMLDivElement>())
 
@@ -135,6 +138,7 @@ export function ResourceDetail() {
     setEditing(!!draft)
     setApplyError(null)
     setDeleteError(null)
+    setDeleting(false)
   }, [selectedKey, draft])
 
   const apply = useCallback(async () => {
@@ -320,6 +324,7 @@ export function ResourceDetail() {
                 label={t('detail.deleteResource')}
                 icon={Trash2}
                 variant="danger"
+                disabled={deleting}
                 onClick={() => setConfirmOpen(true)}
               />
             )}
@@ -335,9 +340,19 @@ export function ResourceDetail() {
           {!draft && activeTab?.namespace && (
             <span className="ml-2 text-ink-2">{activeTab.namespace}</span>
           )}
+          {deleting && (
+            <Badge variant="warn" className="ml-2">
+              {t('common.deleting')}
+            </Badge>
+          )}
         </p>
         <TabsContent value="overview" className="flex-1 overflow-auto p-4">
-          {isLoading && (<p className="flex items-center gap-2 text-xs text-ink-2"><Loader2 className="h-3 w-3 animate-spin" />{t('common.loading')}</p>)}
+          {isLoading && (
+            <p className="flex items-center gap-2 text-xs text-ink-2">
+              <Loader2 className="h-3 w-3 animate-spin" />
+              {t('common.loading')}
+            </p>
+          )}
           {error && (
             <div className="p-4">
               <ErrorMessage message={(error as Error).message} />
@@ -382,7 +397,12 @@ export function ResourceDetail() {
           </TabsContent>
         )}
         <TabsContent value="yaml" className="flex flex-col overflow-hidden">
-          {isLoading && (<p className="flex items-center gap-2 p-4 text-xs text-ink-2"><Loader2 className="h-3.5 w-3.5 animate-spin" />{t('common.loading')}</p>)}
+          {isLoading && (
+            <p className="flex items-center gap-2 p-4 text-xs text-ink-2">
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              {t('common.loading')}
+            </p>
+          )}
           {error && (
             <div className="p-4">
               <ErrorMessage message={(error as Error).message} />
@@ -434,7 +454,9 @@ export function ResourceDetail() {
           onOpenChange={setConfirmOpen}
           title={t('detail.deleteTitle', { name: activeTab.name })}
           description={t('detail.deleteDesc')}
-          onConfirm={() =>
+          onConfirm={() => {
+            setDeleting(true)
+            setDeleteError(null)
             window.k8sorganizer
               .deleteResource({
                 resourceType: selectedResourceType,
@@ -442,17 +464,19 @@ export function ResourceDetail() {
                 name: activeTab.name,
               })
               .then(async () => {
-                // Close the editor tab and refresh table + detail immediately,
-                // without waiting for the next watch event.
-                closeTab(activeTab)
+                // Do NOT close the tab or drop the row here. The cluster is
+                // deleting the resource; the watch stream will push a snapshot
+                // without it, and only then does the UI remove the tab/row.
                 await queryClient.invalidateQueries({ queryKey: ['resources'] })
-                await queryClient.invalidateQueries({ queryKey: ['resource'] })
                 if (selectedResourceType === 'namespaces') {
                   await queryClient.invalidateQueries({ queryKey: ['namespaces'] })
                 }
               })
-              .catch((err) => setDeleteError((err as Error).message))
-          }
+              .catch((err) => {
+                setDeleteError((err as Error).message)
+                setDeleting(false)
+              })
+          }}
         />
       )}
     </div>
