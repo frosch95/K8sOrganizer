@@ -19,6 +19,7 @@ import type { monaco } from '../lib/monaco'
 import { overviewSections } from '../lib/overview'
 import { cn } from '../lib/utils'
 import { useT } from '../store/i18n'
+import { useToastStore } from '../store/toast'
 import { tabKey, useUiStore } from '../store/ui'
 import { DataEditor } from './DataEditor'
 import { EventList } from './EventList'
@@ -191,11 +192,14 @@ export function ResourceDetail() {
     setApplyError(null)
   }
 
+  const pushToast = useToastStore((s) => s.push)
+
   const copyValue = async (label: string, value: string) => {
     try {
       await navigator.clipboard.writeText(value)
       setCopiedKey(label)
       setTimeout(() => setCopiedKey((c) => (c === label ? null : c)), 1200)
+      pushToast(t('common.copied'), 'ok')
     } catch {
       // clipboard unavailable — ignore
     }
