@@ -33,6 +33,10 @@ export const en = {
     connectFailed: 'Connection failed',
     retry: 'Retry',
     customResources: 'Custom Resources',
+    resources: 'Resources',
+    filterResources: 'Filter resources...',
+    noMatchingResources: 'No matching resources',
+    browseHint: 'Connect to a cluster to browse its resources.',
     helm: 'Helm',
     releases: 'Releases',
     group: {
