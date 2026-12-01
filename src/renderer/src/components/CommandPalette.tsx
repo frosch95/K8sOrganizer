@@ -18,6 +18,9 @@ export function CommandPalette({ contexts }: { contexts: KubeContextInfo[] }) {
   const t = useT()
   const [open, setOpen] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
+  const listRef = useRef<HTMLDivElement>(null)
+  // Controlled cmdk selection so arrow keys reliably move the highlight.
+  const [selected, setSelected] = useState<string | undefined>(undefined)
   const setSelectedResourceType = useUiStore((s) => s.setSelectedResourceType)
   const setSelectedContext = useUiStore((s) => s.setSelectedContext)
   const setConnection = useUiStore((s) => s.setConnection)
@@ -58,6 +61,48 @@ export function CommandPalette({ contexts }: { contexts: KubeContextInfo[] }) {
         .catch((err) => console.error('Connect failed:', err))
     })
 
+  // Explicit arrow/enter handling. cmdk's own root handler is skipped because
+  // we preventDefault, so this is the single source of truth for navigation.
+  const visibleItems = () =>
+    Array.from(
+      listRef.current?.querySelectorAll<HTMLElement>('[cmdk-item]:not([aria-disabled="true"])') ??
+        [],
+    )
+
+  const onCommandKeyDown = (e: React.KeyboardEvent) => {
+    const els = visibleItems()
+    if (els.length === 0) return
+    const n = els.length
+    const curIdx = els.findIndex((el) => el.getAttribute('aria-selected') === 'true')
+    const pick = (el: HTMLElement | undefined) => {
+      if (el) setSelected(el.getAttribute('data-value') ?? undefined)
+    }
+    switch (e.key) {
+      case 'ArrowDown':
+        e.preventDefault()
+        pick(els[curIdx < 0 ? 0 : (curIdx + 1) % n])
+        break
+      case 'ArrowUp':
+        e.preventDefault()
+        pick(els[curIdx < 0 ? n - 1 : (curIdx - 1 + n) % n])
+        break
+      case 'Home':
+        e.preventDefault()
+        pick(els[0])
+        break
+      case 'End':
+        e.preventDefault()
+        pick(els[n - 1])
+        break
+      case 'Enter': {
+        e.preventDefault()
+        const sel = els.find((el) => el.getAttribute('aria-selected') === 'true') ?? els[0]
+        sel?.dispatchEvent(new Event('cmdk-item-select'))
+        break
+      }
+    }
+  }
+
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogContent
@@ -70,9 +115,9 @@ export function CommandPalette({ contexts }: { contexts: KubeContextInfo[] }) {
           inputRef.current?.focus()
         }}
       >
-        <Command loop>
+        <Command loop value={selected} onValueChange={setSelected} onKeyDown={onCommandKeyDown}>
           <CommandInput ref={inputRef} autoFocus placeholder={t('palette.placeholder')} />
-          <CommandList>
+          <CommandList ref={listRef}>
             <CommandEmpty>{t('palette.noResults')}</CommandEmpty>
             <CommandGroup heading={t('palette.navigate')}>
               {RESOURCE_GROUPS.flatMap((g) => g.types).map(({ type, label }) => (
