@@ -6,7 +6,7 @@ export const en = {
     cancel: 'Cancel',
     close: 'Close',
     deleting: 'Deleting...',
-    copied: 'Copied',
+    copied: 'Copied to clipboard',
   },
   app: {
     paletteHint: 'Tip: press Ctrl+K to open the command palette',

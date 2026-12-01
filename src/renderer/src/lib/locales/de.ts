@@ -8,7 +8,7 @@ export const de: Messages = {
     cancel: 'Abbrechen',
     close: 'Schließen',
     deleting: 'Lösche...',
-    copied: 'Kopiert',
+    copied: 'In die Zwischenablage kopiert',
   },
   app: {
     paletteHint: 'Tipp: Strg+K öffnet die Befehlspalette',

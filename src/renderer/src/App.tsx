@@ -10,6 +10,7 @@ import { ResourceDetail } from './components/ResourceDetail'
 import { ResourceTable } from './components/ResourceTable'
 import { Sidebar } from './components/Sidebar'
 import { StatusBar } from './components/StatusBar'
+import { Toasts } from './components/Toasts'
 import { TooltipProvider } from './components/ui/tooltip'
 import { dismissPaletteHint, paletteHintSeen, updateSettings } from './lib/settings'
 import { useI18nStore, useT } from './store/i18n'
@@ -103,6 +104,7 @@ export default function App() {
           )}
         </div>
         <StatusBar />
+        <Toasts />
         <CommandPalette contexts={contexts} />
       </div>
     </TooltipProvider>
