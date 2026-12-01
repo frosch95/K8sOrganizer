@@ -1,13 +1,26 @@
 import { isCrKey } from '@shared/cr'
 import type { ResourceQuery } from '@shared/ipc'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ChevronDown, Inbox, Loader2, Plus, RotateCw, Search, Trash2, X } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import {
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
+  ChevronDown,
+  Columns3,
+  Inbox,
+  Loader2,
+  Plus,
+  RotateCw,
+  Search,
+  Trash2,
+  X,
+} from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { stringify as stringifyYaml } from 'yaml'
+import { type Column, columnsFor, compareSort, type K8sObject } from '../lib/columns'
 import { filterResources } from '../lib/filter'
 import { useT } from '../store/i18n'
 import { tabKey, useUiStore } from '../store/ui'
-import { Badge } from './ui/badge'
 import { Button } from './ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog'
 import {
@@ -36,403 +49,18 @@ const CLUSTER_SCOPED_TYPES: ReadonlySet<string> = new Set([
   'certificatesigningrequests',
 ])
 
-interface K8sObject {
-  metadata?: { name?: string; namespace?: string; creationTimestamp?: string }
-  status?: Record<string, unknown>
-  spec?: Record<string, unknown>
-}
-
-type BadgeVariant = 'ok' | 'warn' | 'error' | 'info' | 'neutral'
-
-function statusBadge(
-  resourceType: string,
-  item: K8sObject,
-): { variant: BadgeVariant; label: string } {
-  if (resourceType === 'pods') {
-    const phase = (item.status as { phase?: string } | undefined)?.phase ?? 'Unknown'
-    if (phase === 'Running') return { variant: 'ok', label: phase }
-    if (phase === 'Pending') return { variant: 'warn', label: phase }
-    if (phase === 'Failed') return { variant: 'error', label: phase }
-    return { variant: 'info', label: phase }
-  }
-  if (
-    resourceType === 'deployments' ||
-    resourceType === 'replicasets' ||
-    resourceType === 'statefulsets' ||
-    resourceType === 'replicationcontrollers'
-  ) {
-    const s = item.status ?? {}
-    const ready = Number(s.readyReplicas ?? 0)
-    const replicas = Number(s.replicas ?? 0)
-    if (replicas > 0 && ready === replicas) return { variant: 'ok', label: 'Ready' }
-    return { variant: 'warn', label: ready > 0 ? 'Progressing' : 'Unavailable' }
-  }
-  if (resourceType === 'daemonsets') {
-    const s = item.status ?? {}
-    const ready = Number(s.numberReady ?? 0)
-    const desired = Number(s.desiredNumberScheduled ?? 0)
-    if (desired > 0 && ready === desired) return { variant: 'ok', label: 'Ready' }
-    return { variant: 'warn', label: ready > 0 ? 'Progressing' : 'Unavailable' }
-  }
-  if (resourceType === 'jobs') {
-    const conditions =
-      (item.status as { conditions?: { type: string; status: string }[] } | undefined)
-        ?.conditions ?? []
-    if (conditions.some((c) => c.type === 'Complete' && c.status === 'True')) {
-      return { variant: 'ok', label: 'Complete' }
-    }
-    if (conditions.some((c) => c.type === 'Failed' && c.status === 'True')) {
-      return { variant: 'error', label: 'Failed' }
-    }
-    const active = Number((item.status as { active?: number } | undefined)?.active ?? 0)
-    if (active > 0) return { variant: 'info', label: 'Active' }
-    return { variant: 'warn', label: 'Pending' }
-  }
-  if (resourceType === 'services') {
-    return { variant: 'ok', label: 'Active' }
-  }
-  if (resourceType === 'persistentvolumeclaims') {
-    const phase = (item.status as { phase?: string } | undefined)?.phase ?? 'Unknown'
-    if (phase === 'Bound') return { variant: 'ok', label: phase }
-    if (phase === 'Pending') return { variant: 'warn', label: phase }
-    return { variant: 'info', label: phase }
-  }
-  if (resourceType === 'nodes') {
-    const ready = (
-      item.status as { conditions?: { type: string; status: string }[] } | undefined
-    )?.conditions?.find((c) => c.type === 'Ready')
-    return ready?.status === 'True'
-      ? { variant: 'ok', label: 'Ready' }
-      : { variant: 'error', label: 'NotReady' }
-  }
-  if (resourceType === 'persistentvolumes') {
-    const phase = (item.status as { phase?: string } | undefined)?.phase ?? 'Unknown'
-    if (phase === 'Bound') return { variant: 'ok', label: phase }
-    if (phase === 'Available') return { variant: 'info', label: phase }
-    if (phase === 'Failed') return { variant: 'error', label: phase }
-    return { variant: 'warn', label: phase }
-  }
-  if (resourceType === 'certificatesigningrequests') {
-    const conditions =
-      (item.status as { conditions?: { type: string; status: string }[] } | undefined)
-        ?.conditions ?? []
-    if (conditions.some((c) => c.type === 'Approved' && c.status === 'True')) {
-      return { variant: 'ok', label: 'Approved' }
-    }
-    if (conditions.some((c) => c.type === 'Denied' && c.status === 'True')) {
-      return { variant: 'error', label: 'Denied' }
-    }
-    return { variant: 'warn', label: 'Pending' }
-  }
-  if (resourceType === 'namespaces') {
-    const phase = (item.status as { phase?: string } | undefined)?.phase ?? 'Unknown'
-    return phase === 'Active' ? { variant: 'ok', label: phase } : { variant: 'warn', label: phase }
-  }
-  return { variant: 'neutral', label: '—' }
-}
-
-function columnsFor(resourceType: string): string[] {
-  switch (resourceType) {
-    case 'pods':
-      return ['Name', 'Namespace', 'Status', 'Node', 'Age']
-    case 'deployments':
-      return ['Name', 'Namespace', 'Ready', 'Up-to-date', 'Available', 'Status', 'Age']
-    case 'replicasets':
-      return ['Name', 'Namespace', 'Ready', 'Available', 'Status', 'Age']
-    case 'daemonsets':
-      return ['Name', 'Namespace', 'Desired', 'Ready', 'Available', 'Status', 'Age']
-    case 'statefulsets':
-    case 'replicationcontrollers':
-      return ['Name', 'Namespace', 'Ready', 'Available', 'Status', 'Age']
-    case 'jobs':
-      return ['Name', 'Namespace', 'Completions', 'Status', 'Age']
-    case 'cronjobs':
-      return ['Name', 'Namespace', 'Schedule', 'Suspend', 'Active', 'Last Schedule', 'Age']
-    case 'ingresses':
-      return ['Name', 'Namespace', 'Class', 'Hosts', 'Address', 'Age']
-    case 'networkpolicies':
-      return ['Name', 'Namespace', 'Pod Selector', 'Age']
-    case 'endpoints':
-      return ['Name', 'Namespace', 'Endpoints', 'Ports', 'Age']
-    case 'serviceaccounts':
-      return ['Name', 'Namespace', 'Secrets', 'Age']
-    case 'persistentvolumes':
-      return ['Name', 'Capacity', 'Access Modes', 'Status', 'Claim', 'Age']
-    case 'storageclasses':
-      return ['Name', 'Provisioner', 'Reclaim Policy', 'Volume Binding Mode', 'Age']
-    case 'resourcequotas':
-    case 'limitranges':
-    case 'roles':
-    case 'rolebindings':
-      return ['Name', 'Namespace', 'Age']
-    case 'clusterroles':
-    case 'clusterrolebindings':
-      return ['Name', 'Age']
-    case 'horizontalpodautoscalers':
-      return ['Name', 'Namespace', 'Reference', 'MinPods', 'MaxPods', 'Replicas', 'Age']
-    case 'poddisruptionbudgets':
-      return ['Name', 'Namespace', 'Min Available', 'Max Unavailable', 'Allowed Disruptions', 'Age']
-    case 'customresourcedefinitions':
-      return ['Name', 'Group', 'Versions', 'Age']
-    case 'certificatesigningrequests':
-      return ['Name', 'Signer', 'Status', 'Age']
-    case 'services':
-      return ['Name', 'Namespace', 'Type', 'Cluster IP', 'Ports', 'Status', 'Age']
-    case 'nodes':
-      return ['Name', 'Status', 'Roles', 'Version', 'Age']
-    case 'namespaces':
-      return ['Name', 'Status', 'Age']
-    default:
-      return ['Name', 'Namespace', 'Status', 'Age']
-  }
-}
-
-function rowFor(resourceType: string, item: K8sObject): string[] {
-  const name = item.metadata?.name ?? ''
-  const ns = item.metadata?.namespace ?? '-'
-  const age = item.metadata?.creationTimestamp
-    ? `${String(
-        Math.floor((Date.now() - new Date(item.metadata.creationTimestamp).getTime()) / 60000),
-      )}m`
-    : '-'
-  switch (resourceType) {
-    case 'pods': {
-      const node = (item.spec as { nodeName?: string } | undefined)?.nodeName ?? '-'
-      return [name, ns, 'STATUS', node, age]
-    }
-    case 'deployments': {
-      const s = item.status ?? {}
-      return [
-        name,
-        ns,
-        `${s.readyReplicas ?? 0}/${s.replicas ?? 0}`,
-        String(s.updatedReplicas ?? 0),
-        String(s.availableReplicas ?? 0),
-        'STATUS',
-        age,
-      ]
-    }
-    case 'replicasets': {
-      const s = item.status ?? {}
-      return [
-        name,
-        ns,
-        `${s.readyReplicas ?? 0}/${s.replicas ?? 0}`,
-        String(s.availableReplicas ?? 0),
-        'STATUS',
-        age,
-      ]
-    }
-    case 'statefulsets':
-    case 'replicationcontrollers': {
-      const s = item.status ?? {}
-      return [
-        name,
-        ns,
-        `${s.readyReplicas ?? 0}/${s.replicas ?? 0}`,
-        String(s.availableReplicas ?? 0),
-        'STATUS',
-        age,
-      ]
-    }
-    case 'jobs': {
-      const s = item.status ?? {}
-      const completions = (item.spec as { completions?: number } | undefined)?.completions ?? 1
-      return [name, ns, `${s.succeeded ?? 0}/${completions}`, 'STATUS', age]
-    }
-    case 'cronjobs': {
-      const spec = item.spec ?? {}
-      const s = item.status ?? {}
-      const active = (s.active as unknown[] | undefined)?.length ?? 0
-      const lastSchedule = (s.lastScheduleTime as string | undefined)
-        ? new Date(s.lastScheduleTime as string).toLocaleString()
-        : '-'
-      return [
-        name,
-        ns,
-        String(spec.schedule ?? '-'),
-        spec.suspend ? 'True' : 'False',
-        String(active),
-        lastSchedule,
-        age,
-      ]
-    }
-    case 'ingresses': {
-      const spec = item.spec ?? {}
-      const rules = (spec.rules as { host?: string }[] | undefined) ?? []
-      const lb =
-        (
-          item.status as
-            | { loadBalancer?: { ingress?: { hostname?: string; ip?: string }[] } }
-            | undefined
-        )?.loadBalancer?.ingress ?? []
-      const address =
-        lb
-          .map((i) => i.hostname ?? i.ip ?? '')
-          .filter(Boolean)
-          .join(',') || '-'
-      return [
-        name,
-        ns,
-        String(spec.ingressClassName ?? '-'),
-        rules.map((r) => r.host ?? '*').join(',') || '*',
-        address,
-        age,
-      ]
-    }
-    case 'networkpolicies': {
-      const spec = item.spec ?? {}
-      const labels =
-        (spec.podSelector as { matchLabels?: Record<string, string> } | undefined)?.matchLabels ??
-        {}
-      const selector = Object.entries(labels)
-        .map(([k, v]) => `${k}=${v}`)
-        .join(',')
-      return [name, ns, selector || '<all>', age]
-    }
-    case 'endpoints': {
-      const subsets = (item.status as { subsets?: unknown[] } | undefined)?.subsets ?? []
-      const addresses: string[] = []
-      const ports: string[] = []
-      for (const subset of subsets) {
-        const s = subset as {
-          addresses?: { ip?: string }[]
-          ports?: { port?: number; protocol?: string }[]
-        }
-        for (const a of s.addresses ?? []) if (a.ip) addresses.push(a.ip)
-        for (const p of s.ports ?? []) if (p.port) ports.push(`${p.port}/${p.protocol ?? 'TCP'}`)
-      }
-      return [name, ns, addresses.join(',') || '<none>', ports.join(',') || '-', age]
-    }
-    case 'serviceaccounts': {
-      const secrets = (item.status as { secrets?: unknown[] } | undefined)?.secrets ?? []
-      return [name, ns, String(secrets.length), age]
-    }
-    case 'persistentvolumes': {
-      const spec = item.spec ?? {}
-      const capacity = (spec.capacity as Record<string, string> | undefined)?.storage ?? '-'
-      const modes = (spec.accessModes as string[] | undefined)?.join(',') ?? '-'
-      const claim = (spec.claimRef as { name?: string } | undefined)?.name ?? '-'
-      return [name, capacity, modes, 'STATUS', claim, age]
-    }
-    case 'storageclasses': {
-      const spec = item.spec ?? {}
-      return [
-        name,
-        String(spec.provisioner ?? '-'),
-        String(spec.reclaimPolicy ?? '-'),
-        String(spec.volumeBindingMode ?? '-'),
-        age,
-      ]
-    }
-    case 'resourcequotas':
-    case 'limitranges':
-    case 'roles':
-    case 'rolebindings': {
-      return [name, ns, age]
-    }
-    case 'clusterroles':
-    case 'clusterrolebindings': {
-      return [name, age]
-    }
-    case 'horizontalpodautoscalers': {
-      const spec = item.spec ?? {}
-      const target = spec.scaleTargetRef as { kind?: string; name?: string } | undefined
-      const s = item.status ?? {}
-      return [
-        name,
-        ns,
-        target ? `${target.kind}/${target.name}` : '-',
-        String(spec.minReplicas ?? 1),
-        String(spec.maxReplicas ?? 1),
-        String(s.currentReplicas ?? 0),
-        age,
-      ]
-    }
-    case 'poddisruptionbudgets': {
-      const spec = item.spec ?? {}
-      const s = item.status ?? {}
-      return [
-        name,
-        ns,
-        String(spec.minAvailable ?? '-'),
-        String(spec.maxUnavailable ?? '-'),
-        String(s.disruptionsAllowed ?? 0),
-        age,
-      ]
-    }
-    case 'customresourcedefinitions': {
-      const spec = item.spec ?? {}
-      const versions = (spec.versions as { name?: string }[] | undefined) ?? []
-      return [
-        name,
-        String(spec.group ?? '-'),
-        versions.map((v) => v.name ?? '').join(',') || '-',
-        age,
-      ]
-    }
-    case 'certificatesigningrequests': {
-      const spec = item.spec ?? {}
-      return [name, String(spec.signerName ?? '-'), 'STATUS', age]
-    }
-    case 'daemonsets': {
-      const s = item.status ?? {}
-      return [
-        name,
-        ns,
-        String(s.desiredNumberScheduled ?? 0),
-        String(s.numberReady ?? 0),
-        String(s.numberAvailable ?? 0),
-        'STATUS',
-        age,
-      ]
-    }
-    case 'services': {
-      const s = item.spec ?? {}
-      return [
-        name,
-        ns,
-        String(s.type ?? 'ClusterIP'),
-        String(s.clusterIP ?? '-'),
-        String(s.ports ?? '-'),
-        'STATUS',
-        age,
-      ]
-    }
-    case 'nodes': {
-      const roles = (item.metadata as { labels?: Record<string, string> } | undefined)?.labels ?? {}
-      return [
-        name,
-        'STATUS',
-        Object.keys(roles)
-          .filter((k) => k.startsWith('node-role.kubernetes.io/'))
-          .join(',') || '-',
-        (item.status as { nodeInfo?: { kubeletVersion?: string } } | undefined)?.nodeInfo
-          ?.kubeletVersion ?? '-',
-        age,
-      ]
-    }
-    case 'namespaces': {
-      return [name, 'STATUS', age]
-    }
-    default:
-      return [name, ns, 'STATUS', age]
-  }
-}
+type SortState = { id: string; dir: 'asc' | 'desc' } | null
 
 export function ResourceTable() {
   const t = useT()
-  const {
-    connection,
-    selectedResourceType,
-    activeTab,
-    openResource,
-    startDraft,
-    crds,
-  } = useUiStore()
+  const { connection, selectedResourceType, activeTab, openResource, startDraft, crds } =
+    useUiStore()
   const queryClient = useQueryClient()
   const [search, setSearch] = useState('')
   const [namespaceFilter, setNamespaceFilter] = useState<string[]>([])
+  const [sort, setSort] = useState<SortState>(null)
+  // Per-column visibility overrides; optional columns start hidden.
+  const [colOverride, setColOverride] = useState<Record<string, boolean>>({})
   const rowRefs = useRef(new Map<string, HTMLTableRowElement>())
   // Keyboard cursor for arrow-key navigation through the rows.
   const [cursor, setCursor] = useState<number | null>(null)
@@ -471,13 +99,15 @@ export function ResourceTable() {
     enabled: !!connection,
   })
 
-  // Filters are per resource type: reset them when the view changes
+  // Filters/sort/columns are per resource type: reset them when the view changes
   // (state adjustment during render, per React's recommended pattern).
   const [lastResourceType, setLastResourceType] = useState(selectedResourceType)
   if (lastResourceType !== selectedResourceType) {
     setLastResourceType(selectedResourceType)
     setSearch('')
     setNamespaceFilter([])
+    setSort(null)
+    setColOverride({})
     setCursor(null)
     setSelected(new Set())
     lastSelectedIdx.current = null
@@ -491,7 +121,6 @@ export function ResourceTable() {
     window.k8sorganizer.startWatch(query)
     const off = window.k8sorganizer.onResourcesChanged((payload) => {
       if (payload.resourceType !== selectedResourceType) return
-      // TanStack Query cache is updated via queryClient in App; here we just trigger refetch
       window.dispatchEvent(new CustomEvent('k8s:refresh'))
       if (payload.resourceType === 'namespaces') {
         queryClient.invalidateQueries({ queryKey: ['namespaces'] })
@@ -519,8 +148,40 @@ export function ResourceTable() {
     [items, search, namespaceFilter],
   )
 
-  const rowKey = (item: K8sObject) =>
-    `${item.metadata?.namespace ?? ''}/${item.metadata?.name ?? ''}`
+  const allColumns: Column[] = useMemo(
+    () => columnsFor(selectedResourceType),
+    [selectedResourceType],
+  )
+  const visibleCols = useMemo(
+    () => allColumns.filter((c) => colOverride[c.id] ?? !c.optional),
+    [allColumns, colOverride],
+  )
+  const toggleColumn = (id: string) =>
+    setColOverride((prev) => {
+      const current = prev[id] ?? !(allColumns.find((c) => c.id === id)?.optional ?? false)
+      return { ...prev, [id]: !current }
+    })
+
+  // Sorting applies to the filtered rows, using each column's sort key.
+  const rows = useMemo(() => {
+    if (!sort) return filtered
+    const col = allColumns.find((c) => c.id === sort.id)
+    if (!col) return filtered
+    const dir = sort.dir === 'asc' ? 1 : -1
+    return [...filtered].sort((a, b) => compareSort(col.sort(a), col.sort(b)) * dir)
+  }, [filtered, sort, allColumns])
+
+  const cycleSort = (id: string) =>
+    setSort((prev) => {
+      if (prev?.id !== id) return { id, dir: 'asc' }
+      if (prev.dir === 'asc') return { id, dir: 'desc' }
+      return null
+    })
+
+  const rowKey = useCallback(
+    (item: K8sObject) => `${item.metadata?.namespace ?? ''}/${item.metadata?.name ?? ''}`,
+    [],
+  )
 
   // Drop selections for resources that no longer exist after a watch update.
   useEffect(() => {
@@ -529,7 +190,7 @@ export function ResourceTable() {
       const next = new Set([...prev].filter((k) => present.has(k)))
       return next.size === prev.size ? prev : next
     })
-  }, [filtered])
+  }, [filtered, rowKey])
 
   const toggleRow = (key: string) =>
     setSelected((prev) => {
@@ -543,19 +204,14 @@ export function ResourceTable() {
     filtered.length > 0 && filtered.every((item) => selected.has(rowKey(item)))
 
   const toggleSelectAll = () =>
-    setSelected((prev) => {
+    setSelected(() => {
       if (allFilteredSelected) return new Set()
       return new Set(filtered.map(rowKey))
     })
 
   const selectedItems = filtered.filter((item) => selected.has(rowKey(item)))
 
-  const SCALABLE = new Set([
-    'deployments',
-    'replicasets',
-    'statefulsets',
-    'replicationcontrollers',
-  ])
+  const SCALABLE = new Set(['deployments', 'replicasets', 'statefulsets', 'replicationcontrollers'])
   const RESTARTABLE = new Set(['deployments', 'statefulsets', 'daemonsets'])
   const canScale = SCALABLE.has(selectedResourceType)
   const canRestart = RESTARTABLE.has(selectedResourceType)
@@ -636,44 +292,42 @@ export function ResourceTable() {
   // Keep the cursor row scrolled into view.
   useEffect(() => {
     if (cursor === null) return
-    const item = filtered[cursor]
+    const item = rows[cursor]
     if (!item) return
-    const key = `${item.metadata?.namespace ?? ''}/${item.metadata?.name ?? ''}`
-    rowRefs.current.get(key)?.scrollIntoView({ block: 'nearest' })
-  }, [cursor, filtered])
+    rowRefs.current.get(rowKey(item))?.scrollIntoView({ block: 'nearest' })
+  }, [cursor, rows, rowKey])
 
   const onTableKeyDown = (e: React.KeyboardEvent) => {
-    if (filtered.length === 0) return
+    if (rows.length === 0) return
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault()
       setCursor((c) => {
-        const next = e.key === 'ArrowDown' ? (c ?? -1) + 1 : (c ?? filtered.length) - 1
-        const clamped = Math.max(0, Math.min(filtered.length - 1, next))
+        const next = e.key === 'ArrowDown' ? (c ?? -1) + 1 : (c ?? rows.length) - 1
+        const clamped = Math.max(0, Math.min(rows.length - 1, next))
         // Shift+Arrow extends selection as a range from the last anchor.
         if (e.shiftKey) {
           const anchor = lastSelectedIdx.current ?? c ?? 0
           const [lo, hi] = anchor <= clamped ? [anchor, clamped] : [clamped, anchor]
           setSelected((prev) => {
             const nextSel = new Set(prev)
-            for (let i = lo; i <= hi; i++) nextSel.add(rowKey(filtered[i]))
+            for (let i = lo; i <= hi; i++) nextSel.add(rowKey(rows[i]))
             return nextSel
           })
         }
         lastSelectedIdx.current = clamped
         return clamped
       })
-    } else if (e.key === ' ' && cursor !== null && filtered[cursor]) {
+    } else if (e.key === ' ' && cursor !== null && rows[cursor]) {
       e.preventDefault()
-      const key = rowKey(filtered[cursor])
+      const key = rowKey(rows[cursor])
       lastSelectedIdx.current = cursor
       toggleRow(key)
-    } else if (e.key === 'Enter' && cursor !== null && filtered[cursor]) {
-      const item = filtered[cursor]
+    } else if (e.key === 'Enter' && cursor !== null && rows[cursor]) {
+      const item = rows[cursor]
       openResource({ namespace: item.metadata?.namespace, name: item.metadata?.name ?? '' })
     }
   }
 
-  const columns = columnsFor(selectedResourceType)
   // Custom resources are cluster-scoped when their CRD says so.
   const activeCrd = isCrKey(selectedResourceType)
     ? crds.find((c) => c.key === selectedResourceType)
@@ -779,6 +433,32 @@ export function ResourceTable() {
             </DropdownMenuContent>
           </DropdownMenu>
         )}
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              variant="secondary"
+              size="md"
+              aria-label={t('table.columns')}
+              className="gap-1.5 px-2.5 font-normal"
+            >
+              <Columns3 className="h-3.5 w-3.5 text-ink-2" />
+              {t('table.columns')}
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent>
+            <DropdownMenuLabel>{t('table.columns')}</DropdownMenuLabel>
+            <DropdownMenuSeparator />
+            {allColumns.map((c) => (
+              <DropdownMenuCheckboxItem
+                key={c.id}
+                checked={colOverride[c.id] ?? !c.optional}
+                onCheckedChange={() => toggleColumn(c.id)}
+              >
+                {c.label}
+              </DropdownMenuCheckboxItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
         <span className="ml-auto text-xs text-ink-2 tabular">
           {filtered.length === items.length
             ? t('table.items', { count: items.length })
@@ -840,7 +520,10 @@ export function ResourceTable() {
           {bulkRunning && bulkProgress
             ? t('table.bulkProgress', { done: bulkProgress.done, total: bulkProgress.total })
             : bulkResult
-              ? t('table.bulkResult', { ok: bulkResult.ok, total: bulkResult.ok + bulkResult.failed })
+              ? t('table.bulkResult', {
+                  ok: bulkResult.ok,
+                  total: bulkResult.ok + bulkResult.failed,
+                })
               : null}
         </div>
       )}
@@ -849,7 +532,12 @@ export function ResourceTable() {
           <ErrorMessage message={bulkError} />
         </div>
       )}
-      {isLoading && (<p className="flex items-center gap-2 p-4 text-xs text-ink-2"><Loader2 className="h-3.5 w-3.5 animate-spin" />{t('common.loading')}</p>)}
+      {isLoading && (
+        <p className="flex items-center gap-2 p-4 text-xs text-ink-2">
+          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+          {t('common.loading')}
+        </p>
+      )}
       {error && (
         <div className="flex items-center gap-2 p-4">
           <ErrorMessage message={(error as Error).message} />
@@ -887,16 +575,42 @@ export function ResourceTable() {
                     className="h-3.5 w-3.5 cursor-pointer accent-accent"
                   />
                 </TableHead>
-                {columns.map((c) => (
-                  <TableHead key={c}>{c}</TableHead>
-                ))}
+                {visibleCols.map((c) => {
+                  const active = sort?.id === c.id
+                  const Icon = active ? (sort?.dir === 'asc' ? ArrowUp : ArrowDown) : ArrowUpDown
+                  return (
+                    <TableHead
+                      key={c.id}
+                      aria-sort={
+                        active ? (sort?.dir === 'asc' ? 'ascending' : 'descending') : 'none'
+                      }
+                    >
+                      <button
+                        type="button"
+                        onClick={() => cycleSort(c.id)}
+                        aria-label={t('table.sortBy', { column: c.label })}
+                        title={
+                          active
+                            ? sort?.dir === 'asc'
+                              ? t('table.sortDesc')
+                              : t('table.clearSort')
+                            : t('table.sortAsc')
+                        }
+                        className={`flex cursor-pointer items-center gap-1 uppercase tracking-wide ${active ? 'text-ink' : 'text-ink-3 hover:text-ink-2'}`}
+                      >
+                        {c.label}
+                        <Icon
+                          className={`h-3 w-3 shrink-0 ${active ? 'text-accent' : 'opacity-50'}`}
+                        />
+                      </button>
+                    </TableHead>
+                  )
+                })}
               </tr>
             </TableHeader>
             <TableBody>
-              {filtered.map((item, i) => {
-                const row = rowFor(selectedResourceType, item)
-                const status = statusBadge(selectedResourceType, item)
-                const key = `${item.metadata?.namespace ?? ''}/${item.metadata?.name ?? ''}`
+              {rows.map((item, i) => {
+                const key = rowKey(item)
                 const isActiveTab = activeTab !== null && tabKey(activeTab) === key
                 return (
                   <TableRow
@@ -924,16 +638,12 @@ export function ResourceTable() {
                         className="h-3.5 w-3.5 cursor-pointer accent-accent"
                       />
                     </TableCell>
-                    {row.map((cell, i) => (
+                    {visibleCols.map((c, ci) => (
                       <TableCell
-                        key={columns[i]}
-                        className={i === 0 && isActiveTab ? 'active-bar' : undefined}
+                        key={c.id}
+                        className={`${ci === 0 && isActiveTab ? 'active-bar' : ''} ${ci === 0 ? 'max-w-72 truncate' : ''}`}
                       >
-                        {cell === 'STATUS' ? (
-                          <Badge variant={status.variant}>{status.label}</Badge>
-                        ) : (
-                          cell
-                        )}
+                        {c.cell(item)}
                       </TableCell>
                     ))}
                   </TableRow>
