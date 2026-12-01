@@ -1,4 +1,4 @@
-import { LOCALE_STORAGE_KEY, resolveInitialLocale, type Locale } from './i18n'
+import { LOCALE_STORAGE_KEY, type Locale, resolveInitialLocale } from './i18n'
 import { resolveInitialTheme, THEME_STORAGE_KEY, type Theme } from './theme'
 
 /**
@@ -15,7 +15,18 @@ export interface Settings {
   locale: Locale
   /** Detail panel width in px; null = never resized by the user. */
   detailWidth: number | null
+  /** Per-resource-type table view settings (sort + visible columns). */
+  table: Record<string, TableViewState>
 }
+
+/** Persisted table view for one resource type. */
+export interface TableViewState {
+  sort: { id: string; dir: 'asc' | 'desc' } | null
+  /** Column-id -> visible override; absent means the column's default. */
+  columns: Record<string, boolean>
+}
+
+export const EMPTY_TABLE_STATE: TableViewState = { sort: null, columns: {} }
 
 export interface LegacySettings {
   theme: string | null
@@ -27,6 +38,34 @@ export interface LegacySettings {
  * Pure settings resolution: the unified JSON key wins; missing or invalid
  * values fall back to the legacy keys and then to the system defaults.
  */
+function sanitizeSort(v: unknown): TableViewState['sort'] {
+  if (v && typeof v === 'object') {
+    const o = v as Record<string, unknown>
+    if (typeof o.id === 'string' && (o.dir === 'asc' || o.dir === 'desc')) {
+      return { id: o.id, dir: o.dir }
+    }
+  }
+  return null
+}
+
+/** Keeps only well-formed per-type table states from untrusted JSON. */
+function sanitizeTable(v: unknown): Record<string, TableViewState> {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return {}
+  const out: Record<string, TableViewState> = {}
+  for (const [key, val] of Object.entries(v as Record<string, unknown>)) {
+    if (!val || typeof val !== 'object' || Array.isArray(val)) continue
+    const o = val as Record<string, unknown>
+    const columns: Record<string, boolean> = {}
+    if (o.columns && typeof o.columns === 'object' && !Array.isArray(o.columns)) {
+      for (const [ck, cv] of Object.entries(o.columns as Record<string, unknown>)) {
+        if (typeof cv === 'boolean') columns[ck] = cv
+      }
+    }
+    out[key] = { sort: sanitizeSort(o.sort), columns }
+  }
+  return out
+}
+
 export function parseSettings(
   raw: string | null,
   legacy: LegacySettings,
@@ -56,7 +95,8 @@ export function parseSettings(
       : Number.isFinite(legacyWidth) && legacy.detailWidth !== null
         ? legacyWidth
         : null
-  return { theme, locale, detailWidth }
+  const table = sanitizeTable(parsed.table)
+  return { theme, locale, detailWidth, table }
 }
 
 export function serializeSettings(s: Settings): string {
@@ -86,4 +126,15 @@ export function updateSettings(patch: Partial<Settings>): Settings {
   const next = { ...loadSettings(), ...patch }
   saveSettings(next)
   return next
+}
+
+/** Reads the persisted table view for one resource type (defaults when absent). */
+export function getTableState(resourceType: string): TableViewState {
+  return loadSettings().table[resourceType] ?? EMPTY_TABLE_STATE
+}
+
+/** Persists the table view for one resource type immediately. */
+export function setTableState(resourceType: string, state: TableViewState): void {
+  const s = loadSettings()
+  updateSettings({ table: { ...s.table, [resourceType]: state } })
 }

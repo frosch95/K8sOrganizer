@@ -19,6 +19,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { stringify as stringifyYaml } from 'yaml'
 import { type Column, columnsFor, compareSort, type K8sObject } from '../lib/columns'
 import { filterResources } from '../lib/filter'
+import { getTableState, setTableState, type TableViewState } from '../lib/settings'
 import { useT } from '../store/i18n'
 import { tabKey, useUiStore } from '../store/ui'
 import { Button } from './ui/button'
@@ -49,7 +50,7 @@ const CLUSTER_SCOPED_TYPES: ReadonlySet<string> = new Set([
   'certificatesigningrequests',
 ])
 
-type SortState = { id: string; dir: 'asc' | 'desc' } | null
+type SortState = TableViewState['sort']
 
 export function ResourceTable() {
   const t = useT()
@@ -58,9 +59,12 @@ export function ResourceTable() {
   const queryClient = useQueryClient()
   const [search, setSearch] = useState('')
   const [namespaceFilter, setNamespaceFilter] = useState<string[]>([])
-  const [sort, setSort] = useState<SortState>(null)
+  // Sort + visible-column overrides are persisted per resource type.
+  const [sort, setSort] = useState<SortState>(() => getTableState(selectedResourceType).sort)
   // Per-column visibility overrides; optional columns start hidden.
-  const [colOverride, setColOverride] = useState<Record<string, boolean>>({})
+  const [colOverride, setColOverride] = useState<Record<string, boolean>>(
+    () => getTableState(selectedResourceType).columns,
+  )
   const rowRefs = useRef(new Map<string, HTMLTableRowElement>())
   // Keyboard cursor for arrow-key navigation through the rows.
   const [cursor, setCursor] = useState<number | null>(null)
@@ -106,12 +110,19 @@ export function ResourceTable() {
     setLastResourceType(selectedResourceType)
     setSearch('')
     setNamespaceFilter([])
-    setSort(null)
-    setColOverride({})
+    // Restore the persisted sort + column layout for the newly selected type.
+    const persisted = getTableState(selectedResourceType)
+    setSort(persisted.sort)
+    setColOverride(persisted.columns)
     setCursor(null)
     setSelected(new Set())
     lastSelectedIdx.current = null
   }
+
+  // Persist sort + column layout for this resource type across restarts.
+  useEffect(() => {
+    setTableState(selectedResourceType, { sort, columns: colOverride })
+  }, [selectedResourceType, sort, colOverride])
 
   const toggleNamespace = (ns: string) =>
     setNamespaceFilter((prev) => (prev.includes(ns) ? prev.filter((n) => n !== ns) : [...prev, ns]))
