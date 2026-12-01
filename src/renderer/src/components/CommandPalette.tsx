@@ -60,8 +60,8 @@ export function CommandPalette({ contexts }: { contexts: KubeContextInfo[] }) {
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogContent hideClose className="top-[15%] w-[480px] translate-y-0 overflow-hidden p-0">
-        <Command>
-          <CommandInput placeholder={t('palette.placeholder')} />
+        <Command loop>
+          <CommandInput autoFocus placeholder={t('palette.placeholder')} />
           <CommandList>
             <CommandEmpty>{t('palette.noResults')}</CommandEmpty>
             <CommandGroup heading={t('palette.navigate')}>
@@ -114,9 +114,8 @@ export function CommandPalette({ contexts }: { contexts: KubeContextInfo[] }) {
                 <CommandItem
                   key={key}
                   value={`shortcut ${keys}`}
-                  onSelect={() => setOpen(false)}
+                  disabled
                   className="cursor-default opacity-70"
-                  aria-disabled="true"
                 >
                   <span className="font-mono text-[11px] text-ink-2">{keys}</span>
                   <span className="ml-2">{t(key as never)}</span>
