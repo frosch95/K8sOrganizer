@@ -28,11 +28,18 @@ export const CommandInput = forwardRef<
   )
 })
 CommandInput.displayName = 'CommandInput'
-export function CommandList({ className, ...props }: ComponentProps<typeof CommandPrimitive.List>) {
-  return (
-    <CommandPrimitive.List className={cn('max-h-72 overflow-auto p-1', className)} {...props} />
-  )
-}
+export const CommandList = forwardRef<HTMLDivElement, ComponentProps<typeof CommandPrimitive.List>>(
+  ({ className, ...props }, ref) => {
+    return (
+      <CommandPrimitive.List
+        ref={ref}
+        className={cn('max-h-72 overflow-auto p-1', className)}
+        {...props}
+      />
+    )
+  },
+)
+CommandList.displayName = 'CommandList'
 export function CommandEmpty({
   className,
   ...props
