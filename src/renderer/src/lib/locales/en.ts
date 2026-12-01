@@ -24,6 +24,10 @@ export const en = {
   sidebar: {
     clusters: 'Clusters',
     noContexts: 'No contexts found in ~/.kube/config',
+    selectCluster: 'Select cluster...',
+    filterContexts: 'Filter contexts...',
+    noMatchingContexts: 'No matching contexts',
+    nContexts: '{count} contexts',
     current: 'current',
     connecting: 'Connecting...',
     connectFailed: 'Connection failed',

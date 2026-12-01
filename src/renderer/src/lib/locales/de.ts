@@ -12,11 +12,15 @@ export const de: Messages = {
     forbidden: 'Zugriff verweigert — deine RBAC-Rolle erlaubt diese Aktion nicht.',
     forbiddenReason: 'Zugriff verweigert: {reason}',
     notFound: 'Ressource nicht gefunden — möglicherweise bereits gelöscht.',
-    conflict: 'Konflikt — die Ressource wurde von jemand anderem geändert. Aktualisiere und versuche es erneut.',
+    conflict:
+      'Konflikt — die Ressource wurde von jemand anderem geändert. Aktualisiere und versuche es erneut.',
     invalid: 'Ungültige Anfrage — prüfe das YAML auf Fehler.',
-    unauthorized: 'Nicht autorisiert — die Anmeldedaten sind möglicherweise abgelaufen. Neu verbinden.',
-    unavailable: 'Cluster nicht verfügbar — der API-Server ist möglicherweise down oder nicht erreichbar.',
-    serverError: 'Der Cluster hat einen Serverfehler zurückgegeben. Versuche es erneut oder prüfe den Cluster-Zustand.',
+    unauthorized:
+      'Nicht autorisiert — die Anmeldedaten sind möglicherweise abgelaufen. Neu verbinden.',
+    unavailable:
+      'Cluster nicht verfügbar — der API-Server ist möglicherweise down oder nicht erreichbar.',
+    serverError:
+      'Der Cluster hat einen Serverfehler zurückgegeben. Versuche es erneut oder prüfe den Cluster-Zustand.',
     timeout: 'Zeitüberschreitung — der Cluster hat nicht rechtzeitig geantwortet.',
     network: 'Cluster nicht erreichbar — prüfe Verbindung und Server-URL im kubeconfig.',
     unknown: 'Etwas ist schiefgegangen.',
@@ -26,6 +30,10 @@ export const de: Messages = {
   sidebar: {
     clusters: 'Cluster',
     noContexts: 'Keine Kontexte in ~/.kube/config gefunden',
+    selectCluster: 'Cluster wählen...',
+    filterContexts: 'Kontexte filtern...',
+    noMatchingContexts: 'Keine passenden Kontexte',
+    nContexts: '{count} Kontexte',
     current: 'aktuell',
     connecting: 'Verbinde...',
     connectFailed: 'Verbindung fehlgeschlagen',
