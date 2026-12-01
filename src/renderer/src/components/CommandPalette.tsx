@@ -1,5 +1,5 @@
 import type { KubeContextInfo, ResourceType } from '@shared/ipc'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useT } from '../store/i18n'
 import { useThemeStore } from '../store/theme'
 import { useUiStore } from '../store/ui'
@@ -17,6 +17,7 @@ import { Dialog, DialogContent } from './ui/dialog'
 export function CommandPalette({ contexts }: { contexts: KubeContextInfo[] }) {
   const t = useT()
   const [open, setOpen] = useState(false)
+  const inputRef = useRef<HTMLInputElement>(null)
   const setSelectedResourceType = useUiStore((s) => s.setSelectedResourceType)
   const setSelectedContext = useUiStore((s) => s.setSelectedContext)
   const setConnection = useUiStore((s) => s.setConnection)
@@ -59,9 +60,18 @@ export function CommandPalette({ contexts }: { contexts: KubeContextInfo[] }) {
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogContent hideClose className="top-[15%] w-[480px] translate-y-0 overflow-hidden p-0">
+      <DialogContent
+        hideClose
+        className="top-[15%] w-[480px] translate-y-0 overflow-hidden p-0"
+        onOpenAutoFocus={(e) => {
+          // Radix moves focus to the dialog content on open; keep it on the
+          // cmdk input so ArrowUp/ArrowDown/Enter navigate the results.
+          e.preventDefault()
+          inputRef.current?.focus()
+        }}
+      >
         <Command loop>
-          <CommandInput autoFocus placeholder={t('palette.placeholder')} />
+          <CommandInput ref={inputRef} autoFocus placeholder={t('palette.placeholder')} />
           <CommandList>
             <CommandEmpty>{t('palette.noResults')}</CommandEmpty>
             <CommandGroup heading={t('palette.navigate')}>
