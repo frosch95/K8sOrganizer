@@ -360,7 +360,7 @@ export function ResourceDetail() {
             {draft && t('detail.newResource', { type: selectedResourceType })}
             {!draft && activeTab?.namespace && (
               <span className={draft ? 'ml-2 text-ink-2' : 'text-ink-2'}>
-                {activeTab.namespace}
+                <span className="text-ink-3">{t('detail.namespace')}:</span> {activeTab.namespace}
               </span>
             )}
             {deleting && (

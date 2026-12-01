@@ -63,6 +63,7 @@ export const en = {
     filterByName: 'Filter by name...',
     clearNameFilter: 'Clear name filter',
     filterByNamespace: 'Filter by namespace',
+    namespace: 'Namespace',
     namespaces: 'Namespaces',
     allNamespaces: 'All namespaces',
     nNamespaces: '{count} namespaces',
@@ -99,6 +100,7 @@ export const en = {
     retry: 'Retry',
   },
   detail: {
+    namespace: 'Namespace',
     noResource: 'No resource selected',
     noResourceDesc: 'Select a resource in the table to view its YAML.',
     scrollTabsLeft: 'Scroll tabs left',
