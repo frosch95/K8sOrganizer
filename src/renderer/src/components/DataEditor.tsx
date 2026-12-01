@@ -17,15 +17,17 @@ import { ErrorMessage } from './ui/error-message'
 import { Input } from './ui/input'
 import { Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip'
 
-/** A form row: a data entry, a stable local id, and (for secrets) the encoding state. */
+/** A form row: a data entry, a stable local id, encoding state, and new/edit state. */
 interface Row extends DataEntry {
   id: string
   /** Secrets only: true while the textarea shows the plaintext (decoded) value. */
   decoded: boolean
+  /** True for entries added in this session; their key is editable. Loaded keys are read-only. */
+  isNew: boolean
 }
 
 const toRows = (list: DataEntry[]): Row[] =>
-  list.map((e) => ({ ...e, id: crypto.randomUUID(), decoded: false }))
+  list.map((e) => ({ ...e, id: crypto.randomUUID(), decoded: false, isNew: false }))
 
 /** Auto-grow row count for a multiline value, clamped to a readable range. */
 const rowsFor = (value: string): number => Math.min(16, Math.max(2, value.split('\n').length))
@@ -123,7 +125,10 @@ export function DataEditor({
   }
 
   const addEntry = () => {
-    setEntries((prev) => [...prev, { id: crypto.randomUUID(), key: '', value: '', decoded: false }])
+    setEntries((prev) => [
+      ...prev,
+      { id: crypto.randomUUID(), key: '', value: '', decoded: false, isNew: true },
+    ])
     setSaved(false)
   }
 
@@ -177,71 +182,75 @@ export function DataEditor({
         ) : (
           <>
             <div className="overflow-hidden rounded-xl border border-line bg-app">
-              {/* Column header */}
-              <div className="grid grid-cols-[220px_1fr_auto] items-center gap-3 border-b border-line bg-panel px-3 py-2">
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-2">
-                  {t('configmap.key')}
-                </span>
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-2">
-                  {t('configmap.value')}
-                </span>
-                <span className="w-16" aria-hidden="true" />
-              </div>
               {entries.map((entry) => {
                 const isBad = badKey !== null && entry.key === badKey
                 return (
-                  <div
-                    key={entry.id}
-                    className="grid grid-cols-[220px_1fr_auto] items-start gap-3 border-b border-line px-3 py-2.5 last:border-0"
-                  >
-                    <Input
-                      value={entry.key}
-                      onChange={(e) => updateEntry(entry.id, { key: e.target.value })}
-                      aria-label={t('configmap.key')}
-                      aria-invalid={isBad}
-                      className={`font-mono ${isBad ? 'border-error/60 ring-1 ring-error/40' : ''}`}
-                    />
+                  <div key={entry.id} className="border-b border-line px-3 py-2.5 last:border-0">
+                    {/* Key on top: read-only for existing entries, editable input for new ones. */}
+                    <div className="flex items-center gap-2">
+                      {entry.isNew ? (
+                        <Input
+                          value={entry.key}
+                          onChange={(e) => updateEntry(entry.id, { key: e.target.value })}
+                          placeholder={t('configmap.key')}
+                          aria-label={t('configmap.key')}
+                          aria-invalid={isBad}
+                          className={`h-7 w-64 font-mono ${isBad ? 'border-error/60 ring-1 ring-error/40' : ''}`}
+                        />
+                      ) : (
+                        <span
+                          title={entry.key}
+                          className={`flex h-7 max-w-72 items-center truncate rounded-md px-2 font-mono text-xs text-ink ${
+                            isBad ? 'bg-error/10 ring-1 ring-error/40' : ''
+                          }`}
+                        >
+                          {entry.key}
+                        </span>
+                      )}
+                      <div className="ml-auto flex items-center gap-1">
+                        {secret && (
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                aria-label={
+                                  entry.decoded ? t('secret.showEncoded') : t('secret.showDecoded')
+                                }
+                                onClick={() => toggleEncoding(entry)}
+                              >
+                                {entry.decoded ? (
+                                  <EyeOff className="h-3.5 w-3.5" />
+                                ) : (
+                                  <Eye className="h-3.5 w-3.5" />
+                                )}
+                              </Button>
+                            </TooltipTrigger>
+                            <TooltipContent>
+                              {entry.decoded ? t('secret.showEncoded') : t('secret.showDecoded')}
+                            </TooltipContent>
+                          </Tooltip>
+                        )}
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          aria-label={t('configmap.removeEntry')}
+                          onClick={() => removeEntry(entry.id)}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </Button>
+                      </div>
+                    </div>
+                    {/* Value underneath, never soft-wrapped (values are often JSON). */}
                     <textarea
                       value={entry.value}
                       onChange={(e) => updateEntry(entry.id, { value: e.target.value })}
                       rows={rowsFor(entry.value)}
+                      wrap="off"
                       aria-label={t('configmap.value')}
                       spellCheck={false}
-                      className="w-full resize-none rounded-md border border-line bg-panel px-2.5 py-1.5 font-mono text-xs leading-relaxed text-ink whitespace-pre-wrap break-words transition-colors hover:border-ink-3/60"
+                      className="mt-2 w-full resize-none overflow-x-auto whitespace-pre rounded-md border border-line bg-panel px-2.5 py-1.5 font-mono text-xs leading-relaxed text-ink transition-colors hover:border-ink-3/60"
                     />
-                    <div className="flex w-16 items-center justify-end gap-1 pt-0.5">
-                      {secret && (
-                        <Tooltip>
-                          <TooltipTrigger asChild>
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              aria-label={
-                                entry.decoded ? t('secret.showEncoded') : t('secret.showDecoded')
-                              }
-                              onClick={() => toggleEncoding(entry)}
-                            >
-                              {entry.decoded ? (
-                                <EyeOff className="h-3.5 w-3.5" />
-                              ) : (
-                                <Eye className="h-3.5 w-3.5" />
-                              )}
-                            </Button>
-                          </TooltipTrigger>
-                          <TooltipContent>
-                            {entry.decoded ? t('secret.showEncoded') : t('secret.showDecoded')}
-                          </TooltipContent>
-                        </Tooltip>
-                      )}
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        aria-label={t('configmap.removeEntry')}
-                        onClick={() => removeEntry(entry.id)}
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </Button>
-                    </div>
                   </div>
                 )
               })}
