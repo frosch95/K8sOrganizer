@@ -14,3 +14,6 @@ release/
 !.vscode/settings.json
 !.vscode/extensions.json
 .idea/
+.qa-scratch
+.gemini
+.impeccable
