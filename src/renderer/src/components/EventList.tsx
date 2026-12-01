@@ -1,10 +1,11 @@
 import type { ResourceType } from '@shared/ipc'
 import { useQuery } from '@tanstack/react-query'
-import { Bell, Loader2 } from 'lucide-react'
+import { Bell } from 'lucide-react'
 import { useT } from '../store/i18n'
 import { Badge } from './ui/badge'
 import { EmptyState } from './ui/empty-state'
 import { ErrorMessage } from './ui/error-message'
+import { LoadingState } from './ui/loading'
 
 interface K8sEvent {
   metadata?: { uid?: string }
@@ -49,7 +50,7 @@ export function EventList({
         <h3 className="text-xs font-semibold text-ink">{t('events.title')}</h3>
         <span className="text-xs text-ink-2 tabular">{events.length}</span>
       </div>
-      {isLoading && (<p className="flex items-center gap-2 p-4 text-xs text-ink-2"><Loader2 className="h-3.5 w-3.5 animate-spin" />{t('common.loading')}</p>)}
+      {isLoading && <LoadingState label={t('common.loading')} />}
       {error && (
         <div className="p-4">
           <ErrorMessage message={(error as Error).message} />

@@ -7,6 +7,7 @@ import { Badge } from './ui/badge'
 import { Button } from './ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog'
 import { ErrorMessage } from './ui/error-message'
+import { LoadingState } from './ui/loading'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from './ui/table'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from './ui/tabs'
 import { YamlEditor } from './YamlEditor'
@@ -102,7 +103,7 @@ export function HelmReleaseDetail() {
           </div>
         </DialogContent>
       </Dialog>
-      {isLoading && <p className="p-4 text-xs text-ink-2">{t('common.loading')}</p>}
+      {isLoading && <LoadingState label={t('common.loading')} />}
       {error && (
         <div className="p-4">
           <ErrorMessage message={(error as Error).message} />

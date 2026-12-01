@@ -6,6 +6,10 @@ export const en = {
     cancel: 'Cancel',
     close: 'Close',
     deleting: 'Deleting...',
+    copied: 'Copied',
+  },
+  app: {
+    paletteHint: 'Tip: press Ctrl+K to open the command palette',
   },
   errors: {
     forbidden: 'Permission denied — your RBAC role does not allow this action.',
@@ -89,6 +93,7 @@ export const en = {
     scaleReplicas: 'Replicas',
     bulkResult: '{ok} of {total} succeeded',
     bulkProgress: 'Processing {done} of {total}...',
+    copyValue: 'Click to copy',
     bulkRestartTitle: 'Restart {count} resources?',
     bulkRestartDesc: 'This triggers a rollout restart on all selected resources.',
     retry: 'Retry',

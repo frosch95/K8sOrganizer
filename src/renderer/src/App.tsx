@@ -1,24 +1,26 @@
 import type { KubeContextInfo } from '@shared/ipc'
 import { useQueryClient } from '@tanstack/react-query'
+import { Command, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { CommandPalette } from './components/CommandPalette'
 import { HelmReleaseDetail } from './components/HelmReleaseDetail'
 import { HelmReleases } from './components/HelmReleases'
 import { loadDetailWidth, persistDetailWidth, ResizeHandle } from './components/ResizeHandle'
-
-import { updateSettings } from './lib/settings'
 import { ResourceDetail } from './components/ResourceDetail'
 import { ResourceTable } from './components/ResourceTable'
 import { Sidebar } from './components/Sidebar'
 import { StatusBar } from './components/StatusBar'
 import { TooltipProvider } from './components/ui/tooltip'
-import { useI18nStore } from './store/i18n'
+import { dismissPaletteHint, paletteHintSeen, updateSettings } from './lib/settings'
+import { useI18nStore, useT } from './store/i18n'
 import { useThemeStore } from './store/theme'
 import { useUiStore } from './store/ui'
 
 export default function App() {
   const [contexts, setContexts] = useState<KubeContextInfo[]>([])
   const [detailWidth, setDetailWidth] = useState(loadDetailWidth)
+  const [hintSeen, setHintSeen] = useState(paletteHintSeen)
+  const t = useT()
   const connection = useUiStore((s) => s.connection)
   const view = useUiStore((s) => s.view)
   const queryClient = useQueryClient()
@@ -62,8 +64,27 @@ export default function App() {
       <div className="flex h-full flex-col bg-app text-ink">
         <div className="flex flex-1 overflow-hidden">
           <Sidebar contexts={contexts} />
-          <main className="flex-1 overflow-hidden">
-            {view === 'helm' ? <HelmReleases /> : <ResourceTable />}
+          <main className="flex flex-1 flex-col overflow-hidden">
+            {!hintSeen && (
+              <div className="flex items-center gap-2 border-b border-line bg-elevated px-4 py-1.5 text-[11px] text-ink-2">
+                <Command className="h-3.5 w-3.5 shrink-0 text-accent" />
+                <span>{t('app.paletteHint')}</span>
+                <button
+                  type="button"
+                  aria-label={t('common.close')}
+                  onClick={() => {
+                    dismissPaletteHint()
+                    setHintSeen(true)
+                  }}
+                  className="ml-auto shrink-0 rounded p-0.5 hover:bg-hover hover:text-ink"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              </div>
+            )}
+            <div className="flex-1 overflow-hidden">
+              {view === 'helm' ? <HelmReleases /> : <ResourceTable />}
+            </div>
           </main>
           {connection && (
             <>
