@@ -8,6 +8,10 @@ export const de: Messages = {
     cancel: 'Abbrechen',
     close: 'Schließen',
     deleting: 'Lösche...',
+    copied: 'Kopiert',
+  },
+  app: {
+    paletteHint: 'Tipp: Strg+K öffnet die Befehlspalette',
   },
   errors: {
     forbidden: 'Zugriff verweigert — deine RBAC-Rolle erlaubt diese Aktion nicht.',
@@ -96,6 +100,7 @@ export const de: Messages = {
     scaleReplicas: 'Replikas',
     bulkResult: '{ok} von {total} erfolgreich',
     bulkProgress: 'Verarbeite {done} von {total}...',
+    copyValue: 'Klicken zum Kopieren',
     bulkRestartTitle: '{count} Ressourcen neu starten?',
     bulkRestartDesc: 'Dies löst einen Rollout-Neustart für alle ausgewählten Ressourcen aus.',
     retry: 'Erneut versuchen',

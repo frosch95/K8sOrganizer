@@ -8,7 +8,6 @@ import {
   ChevronDown,
   Columns3,
   Inbox,
-  Loader2,
   Plus,
   RotateCw,
   Search,
@@ -36,6 +35,7 @@ import {
 import { EmptyState } from './ui/empty-state'
 import { ErrorMessage } from './ui/error-message'
 import { Input } from './ui/input'
+import { LoadingState } from './ui/loading'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from './ui/table'
 import { Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip'
 
@@ -52,6 +52,13 @@ const CLUSTER_SCOPED_TYPES: ReadonlySet<string> = new Set([
 ])
 
 type SortState = TableViewState['sort']
+
+/** One failed item from a bulk operation, with enough info to retry it alone. */
+interface BulkFailure {
+  key: string
+  message: string
+  item: K8sObject
+}
 
 export function ResourceTable() {
   const t = useT()
@@ -79,7 +86,9 @@ export function ResourceTable() {
   const [bulkRestartOpen, setBulkRestartOpen] = useState(false)
   const [bulkRunning, setBulkRunning] = useState(false)
   const [bulkProgress, setBulkProgress] = useState<{ done: number; total: number } | null>(null)
-  const [bulkError, setBulkError] = useState<string | null>(null)
+  const [bulkError, setBulkError] = useState<BulkFailure[] | null>(null)
+  // The bulk op currently in use, so individual failures can be retried.
+  const bulkOpRef = useRef<((item: K8sObject) => Promise<unknown>) | null>(null)
   const [bulkResult, setBulkResult] = useState<{ ok: number; failed: number } | null>(null)
   const [scaleTarget, setScaleTarget] = useState('0')
   const lastSelectedIdx = useRef<number | null>(null)
@@ -238,6 +247,7 @@ export function ResourceTable() {
   const canRestart = RESTARTABLE.has(selectedResourceType)
 
   const runBulk = async (op: (item: K8sObject) => Promise<unknown>) => {
+    bulkOpRef.current = op
     setBulkRunning(true)
     setBulkError(null)
     setBulkResult(null)
@@ -245,25 +255,45 @@ export function ResourceTable() {
     let ok = 0
     let failed = 0
     let done = 0
-    const errors: string[] = []
+    const failures: BulkFailure[] = []
     for (const item of selectedItems) {
       try {
         await op(item)
         ok++
       } catch (err) {
         failed++
-        errors.push(`${rowKey(item)}: ${err instanceof Error ? err.message : String(err)}`)
+        failures.push({
+          key: rowKey(item),
+          message: err instanceof Error ? err.message : String(err),
+          item,
+        })
       }
       done++
       setBulkProgress({ done, total: selectedItems.length })
     }
     setBulkResult({ ok, failed })
     setBulkProgress(null)
-    if (errors.length > 0) setBulkError(errors.join('\n'))
+    setBulkError(failures.length > 0 ? failures : null)
     setBulkRunning(false)
     await queryClient.invalidateQueries({ queryKey: ['resources'] })
     await queryClient.invalidateQueries({ queryKey: ['resource'] })
     setSelected(new Set())
+  }
+
+  const retryBulkItem = async (failure: BulkFailure) => {
+    const op = bulkOpRef.current
+    if (!op) return
+    try {
+      await op(failure.item)
+      setBulkError((prev) => (prev ? prev.filter((f) => f.key !== failure.key) : prev))
+      await queryClient.invalidateQueries({ queryKey: ['resources'] })
+      await queryClient.invalidateQueries({ queryKey: ['resource'] })
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err)
+      setBulkError((prev) =>
+        prev ? prev.map((f) => (f.key === failure.key ? { ...f, message } : f)) : prev,
+      )
+    }
   }
 
   const bulkDelete = () => {
@@ -562,17 +592,26 @@ export function ResourceTable() {
               : null}
         </div>
       )}
-      {bulkError && (
+      {bulkError && bulkError.length > 0 && (
         <div role="alert" className="border-b border-line bg-error/10 px-4 py-2">
-          <ErrorMessage message={bulkError} />
+          {bulkError.map((f) => (
+            <div key={f.key} className="flex items-center gap-2 py-0.5 text-xs text-error">
+              <span className="shrink-0 font-mono text-[11px]">{f.key}</span>
+              <span className="min-w-0 flex-1 truncate text-error/80" title={f.message}>
+                {f.message}
+              </span>
+              <button
+                type="button"
+                onClick={() => void retryBulkItem(f)}
+                className="ml-auto shrink-0 rounded px-1 py-0.5 font-medium underline-offset-2 hover:underline"
+              >
+                {t('table.retry')}
+              </button>
+            </div>
+          ))}
         </div>
       )}
-      {isLoading && (
-        <p className="flex items-center gap-2 p-4 text-xs text-ink-2">
-          <Loader2 className="h-3.5 w-3.5 animate-spin" />
-          {t('common.loading')}
-        </p>
-      )}
+      {isLoading && <LoadingState label={t('common.loading')} />}
       {error && (
         <div className="flex items-center gap-2 p-4">
           <ErrorMessage message={(error as Error).message} />

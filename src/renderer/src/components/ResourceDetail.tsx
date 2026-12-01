@@ -1,10 +1,11 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Bell,
+  Check,
   ChevronLeft,
   ChevronRight,
+  Copy,
   Inbox,
-  Loader2,
   MousePointerClick,
   Pencil,
   RotateCcw,
@@ -33,6 +34,7 @@ import {
 import { ConfirmDialog } from './ui/dialog'
 import { EmptyState } from './ui/empty-state'
 import { ErrorMessage } from './ui/error-message'
+import { LoadingState } from './ui/loading'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from './ui/tabs'
 import { Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip'
 import { YamlEditor } from './YamlEditor'
@@ -91,6 +93,8 @@ export function ResourceDetail() {
   // True while a delete is in flight; the tab stays open until the watch
   // confirms the resource is gone from the cluster.
   const [deleting, setDeleting] = useState(false)
+  // Overview label whose value was just copied, for the transient "copied" tick.
+  const [copiedKey, setCopiedKey] = useState<string | null>(null)
   const tabBarRef = useRef<HTMLDivElement>(null)
   const tabRefs = useRef(new Map<string, HTMLDivElement>())
 
@@ -185,6 +189,16 @@ export function ResourceDetail() {
     if (editor) editor.setValue(yaml)
     setEditing(false)
     setApplyError(null)
+  }
+
+  const copyValue = async (label: string, value: string) => {
+    try {
+      await navigator.clipboard.writeText(value)
+      setCopiedKey(label)
+      setTimeout(() => setCopiedKey((c) => (c === label ? null : c)), 1200)
+    } catch {
+      // clipboard unavailable — ignore
+    }
   }
 
   if (!activeTab && !draft) {
@@ -353,12 +367,7 @@ export function ResourceDetail() {
           </p>
         )}
         <TabsContent value="overview" className="flex-1 overflow-auto p-4">
-          {isLoading && (
-            <p className="flex items-center gap-2 text-xs text-ink-2">
-              <Loader2 className="h-3 w-3 animate-spin" />
-              {t('common.loading')}
-            </p>
-          )}
+          {isLoading && <LoadingState label={t('common.loading')} className="py-10" />}
           {error && (
             <div className="p-4">
               <ErrorMessage message={(error as Error).message} />
@@ -376,8 +385,20 @@ export function ResourceDetail() {
                       <dt className="w-40 shrink-0 truncate text-ink-2" title={e.label}>
                         {e.label}
                       </dt>
-                      <dd className="min-w-0 flex-1 truncate text-ink" title={e.value}>
-                        {e.value}
+                      <dd className="group min-w-0 flex-1 truncate text-ink">
+                        <button
+                          type="button"
+                          className="max-w-full cursor-pointer truncate text-left hover:text-accent"
+                          title={t('table.copyValue')}
+                          onClick={() => void copyValue(e.label, e.value)}
+                        >
+                          {e.value}
+                          {copiedKey === e.label ? (
+                            <Check className="ml-1 inline h-3 w-3 align-[-2px] text-ok" />
+                          ) : (
+                            <Copy className="ml-1 inline h-3 w-3 align-[-2px] text-ink-3 opacity-0 transition-opacity group-hover:opacity-100" />
+                          )}
+                        </button>
                       </dd>
                     </div>
                   ))}
@@ -403,12 +424,7 @@ export function ResourceDetail() {
           </TabsContent>
         )}
         <TabsContent value="yaml" className="flex flex-col overflow-hidden">
-          {isLoading && (
-            <p className="flex items-center gap-2 p-4 text-xs text-ink-2">
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              {t('common.loading')}
-            </p>
-          )}
+          {isLoading && <LoadingState label={t('common.loading')} />}
           {error && (
             <div className="p-4">
               <ErrorMessage message={(error as Error).message} />

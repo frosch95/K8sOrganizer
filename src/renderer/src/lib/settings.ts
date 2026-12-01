@@ -138,3 +138,23 @@ export function setTableState(resourceType: string, state: TableViewState): void
   const s = loadSettings()
   updateSettings({ table: { ...s.table, [resourceType]: state } })
 }
+
+const PALETTE_HINT_KEY = 'k8sorganizer-palette-hint-seen'
+
+/** Whether the first-run "Ctrl+K opens the command palette" hint was dismissed. */
+export function paletteHintSeen(): boolean {
+  try {
+    return localStorage.getItem(PALETTE_HINT_KEY) === '1'
+  } catch {
+    return true
+  }
+}
+
+/** Dismisses the first-run palette hint permanently. */
+export function dismissPaletteHint(): void {
+  try {
+    localStorage.setItem(PALETTE_HINT_KEY, '1')
+  } catch {
+    // storage unavailable — ignore
+  }
+}
