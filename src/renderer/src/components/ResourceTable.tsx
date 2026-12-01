@@ -471,7 +471,7 @@ export function ResourceTable() {
                   {namespaceFilter.length === 0
                     ? t('table.allNamespaces')
                     : namespaceFilter.length === 1
-                      ? namespaceFilter[0]
+                      ? `${t('table.namespace')}: ${namespaceFilter[0]}`
                       : t('table.nNamespaces', { count: namespaceFilter.length })}
                 </span>
                 <ChevronDown className="h-3.5 w-3.5 shrink-0 text-ink-2" />

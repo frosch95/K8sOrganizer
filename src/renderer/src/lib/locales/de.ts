@@ -69,6 +69,7 @@ export const de: Messages = {
     filterByName: 'Nach Name filtern...',
     clearNameFilter: 'Namensfilter zurücksetzen',
     filterByNamespace: 'Nach Namespace filtern',
+    namespace: 'Namespace',
     namespaces: 'Namespaces',
     allNamespaces: 'Alle Namespaces',
     nNamespaces: '{count} Namespaces',
@@ -106,6 +107,7 @@ export const de: Messages = {
     retry: 'Erneut versuchen',
   },
   detail: {
+    namespace: 'Namespace',
     noResource: 'Keine Ressource ausgewählt',
     noResourceDesc: 'Wähle eine Ressource in der Tabelle, um ihr YAML zu sehen.',
     scrollTabsLeft: 'Tabs nach links scrollen',
