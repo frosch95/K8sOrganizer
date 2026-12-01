@@ -1,5 +1,5 @@
 import { Command as CommandPrimitive } from 'cmdk'
-import type { ComponentProps } from 'react'
+import { type ComponentProps, forwardRef } from 'react'
 import { cn } from '../../lib/utils'
 
 export function Command({ className, ...props }: ComponentProps<typeof CommandPrimitive>) {
@@ -10,13 +10,14 @@ export function Command({ className, ...props }: ComponentProps<typeof CommandPr
     />
   )
 }
-export function CommandInput({
-  className,
-  ...props
-}: ComponentProps<typeof CommandPrimitive.Input>) {
+export const CommandInput = forwardRef<
+  HTMLInputElement,
+  ComponentProps<typeof CommandPrimitive.Input>
+>(({ className, ...props }, ref) => {
   return (
     <div className="flex items-center border-b border-line px-3">
       <CommandPrimitive.Input
+        ref={ref}
         className={cn(
           'w-full bg-transparent py-3 text-sm text-ink placeholder:text-ink-2 focus:outline-none',
           className,
@@ -25,7 +26,8 @@ export function CommandInput({
       />
     </div>
   )
-}
+})
+CommandInput.displayName = 'CommandInput'
 export function CommandList({ className, ...props }: ComponentProps<typeof CommandPrimitive.List>) {
   return (
     <CommandPrimitive.List className={cn('max-h-72 overflow-auto p-1', className)} {...props} />
