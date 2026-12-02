@@ -16,6 +16,8 @@ export interface CrdEntry {
 export interface ResourceTab {
   namespace?: string
   name: string
+  /** Selected container within a pod tab (for container-level actions). */
+  container?: string
 }
 
 export const tabKey = (t: ResourceTab) => `${t.namespace ?? ''}/${t.name}`
@@ -69,6 +71,8 @@ interface UiState {
   closeOtherTabs: (tab: ResourceTab) => void
   closeAllTabs: () => void
   setActiveTab: (tab: ResourceTab) => void
+  /** Updates the container selection on the active tab (pod detail). */
+  setActiveTabContainer: (container: string | undefined) => void
   startDraft: () => void
   clearDraft: () => void
 }
@@ -122,6 +126,16 @@ export const useUiStore = create<UiState>((set, get) => ({
     })),
   closeAllTabs: () => set({ tabs: [], activeTab: null }),
   setActiveTab: (activeTab) => set({ activeTab }),
+  setActiveTabContainer: (container) =>
+    set((s) => {
+      if (!s.activeTab) return s
+      const key = tabKey(s.activeTab)
+      const updated = { ...s.activeTab, container }
+      return {
+        activeTab: updated,
+        tabs: s.tabs.map((t) => (tabKey(t) === key ? updated : t)),
+      }
+    }),
   startDraft: () => {
     const resourceType = get().selectedResourceType
     const yaml = templateFor(resourceType)
