@@ -5,7 +5,6 @@ import {
   ChevronLeft,
   ChevronRight,
   Copy,
-  Forward,
   Inbox,
   MousePointerClick,
   Pencil,
@@ -27,7 +26,7 @@ import { DataEditor } from './DataEditor'
 import { EventList } from './EventList'
 import { ExecTerminal } from './ExecTerminal'
 import { LogViewer } from './LogViewer'
-import { PortForwardDialog } from './PortForwardDialog'
+import { PortForwardPanel } from './PortForwardPanel'
 import { Badge } from './ui/badge'
 import { Button } from './ui/button'
 import {
@@ -155,7 +154,7 @@ export function ResourceDetail() {
     .filter((p): p is number => typeof p === 'number')
 
   const [showPreviousLogs, setShowPreviousLogs] = useState(false)
-  const [portForwardOpen, setPortForwardOpen] = useState(false)
+  // (port-forward lives in its own tab now)
 
   const setActiveTabContainer = useUiStore((s) => s.setActiveTabContainer)
 
@@ -330,6 +329,9 @@ export function ResourceDetail() {
             {selectedResourceType === 'pods' && logContainers.length > 0 && (
               <TabsTrigger value="terminal">{t('detail.tabTerminal')}</TabsTrigger>
             )}
+            {selectedResourceType === 'pods' && (
+              <TabsTrigger value="portforward">{t('detail.tabPortForward')}</TabsTrigger>
+            )}
             <TabsTrigger value="events">{t('detail.tabEvents')}</TabsTrigger>
           </TabsList>
           <h3 className="hidden">
@@ -370,13 +372,6 @@ export function ResourceDetail() {
             )}
             {draft && !editing && (
               <ActionButton label={t('detail.discardDraft')} icon={X} onClick={clearDraft} />
-            )}
-            {!draft && selectedResourceType === 'pods' && (
-              <ActionButton
-                label={t('portforward.buttonAria')}
-                icon={Forward}
-                onClick={() => setPortForwardOpen(true)}
-              />
             )}
             {!draft && (
               <ActionButton
@@ -610,6 +605,20 @@ export function ResourceDetail() {
             )}
           </TabsContent>
         )}
+        {selectedResourceType === 'pods' && (
+          <TabsContent value="portforward" className="flex flex-col overflow-hidden">
+            {activeTab && !draft && activeContainer && (
+              <PortForwardPanel
+                pod={activeTab.name}
+                namespace={activeTab.namespace ?? 'default'}
+                containers={logContainers}
+                container={activeContainer}
+                containerPorts={containerPortNumbers}
+                onContainerChange={(c) => setActiveTabContainer(c)}
+              />
+            )}
+          </TabsContent>
+        )}
         <TabsContent value="events" className="flex flex-col overflow-hidden">
           {activeTab && !draft ? (
             <EventList
@@ -626,16 +635,6 @@ export function ResourceDetail() {
           )}
         </TabsContent>
       </Tabs>
-      {selectedResourceType === 'pods' && activeTab && !draft && (
-        <PortForwardDialog
-          open={portForwardOpen}
-          onOpenChange={setPortForwardOpen}
-          pod={activeTab.name}
-          namespace={activeTab.namespace ?? 'default'}
-          container={activeContainer ?? ''}
-          containerPorts={containerPortNumbers}
-        />
-      )}
       {!draft && activeTab && (
         <ConfirmDialog
           open={confirmOpen}
