@@ -2,11 +2,12 @@ import { FitAddon } from '@xterm/addon-fit'
 import { type ISearchOptions, SearchAddon } from '@xterm/addon-search'
 import { Terminal } from '@xterm/xterm'
 import '@xterm/xterm/css/xterm.css'
-import { ChevronDown, ChevronUp, Download, History, Pause, Play, Search } from 'lucide-react'
+import { Box, ChevronDown, ChevronUp, Download, History, Pause, Play, Search } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useT } from '../store/i18n'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
+import { Select } from './ui/select'
 
 type StreamStatus = 'live' | 'ended' | 'error'
 
@@ -15,12 +16,17 @@ export function LogViewer({
   pod,
   namespace,
   container,
+  containers,
+  onContainerChange,
   previous,
   onTogglePrevious,
 }: {
   pod: string
   namespace: string
   container?: string
+  /** All containers in the pod, for the selector shown when there are several. */
+  containers?: string[]
+  onContainerChange?: (container: string) => void
   previous?: boolean
   onTogglePrevious?: () => void
 }) {
@@ -198,6 +204,23 @@ export function LogViewer({
   return (
     <div className="flex h-full flex-col">
       <div className="flex items-center gap-2 border-b border-line px-4 py-2">
+        {containers && containers.length > 1 && onContainerChange && (
+          <div className="flex shrink-0 items-center gap-1.5">
+            <Box className="h-3.5 w-3.5 text-ink-2" />
+            <Select
+              aria-label={t('logs.container')}
+              value={container ?? containers[0]}
+              onChange={(e) => onContainerChange(e.target.value)}
+              className="h-7 max-w-48"
+            >
+              {containers.map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+            </Select>
+          </div>
+        )}
         {onTogglePrevious && (
           <Button
             variant={previous ? 'primary' : 'secondary'}

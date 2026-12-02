@@ -589,6 +589,8 @@ export function ResourceDetail() {
                 pod={activeTab.name}
                 namespace={activeTab.namespace ?? 'default'}
                 container={activeContainer}
+                containers={logContainers}
+                onContainerChange={(c) => setActiveTabContainer(c)}
                 previous={showPreviousLogs}
                 onTogglePrevious={() => setShowPreviousLogs((v) => !v)}
               />
