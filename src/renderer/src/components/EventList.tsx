@@ -13,14 +13,23 @@ interface K8sEvent {
   reason?: string
   message?: string
   count?: number
-  lastTimestamp?: string
-  eventTime?: string
+  /** Deserialized as Date by the k8s client. */
+  lastTimestamp?: string | Date
+  eventTime?: string | Date
 }
 
-function formatTime(ts?: string): string {
+function formatTime(ts?: string | Date): string {
   if (!ts) return '-'
-  const d = new Date(ts)
-  return Number.isNaN(d.getTime()) ? ts : d.toLocaleString()
+  // The k8s client deserializes date-time fields as Date objects.
+  const d = ts instanceof Date ? ts : new Date(ts)
+  return Number.isNaN(d.getTime()) ? String(ts) : d.toLocaleString()
+}
+
+/** Stable string key for an event, safe for Date-typed timestamps. */
+function eventKey(ev: K8sEvent): string {
+  if (ev.metadata?.uid) return ev.metadata.uid
+  const ts = ev.lastTimestamp ?? ev.eventTime ?? ''
+  return `${ts instanceof Date ? ts.toISOString() : ts}-${ev.reason ?? ''}`
 }
 
 /** Events of the selected resource, newest first. */
@@ -66,12 +75,7 @@ export function EventList({
         ) : (
           <ul>
             {events.map((ev) => (
-              <li
-                key={
-                  ev.metadata?.uid ?? `${ev.lastTimestamp ?? ev.eventTime ?? ''}-${ev.reason ?? ''}`
-                }
-                className="border-b border-line px-4 py-2"
-              >
+              <li key={eventKey(ev)} className="border-b border-line px-4 py-2">
                 <div className="flex items-center gap-2">
                   <Badge variant={ev.type === 'Warning' ? 'warn' : 'info'}>
                     {ev.type ?? 'Normal'}

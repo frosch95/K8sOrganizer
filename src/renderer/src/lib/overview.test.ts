@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { overviewSections } from './overview'
+import { containerStatusesOf, overviewSections } from './overview'
 
 describe('overviewSections', () => {
   it('always starts with a metadata section containing name', () => {
@@ -51,5 +51,66 @@ describe('overviewSections', () => {
     })
     const labels = sections.find((s) => s.title === 'Labels')
     expect(labels?.entries).toEqual([{ label: 'app', value: 'web' }])
+  })
+
+  // The @kubernetes/client-node deserializer converts date-time fields to
+  // real Date objects. React cannot render a Date as a child, so the
+  // overview must stringify them.
+  it('stringifies Date objects instead of returning them raw', () => {
+    const date = new Date('2026-12-01T10:30:00Z')
+    const sections = overviewSections('pods', {
+      metadata: { name: 'web-1', creationTimestamp: date },
+    })
+    const created = sections[0].entries.find((e) => e.label === 'Created')
+    expect(created?.value).toBe('2026-12-01T10:30:00.000Z')
+    expect(typeof created?.value).toBe('string')
+  })
+})
+
+describe('containerStatusesOf', () => {
+  it('converts Date timestamps to ISO strings', () => {
+    const startedAt = new Date('2026-12-01T10:30:00Z')
+    const finishedAt = new Date('2026-12-01T11:00:00Z')
+    const statuses = containerStatusesOf({
+      spec: { containers: [{ name: 'app', image: 'nginx' }] },
+      status: {
+        containerStatuses: [
+          {
+            name: 'app',
+            image: 'nginx',
+            ready: false,
+            restartCount: 1,
+            state: {
+              terminated: { reason: 'Error', exitCode: 1, startedAt, finishedAt },
+            },
+          },
+        ],
+      },
+    })
+    expect(statuses).toHaveLength(1)
+    expect(statuses[0].state).toBe('terminated')
+    expect(statuses[0].exitCode).toBe(1)
+    expect(statuses[0].startedAt).toBe('2026-12-01T10:30:00.000Z')
+    expect(statuses[0].finishedAt).toBe('2026-12-01T11:00:00.000Z')
+  })
+
+  it('extracts running state with Date startedAt', () => {
+    const startedAt = new Date('2026-12-01T10:30:00Z')
+    const statuses = containerStatusesOf({
+      spec: { containers: [{ name: 'app', image: 'nginx' }] },
+      status: {
+        containerStatuses: [
+          {
+            name: 'app',
+            image: 'nginx',
+            ready: true,
+            restartCount: 0,
+            state: { running: { startedAt } },
+          },
+        ],
+      },
+    })
+    expect(statuses[0].state).toBe('running')
+    expect(statuses[0].startedAt).toBe('2026-12-01T10:30:00.000Z')
   })
 })
