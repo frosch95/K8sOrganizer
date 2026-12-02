@@ -1,4 +1,5 @@
 import https from 'node:https'
+import net from 'node:net'
 import {
   ApiextensionsV1Api,
   AppsV1Api,
@@ -26,6 +27,18 @@ import type {
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml'
 import { HelmManager } from './helm'
 
+interface ExecSession {
+  ws: WebSocket
+  onData: (data: Uint8Array, channel: number) => void
+  onEnd: (exitCode?: number, error?: string) => void
+}
+
+interface PortForwardSession {
+  ws: WebSocket
+  server: net.Server
+  localPort: number
+}
+
 type WatchCallback = (payload: ResourcesChangedPayload) => void
 type ConnectionCallback = (info: ConnectionInfo | null) => void
 
@@ -51,6 +64,8 @@ export class K8sClientManager {
   private connection: ConnectionInfo | null = null
   private watches = new Map<string, AbortController>()
   private logStreams = new Map<string, () => void>()
+  private execSessions = new Map<string, ExecSession>()
+  private portForwards = new Map<string, PortForwardSession>()
   private helm?: HelmManager
   private onConnectionChanged: ConnectionCallback | null = null
 
@@ -120,6 +135,8 @@ export class K8sClientManager {
   disconnect(): void {
     this.stopAllWatches()
     for (const streamId of [...this.logStreams.keys()]) this.stopLogs(streamId)
+    for (const streamId of [...this.execSessions.keys()]) this.stopExec(streamId)
+    for (const streamId of [...this.portForwards.keys()]) this.stopPortForward(streamId)
     this.core = undefined
     this.apps = undefined
     this.batch = undefined
@@ -880,7 +897,13 @@ export class K8sClientManager {
    * with stopLogs.
    */
   async startLogs(
-    args: { streamId: string; pod: string; namespace: string; container?: string },
+    args: {
+      streamId: string
+      pod: string
+      namespace: string
+      container?: string
+      previous?: boolean
+    },
     onChunk: (data: string) => void,
     onEnd: () => void,
   ): Promise<void> {
@@ -891,6 +914,7 @@ export class K8sClientManager {
     const url = new URL(`/api/v1/namespaces/${args.namespace}/pods/${args.pod}/log`, cluster.server)
     url.searchParams.set('follow', 'true')
     if (args.container) url.searchParams.set('container', args.container)
+    if (args.previous) url.searchParams.set('previous', 'true')
 
     const options: https.RequestOptions = { method: 'GET' }
     await this.kc.applyToHTTPSOptions(options)
@@ -938,6 +962,268 @@ export class K8sClientManager {
     if (stop) {
       this.logStreams.delete(streamId)
       stop()
+    }
+  }
+
+  /**
+   * Opens a WebSocket exec session into a container using the
+   * v4.channel.k8s.io subprotocol. Channel 0 = stdin, 1 = stdout,
+   * 2 = stderr, 3 = error (metav1.Status JSON), 4 = resize.
+   */
+  startExec(
+    args: {
+      streamId: string
+      pod: string
+      namespace: string
+      container: string
+      command: string[]
+      tty: boolean
+    },
+    onData: (data: Uint8Array, channel: number) => void,
+    onEnd: (exitCode?: number, error?: string) => void,
+  ): void {
+    this.stopExec(args.streamId)
+    const cluster = this.kc.getCurrentCluster()
+    if (!cluster) throw new Error('Not connected to a cluster')
+
+    const url = new URL(
+      `/api/v1/namespaces/${args.namespace}/pods/${args.pod}/exec`,
+      cluster.server,
+    )
+    url.protocol = cluster.server.startsWith('https') ? 'wss:' : 'ws:'
+    url.searchParams.set('container', args.container)
+    url.searchParams.set('stdin', 'true')
+    url.searchParams.set('stdout', 'true')
+    url.searchParams.set('stderr', args.tty ? 'false' : 'true')
+    url.searchParams.set('tty', args.tty ? 'true' : 'false')
+    for (const cmd of args.command) url.searchParams.append('command', cmd)
+
+    const headers: Record<string, string> = {}
+    const opts: https.RequestOptions = { headers }
+    void this.kc.applyToHTTPSOptions(opts)
+    if (opts.headers) {
+      const h = opts.headers as Record<string, string | string[]>
+      for (const [k, v] of Object.entries(h)) {
+        headers[k] = Array.isArray(v) ? v.join(', ') : String(v)
+      }
+    }
+
+    // Node's global WebSocket (undici) accepts an options object with headers
+    // as the third argument; the DOM lib types don't include it, so cast.
+    const WS = WebSocket as unknown as new (
+      url: string,
+      protocols: string[],
+      options: { headers: Record<string, string> },
+    ) => WebSocket
+    const ws = new WS(url.toString(), ['v4.channel.k8s.io'], { headers })
+    ws.binaryType = 'arraybuffer'
+
+    const session: ExecSession = { ws, onData, onEnd }
+    this.execSessions.set(args.streamId, session)
+
+    ws.onmessage = (ev: MessageEvent) => {
+      const buf = new Uint8Array(ev.data as ArrayBuffer)
+      if (buf.length === 0) return
+      const channel = buf[0]
+      const payload = buf.slice(1)
+      if (channel === 3) {
+        // Error channel: metav1.Status JSON.
+        try {
+          const status = JSON.parse(Buffer.from(payload).toString('utf8')) as {
+            status?: string
+            code?: number
+            message?: string
+          }
+          if (status.status === 'Success') {
+            onEnd(0)
+          } else {
+            onEnd(status.code, status.message ?? 'Exec failed')
+          }
+        } catch {
+          onEnd(undefined, 'Unknown exec error')
+        }
+        return
+      }
+      onData(payload, channel)
+    }
+
+    ws.onclose = () => {
+      if (this.execSessions.has(args.streamId)) {
+        this.execSessions.delete(args.streamId)
+        onEnd()
+      }
+    }
+
+    ws.onerror = () => {
+      if (this.execSessions.has(args.streamId)) {
+        this.execSessions.delete(args.streamId)
+        onEnd(undefined, 'WebSocket error during exec')
+      }
+    }
+  }
+
+  stopExec(streamId: string): void {
+    const session = this.execSessions.get(streamId)
+    if (session) {
+      this.execSessions.delete(streamId)
+      try {
+        session.ws.close()
+      } catch {
+        // already closed
+      }
+    }
+  }
+
+  /** Sends raw bytes to the exec stdin channel (channel 0). */
+  writeExec(streamId: string, data: Buffer): void {
+    const session = this.execSessions.get(streamId)
+    if (!session || session.ws.readyState !== WebSocket.OPEN) return
+    const frame = new Uint8Array(1 + data.length)
+    frame[0] = 0 // stdin channel
+    frame.set(new Uint8Array(data.buffer, data.byteOffset, data.byteLength), 1)
+    session.ws.send(frame)
+  }
+
+  /** Sends a terminal resize event on channel 4. */
+  resizeExec(streamId: string, cols: number, rows: number): void {
+    const session = this.execSessions.get(streamId)
+    if (!session || session.ws.readyState !== WebSocket.OPEN) return
+    const json = JSON.stringify({ Width: cols, Height: rows })
+    const payload = Buffer.from(json, 'utf8')
+    const frame = new Uint8Array(1 + payload.length)
+    frame[0] = 4 // resize channel
+    frame.set(payload, 1)
+    session.ws.send(frame)
+  }
+
+  /**
+   * Port-forwards a local TCP port to a container port via the
+   * pods/portforward WebSocket subresource (v1.portforward.k8s.io).
+   * Data channel 0 carries raw TCP traffic; channel 1 carries errors.
+   */
+  startPortForward(
+    args: {
+      streamId: string
+      pod: string
+      namespace: string
+      containerPort: number
+      localPort: number
+    },
+    onStatus: (status: 'listening' | 'error', localPort?: number, error?: string) => void,
+  ): void {
+    this.stopPortForward(args.streamId)
+    const cluster = this.kc.getCurrentCluster()
+    if (!cluster) throw new Error('Not connected to a cluster')
+
+    // Bind a local TCP server first so we know the port is available.
+    const server = net.createServer()
+    const wsConnections = new Set<WebSocket>()
+
+    server.on('connection', (socket) => {
+      const url = new URL(
+        `/api/v1/namespaces/${args.namespace}/pods/${args.pod}/portforward`,
+        cluster.server,
+      )
+      url.protocol = cluster.server.startsWith('https') ? 'wss:' : 'ws:'
+      url.searchParams.set('ports', String(args.containerPort))
+
+      const headers: Record<string, string> = {}
+      const opts: https.RequestOptions = { headers }
+      void this.kc.applyToHTTPSOptions(opts)
+      if (opts.headers) {
+        const h = opts.headers as Record<string, string | string[]>
+        for (const [k, v] of Object.entries(h)) {
+          headers[k] = Array.isArray(v) ? v.join(', ') : String(v)
+        }
+      }
+
+      const WS = WebSocket as unknown as new (
+        url: string,
+        protocols: string[],
+        options: { headers: Record<string, string> },
+      ) => WebSocket
+      const ws = new WS(url.toString(), ['v1.portforward.k8s.io'], { headers })
+      ws.binaryType = 'arraybuffer'
+      wsConnections.add(ws)
+
+      // Each WS connection carries one forwarded stream. Channel 0 = data.
+      // The first byte of each frame is the channel; the rest is payload.
+      // Port-forward uses a 2-byte port prefix before the channel byte.
+      let wsOpen = false
+      ws.onopen = () => {
+        wsOpen = true
+        // Send the port number as the first frame (2 bytes, big-endian).
+        const portBuf = new Uint8Array(2)
+        portBuf[0] = (args.containerPort >> 8) & 0xff
+        portBuf[1] = args.containerPort & 0xff
+        ws.send(portBuf)
+      }
+
+      ws.onmessage = (ev: MessageEvent) => {
+        const buf = new Uint8Array(ev.data as ArrayBuffer)
+        if (buf.length < 3) return
+        // First 2 bytes: port, byte 2: channel, rest: data
+        const channel = buf[2]
+        const payload = buf.slice(3)
+        if (channel === 0) {
+          socket.write(Buffer.from(payload))
+        }
+        // channel 1 = error, ignore for now
+      }
+
+      ws.onclose = () => {
+        wsConnections.delete(ws)
+        socket.destroy()
+      }
+
+      ws.onerror = () => {
+        wsConnections.delete(ws)
+        socket.destroy()
+      }
+
+      socket.on('data', (data: Buffer) => {
+        if (wsOpen && ws.readyState === WebSocket.OPEN) {
+          // Frame: [portHi, portLo, channel=0, ...data]
+          const frame = new Uint8Array(3 + data.length)
+          frame[0] = (args.containerPort >> 8) & 0xff
+          frame[1] = args.containerPort & 0xff
+          frame[2] = 0
+          frame.set(new Uint8Array(data.buffer, data.byteOffset, data.byteLength), 3)
+          ws.send(frame)
+        }
+      })
+
+      socket.on('close', () => {
+        if (ws.readyState === WebSocket.OPEN) ws.close()
+        wsConnections.delete(ws)
+      })
+
+      socket.on('error', () => {
+        if (ws.readyState === WebSocket.OPEN) ws.close()
+        wsConnections.delete(ws)
+      })
+    })
+
+    server.on('error', (err) => {
+      onStatus('error', undefined, err.message)
+      this.portForwards.delete(args.streamId)
+    })
+
+    server.listen(args.localPort, '127.0.0.1', () => {
+      const addr = server.address()
+      const boundPort = typeof addr === 'object' && addr ? addr.port : args.localPort
+      const session: PortForwardSession = { ws: null as never, server, localPort: boundPort }
+      this.portForwards.set(args.streamId, session)
+      onStatus('listening', boundPort)
+    })
+  }
+
+  stopPortForward(streamId: string): void {
+    const session = this.portForwards.get(streamId)
+    if (session) {
+      this.portForwards.delete(streamId)
+      session.server.close()
+      session.server.unref()
     }
   }
 
