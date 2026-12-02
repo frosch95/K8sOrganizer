@@ -120,6 +120,7 @@ export const de: Messages = {
     tabYaml: 'YAML',
     tabLogs: 'Logs',
     tabTerminal: 'Terminal',
+    tabPortForward: 'Port-Forward',
     tabEvents: 'Ereignisse',
     editing: 'Bearbeitung',
     revert: 'Änderungen verwerfen',

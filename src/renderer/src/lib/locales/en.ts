@@ -113,6 +113,7 @@ export const en = {
     tabYaml: 'YAML',
     tabLogs: 'Logs',
     tabTerminal: 'Terminal',
+    tabPortForward: 'Port Forward',
     tabEvents: 'Events',
     editing: 'editing',
     revert: 'Revert changes',
