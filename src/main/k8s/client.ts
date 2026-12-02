@@ -1006,28 +1006,57 @@ export class K8sClientManager {
       const h = opts.headers as Record<string, string | string[] | number>
       for (const [k, v] of Object.entries(h)) {
         if (v === undefined) continue
+        // Skip headers that would break a WebSocket upgrade handshake.
+        const lk = k.toLowerCase()
+        if (lk === 'host' || lk === 'connection' || lk === 'upgrade' || lk === 'content-length')
+          continue
         headers[k] = Array.isArray(v) ? v.join(', ') : String(v)
       }
     }
-    // Honour insecure-skip-tls-verify from the kubeconfig for self-signed clusters.
-    const wsOptions: { headers: Record<string, string>; rejectUnauthorized?: boolean } = {
-      headers,
+
+    // TLS config: applyToHTTPSOptions puts ca/cert/key/rejectUnauthorized into
+    // an https.Agent (opts.agent). Extract them and pass to the WebSocket
+    // options so undici's internal TLS uses the same trust material.
+    const agentOpts = (opts.agent as { options?: Record<string, unknown> } | undefined)?.options
+    const wsOptions: Record<string, unknown> = { headers }
+    if (agentOpts) {
+      for (const key of [
+        'ca',
+        'cert',
+        'key',
+        'pfx',
+        'passphrase',
+        'rejectUnauthorized',
+        'servername',
+      ] as const) {
+        if (agentOpts[key] !== undefined) wsOptions[key] = agentOpts[key]
+      }
     }
     if (cluster.skipTLSVerify) wsOptions.rejectUnauthorized = false
 
-    // Node's global WebSocket (undici) accepts an options object with headers
-    // as the third argument; the DOM lib types don't include it, so cast.
+    // Node's global WebSocket (undici) accepts an options object as the third
+    // argument; the DOM lib types don't include it, so cast.
     // Offer v5 first (K8s 1.30+), fall back to v4.
     const WS = WebSocket as unknown as new (
       url: string,
       protocols: string[],
-      options: { headers: Record<string, string>; rejectUnauthorized?: boolean },
+      options: Record<string, unknown>,
     ) => WebSocket
     const ws = new WS(url.toString(), ['v5.channel.k8s.io', 'v4.channel.k8s.io'], wsOptions)
     ws.binaryType = 'arraybuffer'
 
     const session: ExecSession = { ws, onData, onEnd }
     this.execSessions.set(args.streamId, session)
+
+    let ended = false
+    const finish = (exitCode?: number, error?: string) => {
+      if (ended) return
+      ended = true
+      if (this.execSessions.has(args.streamId)) {
+        this.execSessions.delete(args.streamId)
+        onEnd(exitCode, error)
+      }
+    }
 
     ws.onmessage = (ev: MessageEvent) => {
       const buf = new Uint8Array(ev.data as ArrayBuffer)
@@ -1043,30 +1072,40 @@ export class K8sClientManager {
             message?: string
           }
           if (status.status === 'Success') {
-            onEnd(0)
+            finish(0)
           } else {
-            onEnd(status.code, status.message ?? 'Exec failed')
+            finish(status.code, status.message ?? 'Exec failed')
           }
         } catch {
-          onEnd(undefined, 'Unknown exec error')
+          finish(undefined, 'Unknown exec error')
         }
         return
       }
       onData(payload, channel)
     }
 
-    ws.onclose = () => {
-      if (this.execSessions.has(args.streamId)) {
-        this.execSessions.delete(args.streamId)
-        onEnd()
+    ws.onclose = (ev: CloseEvent) => {
+      // Close codes: 1008 = policy violation (RBAC), 1006 = abnormal.
+      const reason = ev.reason || `close code ${ev.code}`
+      console.error(
+        `[exec] WebSocket closed for ${args.pod}/${args.container}: code=${ev.code} reason=${reason}`,
+      )
+      if (ev.code === 1008) {
+        finish(
+          undefined,
+          `Forbidden (close 1008): your RBAC role may not allow pods/exec on ${args.namespace}/${args.pod}`,
+        )
+      } else if (ev.code !== 1000 && !ended) {
+        finish(undefined, `WebSocket closed unexpectedly (${reason})`)
+      } else {
+        finish()
       }
     }
 
-    ws.onerror = () => {
-      if (this.execSessions.has(args.streamId)) {
-        this.execSessions.delete(args.streamId)
-        onEnd(undefined, 'WebSocket error during exec')
-      }
+    ws.onerror = (ev: Event) => {
+      const msg = ev instanceof ErrorEvent ? ev.message : 'WebSocket connection failed'
+      console.error(`[exec] WebSocket error for ${args.pod}/${args.container}:`, msg)
+      finish(undefined, `${msg} — check cluster URL, TLS, and RBAC pods/exec permission`)
     }
   }
 
@@ -1143,18 +1182,33 @@ export class K8sClientManager {
         const h = opts.headers as Record<string, string | string[] | number>
         for (const [k, v] of Object.entries(h)) {
           if (v === undefined) continue
+          const lk = k.toLowerCase()
+          if (lk === 'host' || lk === 'connection' || lk === 'upgrade' || lk === 'content-length')
+            continue
           headers[k] = Array.isArray(v) ? v.join(', ') : String(v)
         }
       }
-      const wsOptions: { headers: Record<string, string>; rejectUnauthorized?: boolean } = {
-        headers,
+      const agentOpts = (opts.agent as { options?: Record<string, unknown> } | undefined)?.options
+      const wsOptions: Record<string, unknown> = { headers }
+      if (agentOpts) {
+        for (const key of [
+          'ca',
+          'cert',
+          'key',
+          'pfx',
+          'passphrase',
+          'rejectUnauthorized',
+          'servername',
+        ] as const) {
+          if (agentOpts[key] !== undefined) wsOptions[key] = agentOpts[key]
+        }
       }
       if (cluster.skipTLSVerify) wsOptions.rejectUnauthorized = false
 
       const WS = WebSocket as unknown as new (
         url: string,
         protocols: string[],
-        options: { headers: Record<string, string>; rejectUnauthorized?: boolean },
+        options: Record<string, unknown>,
       ) => WebSocket
       const ws = new WS(url.toString(), ['v1.portforward.k8s.io'], wsOptions)
       ws.binaryType = 'arraybuffer'
