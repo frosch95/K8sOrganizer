@@ -94,6 +94,8 @@ export function ExecTerminal({
   // biome-ignore lint/correctness/useExhaustiveDependencies: sessionNonce intentionally re-triggers the exec session for reconnect
   useEffect(() => {
     const streamId = crypto.randomUUID()
+    let active = true
+    let ended = false
     streamIdRef.current = streamId
     setStatus('connecting')
     setErrorMsg(null)
@@ -109,6 +111,7 @@ export function ExecTerminal({
     })
     const offEnded = window.k8sorganizer.onExecEnded((p) => {
       if (p.streamId !== streamId) return
+      ended = true
       if (p.error) {
         setStatus('error')
         setErrorMsg(p.error)
@@ -130,19 +133,23 @@ export function ExecTerminal({
         command: ['/bin/sh', '-c', 'command -v bash >/dev/null 2>&1 && exec bash || exec sh'],
         tty: true,
       })
+      .then(() => {
+        if (!active || ended) return
+        setStatus('connected')
+        const term = termRef.current
+        if (term) {
+          void window.k8sorganizer.execResize({ streamId, cols: term.cols, rows: term.rows })
+        }
+      })
       .catch((err: Error) => {
+        if (!active || ended) return
         setStatus('error')
         setErrorMsg(err.message)
         termRef.current?.write(`\r\n\x1b[31m${err.message}\x1b[0m\r\n`)
       })
 
-    // Send initial resize so the pty has the right dimensions.
-    const term = termRef.current
-    if (term) {
-      void window.k8sorganizer.execResize({ streamId, cols: term.cols, rows: term.rows })
-    }
-
     return () => {
+      active = false
       offData()
       offEnded()
       void window.k8sorganizer.execStop(streamId)
