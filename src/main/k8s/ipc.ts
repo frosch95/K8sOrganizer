@@ -91,8 +91,8 @@ export function registerK8sIpc(
   })
 
   // Exec: WebSocket-based terminal session into a container.
-  ipcMain.handle(IpcChannel.ExecStart, (_e, args: ExecArgs) => {
-    manager.startExec(
+  ipcMain.handle(IpcChannel.ExecStart, async (_e, args: ExecArgs) => {
+    await manager.startExec(
       args,
       (data, channel) =>
         send(IpcEvent.ExecData, {

@@ -970,7 +970,7 @@ export class K8sClientManager {
    * v4.channel.k8s.io subprotocol. Channel 0 = stdin, 1 = stdout,
    * 2 = stderr, 3 = error (metav1.Status JSON), 4 = resize.
    */
-  startExec(
+  async startExec(
     args: {
       streamId: string
       pod: string
@@ -981,7 +981,7 @@ export class K8sClientManager {
     },
     onData: (data: Uint8Array, channel: number) => void,
     onEnd: (exitCode?: number, error?: string) => void,
-  ): void {
+  ): Promise<void> {
     this.stopExec(args.streamId)
     const cluster = this.kc.getCurrentCluster()
     if (!cluster) throw new Error('Not connected to a cluster')
@@ -998,24 +998,32 @@ export class K8sClientManager {
     url.searchParams.set('tty', args.tty ? 'true' : 'false')
     for (const cmd of args.command) url.searchParams.append('command', cmd)
 
+    // applyToHTTPSOptions is async — must await so auth headers are populated.
     const headers: Record<string, string> = {}
     const opts: https.RequestOptions = { headers }
-    void this.kc.applyToHTTPSOptions(opts)
+    await this.kc.applyToHTTPSOptions(opts)
     if (opts.headers) {
-      const h = opts.headers as Record<string, string | string[]>
+      const h = opts.headers as Record<string, string | string[] | number>
       for (const [k, v] of Object.entries(h)) {
+        if (v === undefined) continue
         headers[k] = Array.isArray(v) ? v.join(', ') : String(v)
       }
     }
+    // Honour insecure-skip-tls-verify from the kubeconfig for self-signed clusters.
+    const wsOptions: { headers: Record<string, string>; rejectUnauthorized?: boolean } = {
+      headers,
+    }
+    if (cluster.skipTLSVerify) wsOptions.rejectUnauthorized = false
 
     // Node's global WebSocket (undici) accepts an options object with headers
     // as the third argument; the DOM lib types don't include it, so cast.
+    // Offer v5 first (K8s 1.30+), fall back to v4.
     const WS = WebSocket as unknown as new (
       url: string,
       protocols: string[],
-      options: { headers: Record<string, string> },
+      options: { headers: Record<string, string>; rejectUnauthorized?: boolean },
     ) => WebSocket
-    const ws = new WS(url.toString(), ['v4.channel.k8s.io'], { headers })
+    const ws = new WS(url.toString(), ['v5.channel.k8s.io', 'v4.channel.k8s.io'], wsOptions)
     ws.binaryType = 'arraybuffer'
 
     const session: ExecSession = { ws, onData, onEnd }
@@ -1119,7 +1127,7 @@ export class K8sClientManager {
     const server = net.createServer()
     const wsConnections = new Set<WebSocket>()
 
-    server.on('connection', (socket) => {
+    server.on('connection', async (socket) => {
       const url = new URL(
         `/api/v1/namespaces/${args.namespace}/pods/${args.pod}/portforward`,
         cluster.server,
@@ -1127,22 +1135,28 @@ export class K8sClientManager {
       url.protocol = cluster.server.startsWith('https') ? 'wss:' : 'ws:'
       url.searchParams.set('ports', String(args.containerPort))
 
+      // applyToHTTPSOptions is async — await so auth headers are populated.
       const headers: Record<string, string> = {}
       const opts: https.RequestOptions = { headers }
-      void this.kc.applyToHTTPSOptions(opts)
+      await this.kc.applyToHTTPSOptions(opts)
       if (opts.headers) {
-        const h = opts.headers as Record<string, string | string[]>
+        const h = opts.headers as Record<string, string | string[] | number>
         for (const [k, v] of Object.entries(h)) {
+          if (v === undefined) continue
           headers[k] = Array.isArray(v) ? v.join(', ') : String(v)
         }
       }
+      const wsOptions: { headers: Record<string, string>; rejectUnauthorized?: boolean } = {
+        headers,
+      }
+      if (cluster.skipTLSVerify) wsOptions.rejectUnauthorized = false
 
       const WS = WebSocket as unknown as new (
         url: string,
         protocols: string[],
-        options: { headers: Record<string, string> },
+        options: { headers: Record<string, string>; rejectUnauthorized?: boolean },
       ) => WebSocket
-      const ws = new WS(url.toString(), ['v1.portforward.k8s.io'], { headers })
+      const ws = new WS(url.toString(), ['v1.portforward.k8s.io'], wsOptions)
       ws.binaryType = 'arraybuffer'
       wsConnections.add(ws)
 
