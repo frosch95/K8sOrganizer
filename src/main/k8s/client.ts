@@ -1,3 +1,4 @@
+import crypto from 'node:crypto'
 import https from 'node:https'
 import net from 'node:net'
 import {
@@ -986,6 +987,49 @@ export class K8sClientManager {
     const cluster = this.kc.getCurrentCluster()
     if (!cluster) throw new Error('Not connected to a cluster')
 
+    // Pre-flight: verify the pod exists and the container is running.
+    // Exec against a non-running container fails with an opaque WS close.
+    try {
+      const pod = await this.requireCore().readNamespacedPod({
+        name: args.pod,
+        namespace: args.namespace,
+      })
+      const cs = (pod.status?.containerStatuses ?? []).find((c) => c.name === args.container)
+      if (!cs) {
+        throw new Error(
+          `Container "${args.container}" not found in pod ${args.namespace}/${args.pod}. ` +
+            `Available: ${(pod.spec?.containers ?? []).map((c) => c.name).join(', ')}`,
+        )
+      }
+      if (!cs.state?.running) {
+        const state = cs.state?.waiting?.reason ?? cs.state?.terminated?.reason ?? 'unknown'
+        throw new Error(
+          `Container "${args.container}" is not running (state: ${state}). ` +
+            `Start the pod before opening a shell.`,
+        )
+      }
+    } catch (err) {
+      if (
+        err instanceof Error &&
+        (err.message.includes('not found') || err.message.includes('not running'))
+      ) {
+        onEnd(undefined, err.message)
+        return
+      }
+      // Pod read failed (RBAC?) — continue anyway, the WS error will tell us.
+      console.error('[exec] pre-flight pod read failed, continuing:', err)
+    }
+
+    let ended = false
+    const finish = (exitCode?: number, error?: string) => {
+      if (ended) return
+      ended = true
+      if (this.execSessions.has(args.streamId)) {
+        this.execSessions.delete(args.streamId)
+        onEnd(exitCode, error)
+      }
+    }
+
     const url = new URL(
       `/api/v1/namespaces/${args.namespace}/pods/${args.pod}/exec`,
       cluster.server,
@@ -1034,29 +1078,71 @@ export class K8sClientManager {
     }
     if (cluster.skipTLSVerify) wsOptions.rejectUnauthorized = false
 
+    // HTTP pre-flight: a plain GET to the exec endpoint reveals the real
+    // HTTP status (403 RBAC, 404 pod missing, 400 container not running)
+    // that the WebSocket API hides behind close code 1006.
+    try {
+      const preflight = await new Promise<{ status: number; body: string }>((resolve, reject) => {
+        const preOpts: https.RequestOptions = {
+          method: 'GET',
+          headers: {
+            ...headers,
+            Connection: 'Upgrade',
+            Upgrade: 'websocket',
+            'Sec-WebSocket-Protocol': 'v4.channel.k8s.io',
+            'Sec-WebSocket-Version': '13',
+            'Sec-WebSocket-Key': Buffer.from(crypto.randomBytes(16)).toString('base64'),
+          },
+        }
+        void this.kc.applyToHTTPSOptions(preOpts).then(() => {
+          const req = https.request(url, preOpts, (res) => {
+            let body = ''
+            res.on('data', (c: Buffer) => (body += c.toString('utf8')))
+            res.on('end', () => resolve({ status: res.statusCode ?? 0, body }))
+          })
+          req.on('error', reject)
+          req.end()
+        })
+      })
+      if (preflight.status === 101) {
+        // Server accepted the upgrade — but our pre-flight consumed it.
+        // This shouldn't normally happen; fall through to open a fresh WS.
+      } else if (preflight.status === 403) {
+        finish(
+          undefined,
+          `Forbidden (403): RBAC denies pods/exec on ${args.namespace}/${args.pod}. ${preflight.body.slice(0, 200)}`,
+        )
+        return
+      } else if (preflight.status === 404) {
+        finish(
+          undefined,
+          `Not found (404): pod ${args.namespace}/${args.pod} or container "${args.container}" does not exist.`,
+        )
+        return
+      } else if (preflight.status >= 400) {
+        finish(
+          undefined,
+          `Exec pre-flight failed (HTTP ${preflight.status}): ${preflight.body.slice(0, 200)}`,
+        )
+        return
+      }
+    } catch (err) {
+      console.error('[exec] pre-flight request failed, continuing with WS:', err)
+    }
+
     // Node's global WebSocket (undici) accepts an options object as the third
     // argument; the DOM lib types don't include it, so cast.
-    // Offer v5 first (K8s 1.30+), fall back to v4.
+    // Offer v4 first (widely supported), then v5 (K8s 1.30+).
     const WS = WebSocket as unknown as new (
       url: string,
       protocols: string[],
       options: Record<string, unknown>,
     ) => WebSocket
-    const ws = new WS(url.toString(), ['v5.channel.k8s.io', 'v4.channel.k8s.io'], wsOptions)
+    const ws = new WS(url.toString(), ['v4.channel.k8s.io', 'v5.channel.k8s.io'], wsOptions)
     ws.binaryType = 'arraybuffer'
 
     const session: ExecSession = { ws, onData, onEnd }
     this.execSessions.set(args.streamId, session)
-
-    let ended = false
-    const finish = (exitCode?: number, error?: string) => {
-      if (ended) return
-      ended = true
-      if (this.execSessions.has(args.streamId)) {
-        this.execSessions.delete(args.streamId)
-        onEnd(exitCode, error)
-      }
-    }
 
     ws.onmessage = (ev: MessageEvent) => {
       const buf = new Uint8Array(ev.data as ArrayBuffer)
@@ -1103,7 +1189,11 @@ export class K8sClientManager {
     }
 
     ws.onerror = (ev: Event) => {
-      const msg = ev instanceof ErrorEvent ? ev.message : 'WebSocket connection failed'
+      // In Node.js the error event is a plain Event, not ErrorEvent (browser).
+      const msg =
+        'message' in ev && typeof ev.message === 'string'
+          ? ev.message
+          : 'WebSocket connection failed'
       console.error(`[exec] WebSocket error for ${args.pod}/${args.container}:`, msg)
       finish(undefined, `${msg} — check cluster URL, TLS, and RBAC pods/exec permission`)
     }
