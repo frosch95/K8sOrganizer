@@ -1095,7 +1095,10 @@ export class K8sClientManager {
           },
         }
         void this.kc.applyToHTTPSOptions(preOpts).then(() => {
-          const req = https.request(url, preOpts, (res) => {
+          // https.request requires https: protocol, not wss:.
+          const httpUrl = new URL(url.toString())
+          httpUrl.protocol = cluster.server.startsWith('https') ? 'https:' : 'http:'
+          const req = https.request(httpUrl, preOpts, (res) => {
             let body = ''
             res.on('data', (c: Buffer) => (body += c.toString('utf8')))
             res.on('end', () => resolve({ status: res.statusCode ?? 0, body }))
