@@ -18,6 +18,7 @@ import {
   VersionApi,
   Watch,
 } from '@kubernetes/client-node'
+import { PortForward } from '@kubernetes/client-node/dist/portforward.js'
 import { isCrKey, parseCrKey } from '@shared/cr'
 import type {
   ConnectionInfo,
@@ -35,9 +36,9 @@ interface ExecSession {
 }
 
 interface PortForwardSession {
-  ws: WebSocket
   server: net.Server
   localPort: number
+  connections: Set<net.Socket>
 }
 
 type WatchCallback = (payload: ResourcesChangedPayload) => void
@@ -1125,123 +1126,90 @@ export class K8sClientManager {
 
     // Bind a local TCP server first so we know the port is available.
     const server = net.createServer()
-    const wsConnections = new Set<WebSocket>()
+    const connections = new Set<net.Socket>()
 
-    server.on('connection', async (socket) => {
-      const url = new URL(
-        `/api/v1/namespaces/${args.namespace}/pods/${args.pod}/portforward`,
-        cluster.server,
-      )
-      url.protocol = cluster.server.startsWith('https') ? 'wss:' : 'ws:'
-      url.searchParams.set('ports', String(args.containerPort))
-
-      // applyToHTTPSOptions is async — await so auth headers are populated.
-      const headers: Record<string, string> = {}
-      const opts: https.RequestOptions = { headers }
-      await this.kc.applyToHTTPSOptions(opts)
-      if (opts.headers) {
-        const h = opts.headers as Record<string, string | string[] | number>
-        for (const [k, v] of Object.entries(h)) {
-          if (v === undefined) continue
-          const lk = k.toLowerCase()
-          if (lk === 'host' || lk === 'connection' || lk === 'upgrade' || lk === 'content-length')
-            continue
-          headers[k] = Array.isArray(v) ? v.join(', ') : String(v)
+    server.on('connection', (socket) => {
+      void (async () => {
+        connections.add(socket)
+        const input = new PassThrough()
+        const output = new Writable({
+          write(chunk: Buffer, _encoding, callback) {
+            if (socket.destroyed) callback()
+            else socket.write(chunk, callback)
+          },
+        })
+        const errorOutput = new Writable({
+          write: (chunk: Buffer, _encoding, callback) => {
+            const message = chunk.toString('utf8')
+            if (message) {
+              socket.destroy()
+              if (this.portForwards.get(args.streamId)?.server === server) {
+                onStatus('error', undefined, message)
+              }
+            }
+            callback()
+          },
+        })
+        const cleanup = () => {
+          connections.delete(socket)
+          input.destroy()
         }
-      }
-      const agentOpts = (opts.agent as { options?: Record<string, unknown> } | undefined)?.options
-      const wsOptions: Record<string, unknown> = { headers }
-      if (agentOpts) {
-        for (const key of [
-          'ca',
-          'cert',
-          'key',
-          'pfx',
-          'passphrase',
-          'rejectUnauthorized',
-          'servername',
-        ] as const) {
-          if (agentOpts[key] !== undefined) wsOptions[key] = agentOpts[key]
+        socket.on('close', cleanup)
+        socket.on('error', () => {
+          connections.delete(socket)
+          input.destroy()
+        })
+        socket.pipe(input)
+
+        try {
+          const ws = await new PortForward(this.kc).portForward(
+            args.namespace,
+            args.pod,
+            [args.containerPort],
+            output,
+            errorOutput,
+            input,
+          )
+          if (typeof ws === 'function') {
+            throw new Error('Unexpected retryable port-forward connection')
+          }
+          if (socket.destroyed || this.portForwards.get(args.streamId)?.server !== server) {
+            ws.close()
+            return
+          }
+          ws.onclose = cleanup
+          ws.onerror = () => {
+            cleanup()
+            socket.destroy()
+            if (this.portForwards.get(args.streamId)?.server === server) {
+              onStatus('error', undefined, 'Kubernetes port-forward WebSocket failed')
+            }
+          }
+        } catch (error) {
+          cleanup()
+          socket.destroy()
+          if (this.portForwards.get(args.streamId)?.server === server) {
+            const message = error instanceof Error ? error.message : String(error)
+            onStatus('error', undefined, message)
+          }
         }
-      }
-      if (cluster.skipTLSVerify) wsOptions.rejectUnauthorized = false
-
-      const WS = WebSocket as unknown as new (
-        url: string,
-        protocols: string[],
-        options: Record<string, unknown>,
-      ) => WebSocket
-      const ws = new WS(url.toString(), ['v1.portforward.k8s.io'], wsOptions)
-      ws.binaryType = 'arraybuffer'
-      wsConnections.add(ws)
-
-      // Each WS connection carries one forwarded stream. Channel 0 = data.
-      // The first byte of each frame is the channel; the rest is payload.
-      // Port-forward uses a 2-byte port prefix before the channel byte.
-      let wsOpen = false
-      ws.onopen = () => {
-        wsOpen = true
-        // Send the port number as the first frame (2 bytes, big-endian).
-        const portBuf = new Uint8Array(2)
-        portBuf[0] = (args.containerPort >> 8) & 0xff
-        portBuf[1] = args.containerPort & 0xff
-        ws.send(portBuf)
-      }
-
-      ws.onmessage = (ev: MessageEvent) => {
-        const buf = new Uint8Array(ev.data as ArrayBuffer)
-        if (buf.length < 3) return
-        // First 2 bytes: port, byte 2: channel, rest: data
-        const channel = buf[2]
-        const payload = buf.slice(3)
-        if (channel === 0) {
-          socket.write(Buffer.from(payload))
-        }
-        // channel 1 = error, ignore for now
-      }
-
-      ws.onclose = () => {
-        wsConnections.delete(ws)
-        socket.destroy()
-      }
-
-      ws.onerror = () => {
-        wsConnections.delete(ws)
-        socket.destroy()
-      }
-
-      socket.on('data', (data: Buffer) => {
-        if (wsOpen && ws.readyState === WebSocket.OPEN) {
-          // Frame: [portHi, portLo, channel=0, ...data]
-          const frame = new Uint8Array(3 + data.length)
-          frame[0] = (args.containerPort >> 8) & 0xff
-          frame[1] = args.containerPort & 0xff
-          frame[2] = 0
-          frame.set(new Uint8Array(data.buffer, data.byteOffset, data.byteLength), 3)
-          ws.send(frame)
-        }
-      })
-
-      socket.on('close', () => {
-        if (ws.readyState === WebSocket.OPEN) ws.close()
-        wsConnections.delete(ws)
-      })
-
-      socket.on('error', () => {
-        if (ws.readyState === WebSocket.OPEN) ws.close()
-        wsConnections.delete(ws)
-      })
+      })()
     })
 
-    server.on('error', (err) => {
-      onStatus('error', undefined, err.message)
+    server.on('error', (error) => {
+      for (const socket of connections) socket.destroy()
+      onStatus('error', undefined, error.message)
       this.portForwards.delete(args.streamId)
     })
 
     server.listen(args.localPort, '127.0.0.1', () => {
       const addr = server.address()
       const boundPort = typeof addr === 'object' && addr ? addr.port : args.localPort
-      const session: PortForwardSession = { ws: null as never, server, localPort: boundPort }
+      const session: PortForwardSession = {
+        server,
+        localPort: boundPort,
+        connections,
+      }
       this.portForwards.set(args.streamId, session)
       onStatus('listening', boundPort)
     })
@@ -1251,6 +1219,7 @@ export class K8sClientManager {
     const session = this.portForwards.get(streamId)
     if (session) {
       this.portForwards.delete(streamId)
+      for (const socket of session.connections) socket.destroy()
       session.server.close()
       session.server.unref()
     }
