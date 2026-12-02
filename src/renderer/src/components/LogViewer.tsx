@@ -2,24 +2,27 @@ import { FitAddon } from '@xterm/addon-fit'
 import { type ISearchOptions, SearchAddon } from '@xterm/addon-search'
 import { Terminal } from '@xterm/xterm'
 import '@xterm/xterm/css/xterm.css'
-import { ChevronDown, ChevronUp, Download, Pause, Play, Search } from 'lucide-react'
+import { ChevronDown, ChevronUp, Download, History, Pause, Play, Search } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useT } from '../store/i18n'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
-import { Select } from './ui/select'
 
 type StreamStatus = 'live' | 'ended' | 'error'
 
-/** Live log stream of a pod, rendered in an xterm terminal. */
+/** Live log stream of a pod container, rendered in an xterm terminal. */
 export function LogViewer({
   pod,
   namespace,
-  containers,
+  container,
+  previous,
+  onTogglePrevious,
 }: {
   pod: string
   namespace: string
-  containers: string[]
+  container?: string
+  previous?: boolean
+  onTogglePrevious?: () => void
 }) {
   const t = useT()
   const termDivRef = useRef<HTMLDivElement>(null)
@@ -29,7 +32,6 @@ export function LogViewer({
   const bufferRef = useRef('')
   /** Complete received log text (also while paused), used for download. */
   const logDataRef = useRef('')
-  const [container, setContainer] = useState<string | undefined>(undefined)
   const [follow, setFollow] = useState(true)
   const [status, setStatus] = useState<StreamStatus>('live')
   const [error, setError] = useState<string | null>(null)
@@ -38,8 +40,6 @@ export function LogViewer({
   followRef.current = follow
   const searchTermRef = useRef(searchTerm)
   searchTermRef.current = searchTerm
-
-  const effectiveContainer = container ?? containers[0]
 
   // Create the terminal once, themed from the current CSS variables.
   useEffect(() => {
@@ -117,7 +117,7 @@ export function LogViewer({
     search.findNext(searchTerm, searchOptionsRef.current)
   }, [searchTerm])
 
-  // (Re)start the log stream when pod, namespace or container changes.
+  // (Re)start the log stream when pod, namespace, container or previous changes.
   useEffect(() => {
     const streamId = crypto.randomUUID()
     // Fresh stream: drop everything from the previous one, including the
@@ -149,7 +149,7 @@ export function LogViewer({
       if (p.streamId === streamId) setStatus('ended')
     })
     window.k8sorganizer
-      .getLogs({ pod, namespace, container: effectiveContainer, streamId })
+      .getLogs({ pod, namespace, container, streamId, previous })
       .catch((err: Error) => {
         setStatus('error')
         setError(err.message)
@@ -159,7 +159,7 @@ export function LogViewer({
       offEnd()
       void window.k8sorganizer.stopLogs(streamId)
     }
-  }, [pod, namespace, effectiveContainer])
+  }, [pod, namespace, container, previous])
 
   const toggleFollow = () => {
     if (!follow) {
@@ -190,7 +190,7 @@ export function LogViewer({
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
-    a.download = `${namespace}-${pod}${effectiveContainer ? `-${effectiveContainer}` : ''}.log`
+    a.download = `${namespace}-${pod}${container ? `-${container}` : ''}${previous ? '-previous' : ''}.log`
     a.click()
     URL.revokeObjectURL(url)
   }
@@ -198,19 +198,17 @@ export function LogViewer({
   return (
     <div className="flex h-full flex-col">
       <div className="flex items-center gap-2 border-b border-line px-4 py-2">
-        {containers.length > 1 && (
-          <Select
-            aria-label={t('logs.container')}
-            value={effectiveContainer ?? ''}
-            onChange={(e) => setContainer(e.target.value)}
-            className="h-7"
+        {onTogglePrevious && (
+          <Button
+            variant={previous ? 'primary' : 'secondary'}
+            size="sm"
+            onClick={onTogglePrevious}
+            aria-label={t('logs.previousAria')}
+            title={t('logs.previousAria')}
           >
-            {containers.map((c) => (
-              <option key={c} value={c}>
-                {c}
-              </option>
-            ))}
-          </Select>
+            <History className="h-3.5 w-3.5" />
+            {previous ? t('logs.previous') : t('logs.current')}
+          </Button>
         )}
         <Button
           variant="secondary"

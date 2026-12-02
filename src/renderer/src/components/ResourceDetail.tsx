@@ -5,6 +5,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Copy,
+  Forward,
   Inbox,
   MousePointerClick,
   Pencil,
@@ -16,14 +17,17 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { parse as parseYaml } from 'yaml'
 import type { monaco } from '../lib/monaco'
-import { overviewSections } from '../lib/overview'
+import { containerStatusesOf, overviewSections } from '../lib/overview'
 import { cn } from '../lib/utils'
 import { useT } from '../store/i18n'
 import { useToastStore } from '../store/toast'
 import { tabKey, useUiStore } from '../store/ui'
+import { ContainerSelector } from './ContainerSelector'
 import { DataEditor } from './DataEditor'
 import { EventList } from './EventList'
+import { ExecTerminal } from './ExecTerminal'
 import { LogViewer } from './LogViewer'
+import { PortForwardDialog } from './PortForwardDialog'
 import { Badge } from './ui/badge'
 import { Button } from './ui/button'
 import {
@@ -131,9 +135,29 @@ export function ResourceDetail() {
     return source ? overviewSections(selectedResourceType, source) : []
   }, [draft, data, selectedResourceType])
 
-  const logContainers = (
-    (data as { spec?: { containers?: { name?: string }[] } } | undefined)?.spec?.containers ?? []
-  ).map((c) => c.name ?? '')
+  // Per-container statuses for pods.
+  const containerStatuses = useMemo(() => {
+    if (selectedResourceType !== 'pods' || !data) return []
+    return containerStatusesOf(data)
+  }, [data, selectedResourceType])
+
+  const podContainers =
+    (
+      data as
+        | { spec?: { containers?: { name?: string; ports?: { containerPort?: number }[] }[] } }
+        | undefined
+    )?.spec?.containers ?? []
+  const logContainers = podContainers.map((c) => c.name ?? '')
+  const activeContainer = activeTab?.container ?? logContainers[0]
+  const activeContainerPorts = podContainers.find((c) => c.name === activeContainer)?.ports ?? []
+  const containerPortNumbers = activeContainerPorts
+    .map((p) => p.containerPort)
+    .filter((p): p is number => typeof p === 'number')
+
+  const [showPreviousLogs, setShowPreviousLogs] = useState(false)
+  const [portForwardOpen, setPortForwardOpen] = useState(false)
+
+  const setActiveTabContainer = useUiStore((s) => s.setActiveTabContainer)
 
   const selectedKey = draft ? `draft:${selectedResourceType}` : activeTab ? tabKey(activeTab) : null
 
@@ -303,11 +327,21 @@ export function ResourceDetail() {
             {selectedResourceType === 'pods' && (
               <TabsTrigger value="logs">{t('detail.tabLogs')}</TabsTrigger>
             )}
+            {selectedResourceType === 'pods' && logContainers.length > 0 && (
+              <TabsTrigger value="terminal">{t('detail.tabTerminal')}</TabsTrigger>
+            )}
             <TabsTrigger value="events">{t('detail.tabEvents')}</TabsTrigger>
           </TabsList>
           <h3 className="hidden">
             {draft ? t('detail.newResource', { type: selectedResourceType }) : activeTab?.name}
           </h3>
+          {selectedResourceType === 'pods' && !draft && (
+            <ContainerSelector
+              containers={logContainers}
+              value={activeContainer}
+              onChange={(c) => setActiveTabContainer(c)}
+            />
+          )}
           <div className="flex shrink-0 items-center gap-1.5">
             {editing && (
               <>
@@ -336,6 +370,13 @@ export function ResourceDetail() {
             )}
             {draft && !editing && (
               <ActionButton label={t('detail.discardDraft')} icon={X} onClick={clearDraft} />
+            )}
+            {!draft && selectedResourceType === 'pods' && (
+              <ActionButton
+                label={t('portforward.buttonAria')}
+                icon={Forward}
+                onClick={() => setPortForwardOpen(true)}
+              />
             )}
             {!draft && (
               <ActionButton
@@ -378,6 +419,100 @@ export function ResourceDetail() {
             </div>
           )}
           <div className="flex flex-col gap-6">
+            {containerStatuses.length > 0 && (
+              <section className="rounded-xl border border-line bg-app p-4">
+                <h4 className="pb-3 text-[11px] font-semibold uppercase tracking-wider text-ink-2">
+                  {t('container.status')}
+                </h4>
+                <div className="flex flex-col gap-3">
+                  {containerStatuses.map((cs) => (
+                    <div
+                      key={cs.name}
+                      className="rounded-lg border border-line bg-panel p-3 text-xs"
+                    >
+                      <div className="flex items-center gap-2 pb-2">
+                        <span className="font-medium text-ink">{cs.name}</span>
+                        <Badge
+                          variant={
+                            cs.state === 'running'
+                              ? cs.ready
+                                ? 'ok'
+                                : 'warn'
+                              : cs.state === 'waiting'
+                                ? 'warn'
+                                : cs.state === 'terminated'
+                                  ? 'error'
+                                  : 'neutral'
+                          }
+                        >
+                          {cs.state === 'running'
+                            ? t('container.running')
+                            : cs.state === 'waiting'
+                              ? t('container.waiting')
+                              : cs.state === 'terminated'
+                                ? t('container.terminated')
+                                : t('container.unknown')}
+                        </Badge>
+                        <span className="ml-auto text-ink-2">
+                          {t('container.restarts')}: {cs.restartCount}
+                        </span>
+                      </div>
+                      <dl>
+                        <div className="flex gap-2 py-1">
+                          <dt className="w-40 shrink-0 text-ink-2">{t('container.image')}</dt>
+                          <dd className="min-w-0 flex-1 truncate text-ink" title={cs.image}>
+                            {cs.image || '-'}
+                          </dd>
+                        </div>
+                        {cs.reason && (
+                          <div className="flex gap-2 py-1">
+                            <dt className="w-40 shrink-0 text-ink-2">{t('container.reason')}</dt>
+                            <dd className="min-w-0 flex-1 text-ink">{cs.reason}</dd>
+                          </div>
+                        )}
+                        {cs.message && (
+                          <div className="flex gap-2 py-1">
+                            <dt className="w-40 shrink-0 text-ink-2">{t('container.message')}</dt>
+                            <dd className="min-w-0 flex-1 truncate text-ink" title={cs.message}>
+                              {cs.message}
+                            </dd>
+                          </div>
+                        )}
+                        {cs.exitCode !== undefined && (
+                          <div className="flex gap-2 py-1">
+                            <dt className="w-40 shrink-0 text-ink-2">{t('container.exitCode')}</dt>
+                            <dd className="min-w-0 flex-1 text-ink">{cs.exitCode}</dd>
+                          </div>
+                        )}
+                        {cs.startedAt && (
+                          <div className="flex gap-2 py-1">
+                            <dt className="w-40 shrink-0 text-ink-2">{t('container.startedAt')}</dt>
+                            <dd className="min-w-0 flex-1 text-ink">{cs.startedAt}</dd>
+                          </div>
+                        )}
+                        {cs.finishedAt && (
+                          <div className="flex gap-2 py-1">
+                            <dt className="w-40 shrink-0 text-ink-2">
+                              {t('container.finishedAt')}
+                            </dt>
+                            <dd className="min-w-0 flex-1 text-ink">{cs.finishedAt}</dd>
+                          </div>
+                        )}
+                        {cs.lastState && (
+                          <div className="flex gap-2 py-1">
+                            <dt className="w-40 shrink-0 text-ink-2">{t('container.lastState')}</dt>
+                            <dd className="min-w-0 flex-1 text-ink">
+                              {cs.lastState}
+                              {cs.lastReason ? ` (${cs.lastReason})` : ''}
+                            </dd>
+                          </div>
+                        )}
+                      </dl>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            )}
             {sections.map((section) => (
               <section key={section.title} className="rounded-xl border border-line bg-app p-4">
                 <h4 className="pb-3 text-[11px] font-semibold uppercase tracking-wider text-ink-2">
@@ -453,7 +588,20 @@ export function ResourceDetail() {
               <LogViewer
                 pod={activeTab.name}
                 namespace={activeTab.namespace ?? 'default'}
-                containers={logContainers}
+                container={activeContainer}
+                previous={showPreviousLogs}
+                onTogglePrevious={() => setShowPreviousLogs((v) => !v)}
+              />
+            )}
+          </TabsContent>
+        )}
+        {selectedResourceType === 'pods' && logContainers.length > 0 && (
+          <TabsContent value="terminal" className="flex flex-col overflow-hidden">
+            {activeTab && !draft && activeContainer && (
+              <ExecTerminal
+                pod={activeTab.name}
+                namespace={activeTab.namespace ?? 'default'}
+                container={activeContainer}
               />
             )}
           </TabsContent>
@@ -474,6 +622,16 @@ export function ResourceDetail() {
           )}
         </TabsContent>
       </Tabs>
+      {selectedResourceType === 'pods' && activeTab && !draft && (
+        <PortForwardDialog
+          open={portForwardOpen}
+          onOpenChange={setPortForwardOpen}
+          pod={activeTab.name}
+          namespace={activeTab.namespace ?? 'default'}
+          container={activeContainer ?? ''}
+          containerPorts={containerPortNumbers}
+        />
+      )}
       {!draft && activeTab && (
         <ConfirmDialog
           open={confirmOpen}
