@@ -17,6 +17,12 @@ export const IpcChannel = {
   DeleteResource: 'k8s:delete-resource',
   GetLogs: 'k8s:get-logs',
   StopLogs: 'k8s:stop-logs',
+  ExecStart: 'k8s:exec-start',
+  ExecStop: 'k8s:exec-stop',
+  ExecInput: 'k8s:exec-input',
+  ExecResize: 'k8s:exec-resize',
+  PortForwardStart: 'k8s:portforward-start',
+  PortForwardStop: 'k8s:portforward-stop',
   ListHelmReleases: 'k8s:list-helm-releases',
   HelmReleaseDetail: 'k8s:helm-release-detail',
   HelmInstall: 'k8s:helm-install',
@@ -30,6 +36,9 @@ export const IpcEvent = {
   ConnectionChanged: 'k8s:connection-changed',
   LogsChunk: 'k8s:logs-chunk',
   LogsEnded: 'k8s:logs-ended',
+  ExecData: 'k8s:exec-data',
+  ExecEnded: 'k8s:exec-ended',
+  PortForwardStatus: 'k8s:portforward-status',
   HelmReleasesChanged: 'k8s:helm-releases-changed',
   MenuAction: 'k8s:menu-action',
 } as const
@@ -109,6 +118,46 @@ export interface LogsChunkPayload {
 
 export interface LogsEndedPayload {
   streamId: string
+}
+
+export interface ExecDataPayload {
+  streamId: string
+  /** Base64-encoded binary chunk from stdout/stderr (channel 1/2). */
+  data: string
+  /** Which channel the data came from: 1 = stdout, 2 = stderr. */
+  channel: number
+}
+
+export interface ExecEndedPayload {
+  streamId: string
+  /** Exit code when the process ended normally, undefined on error. */
+  exitCode?: number
+  error?: string
+}
+
+export interface PortForwardStatusPayload {
+  streamId: string
+  /** 'listening' when the local port is bound, 'error' on failure. */
+  status: 'listening' | 'error'
+  localPort?: number
+  error?: string
+}
+
+export interface ExecArgs {
+  streamId: string
+  pod: string
+  namespace: string
+  container: string
+  command: string[]
+  tty: boolean
+}
+
+export interface PortForwardArgs {
+  streamId: string
+  pod: string
+  namespace: string
+  containerPort: number
+  localPort: number
 }
 
 /** Summary of one Helm release (from its owner=helm Secret labels + decoded payload). */

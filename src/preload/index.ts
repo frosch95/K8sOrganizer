@@ -1,5 +1,8 @@
 import type {
   ConnectionInfo,
+  ExecArgs,
+  ExecDataPayload,
+  ExecEndedPayload,
   HelmInstallArgs,
   HelmReleaseDetail,
   HelmReleaseInfo,
@@ -7,6 +10,8 @@ import type {
   LogsChunkPayload,
   LogsEndedPayload,
   MenuAction,
+  PortForwardArgs,
+  PortForwardStatusPayload,
   ResourceQuery,
   ResourceRef,
   ResourcesChangedPayload,
@@ -36,8 +41,19 @@ const api = {
     namespace: string
     container?: string
     streamId: string
+    previous?: boolean
   }): Promise<unknown> => ipcRenderer.invoke(IpcChannel.GetLogs, args),
   stopLogs: (streamId: string): Promise<null> => ipcRenderer.invoke(IpcChannel.StopLogs, streamId),
+  execStart: (args: ExecArgs): Promise<null> => ipcRenderer.invoke(IpcChannel.ExecStart, args),
+  execStop: (streamId: string): Promise<null> => ipcRenderer.invoke(IpcChannel.ExecStop, streamId),
+  execInput: (args: { streamId: string; data: string }): Promise<null> =>
+    ipcRenderer.invoke(IpcChannel.ExecInput, args),
+  execResize: (args: { streamId: string; cols: number; rows: number }): Promise<null> =>
+    ipcRenderer.invoke(IpcChannel.ExecResize, args),
+  portForwardStart: (args: PortForwardArgs): Promise<null> =>
+    ipcRenderer.invoke(IpcChannel.PortForwardStart, args),
+  portForwardStop: (streamId: string): Promise<null> =>
+    ipcRenderer.invoke(IpcChannel.PortForwardStop, streamId),
   listHelmReleases: (namespace?: string): Promise<HelmReleaseInfo[]> =>
     ipcRenderer.invoke(IpcChannel.ListHelmReleases, namespace),
   helmReleaseDetail: (args: { name: string; namespace: string }): Promise<HelmReleaseDetail> =>
@@ -77,6 +93,22 @@ const api = {
     const listener = (_e: Electron.IpcRendererEvent, payload: LogsEndedPayload) => cb(payload)
     ipcRenderer.on(IpcEvent.LogsEnded, listener)
     return () => ipcRenderer.removeListener(IpcEvent.LogsEnded, listener)
+  },
+  onExecData: (cb: (payload: ExecDataPayload) => void): (() => void) => {
+    const listener = (_e: Electron.IpcRendererEvent, payload: ExecDataPayload) => cb(payload)
+    ipcRenderer.on(IpcEvent.ExecData, listener)
+    return () => ipcRenderer.removeListener(IpcEvent.ExecData, listener)
+  },
+  onExecEnded: (cb: (payload: ExecEndedPayload) => void): (() => void) => {
+    const listener = (_e: Electron.IpcRendererEvent, payload: ExecEndedPayload) => cb(payload)
+    ipcRenderer.on(IpcEvent.ExecEnded, listener)
+    return () => ipcRenderer.removeListener(IpcEvent.ExecEnded, listener)
+  },
+  onPortForwardStatus: (cb: (payload: PortForwardStatusPayload) => void): (() => void) => {
+    const listener = (_e: Electron.IpcRendererEvent, payload: PortForwardStatusPayload) =>
+      cb(payload)
+    ipcRenderer.on(IpcEvent.PortForwardStatus, listener)
+    return () => ipcRenderer.removeListener(IpcEvent.PortForwardStatus, listener)
   },
   onMenuAction: (cb: (action: MenuAction) => void): (() => void) => {
     const listener = (_e: Electron.IpcRendererEvent, action: MenuAction) => cb(action)

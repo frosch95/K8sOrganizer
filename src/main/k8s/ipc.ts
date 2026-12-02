@@ -1,4 +1,10 @@
-import type { HelmInstallArgs, ResourceQuery, ResourceRef } from '@shared/ipc'
+import type {
+  ExecArgs,
+  HelmInstallArgs,
+  PortForwardArgs,
+  ResourceQuery,
+  ResourceRef,
+} from '@shared/ipc'
 import { IpcChannel, IpcEvent } from '@shared/ipc'
 import { type BrowserWindow, ipcMain } from 'electron'
 import type { K8sClientManager } from './client'
@@ -53,7 +59,16 @@ export function registerK8sIpc(
 
   ipcMain.handle(
     IpcChannel.GetLogs,
-    async (_e, args: { pod: string; namespace: string; container?: string; streamId: string }) => {
+    async (
+      _e,
+      args: {
+        pod: string
+        namespace: string
+        container?: string
+        streamId: string
+        previous?: boolean
+      },
+    ) => {
       await manager.startLogs(
         args,
         (data) =>
@@ -72,6 +87,57 @@ export function registerK8sIpc(
 
   ipcMain.handle(IpcChannel.StopLogs, (_e, streamId: string) => {
     manager.stopLogs(streamId)
+    return null
+  })
+
+  // Exec: WebSocket-based terminal session into a container.
+  ipcMain.handle(IpcChannel.ExecStart, (_e, args: ExecArgs) => {
+    manager.startExec(
+      args,
+      (data, channel) =>
+        send(IpcEvent.ExecData, {
+          streamId: args.streamId,
+          data: Buffer.from(data).toString('base64'),
+          channel,
+        }),
+      (exitCode, error) => send(IpcEvent.ExecEnded, { streamId: args.streamId, exitCode, error }),
+    )
+    return null
+  })
+
+  ipcMain.handle(IpcChannel.ExecStop, (_e, streamId: string) => {
+    manager.stopExec(streamId)
+    return null
+  })
+
+  ipcMain.handle(IpcChannel.ExecInput, (_e, args: { streamId: string; data: string }) => {
+    manager.writeExec(args.streamId, Buffer.from(args.data, 'base64'))
+    return null
+  })
+
+  ipcMain.handle(
+    IpcChannel.ExecResize,
+    (_e, args: { streamId: string; cols: number; rows: number }) => {
+      manager.resizeExec(args.streamId, args.cols, args.rows)
+      return null
+    },
+  )
+
+  // Port-forward: tunnel a local port to a container port via WebSocket.
+  ipcMain.handle(IpcChannel.PortForwardStart, (_e, args: PortForwardArgs) => {
+    manager.startPortForward(args, (status, localPort, error) =>
+      send(IpcEvent.PortForwardStatus, {
+        streamId: args.streamId,
+        status,
+        localPort,
+        error,
+      }),
+    )
+    return null
+  })
+
+  ipcMain.handle(IpcChannel.PortForwardStop, (_e, streamId: string) => {
+    manager.stopPortForward(streamId)
     return null
   })
 
