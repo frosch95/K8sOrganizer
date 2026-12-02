@@ -133,6 +133,7 @@ export function ExecTerminal({
       .catch((err: Error) => {
         setStatus('error')
         setErrorMsg(err.message)
+        termRef.current?.write(`\r\n\x1b[31m${err.message}\x1b[0m\r\n`)
       })
 
     // Send initial resize so the pty has the right dimensions.
