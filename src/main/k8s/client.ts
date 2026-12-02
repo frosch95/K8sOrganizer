@@ -1099,11 +1099,23 @@ export class K8sClientManager {
           const httpUrl = new URL(url.toString())
           httpUrl.protocol = cluster.server.startsWith('https') ? 'https:' : 'http:'
           const req = https.request(httpUrl, preOpts, (res) => {
+            // Resolve on headers, not on body end: a 101 Switching Protocols
+            // response upgrades the socket and 'end' never fires, which would
+            // hang this promise forever.
+            const status = res.statusCode ?? 0
+            if (status === 101) {
+              res.resume() // drain and destroy the upgraded socket
+              resolve({ status, body: '' })
+              return
+            }
             let body = ''
             res.on('data', (c: Buffer) => (body += c.toString('utf8')))
-            res.on('end', () => resolve({ status: res.statusCode ?? 0, body }))
+            res.on('end', () => resolve({ status, body }))
           })
           req.on('error', reject)
+          req.setTimeout(10000, () => {
+            req.destroy(new Error('pre-flight timed out'))
+          })
           req.end()
         })
       })
