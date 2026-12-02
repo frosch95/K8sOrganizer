@@ -85,6 +85,7 @@ function typeSection(resourceType: string, item: K8sObject): OverviewSection | n
       )
       break
     }
+    // Container statuses are rendered separately in the Overview tab.
     case 'deployments':
     case 'replicasets':
     case 'statefulsets':
@@ -322,6 +323,97 @@ function typeSection(resourceType: string, item: K8sObject): OverviewSection | n
       return null
   }
   return entries.length > 0 ? { title: 'Details', entries } : null
+}
+
+export interface ContainerStatusInfo {
+  name: string
+  image: string
+  ready: boolean
+  restartCount: number
+  state: 'waiting' | 'running' | 'terminated' | 'unknown'
+  reason?: string
+  message?: string
+  exitCode?: number
+  startedAt?: string
+  finishedAt?: string
+  lastState?: string
+  lastReason?: string
+}
+
+/** Per-container status extracted from a pod's status.containerStatuses. */
+export function containerStatusesOf(item: unknown): ContainerStatusInfo[] {
+  const pod = item as {
+    spec?: { containers?: { name?: string; image?: string }[] }
+    status?: {
+      containerStatuses?: {
+        name?: string
+        image?: string
+        ready?: boolean
+        restartCount?: number
+        state?: Record<string, unknown>
+        lastState?: Record<string, unknown>
+      }[]
+    }
+  }
+  const specs = pod.spec?.containers ?? []
+  const statuses = pod.status?.containerStatuses ?? []
+  return specs.map((spec) => {
+    const s = statuses.find((cs) => cs.name === spec.name)
+    const state = s?.state ?? {}
+    const lastState = s?.lastState ?? {}
+    let stateKey: ContainerStatusInfo['state'] = 'unknown'
+    let reason: string | undefined
+    let message: string | undefined
+    let exitCode: number | undefined
+    let startedAt: string | undefined
+    let finishedAt: string | undefined
+    if (state.running) {
+      stateKey = 'running'
+      startedAt = (state.running as { startedAt?: string }).startedAt
+    } else if (state.waiting) {
+      stateKey = 'waiting'
+      reason = (state.waiting as { reason?: string }).reason
+      message = (state.waiting as { message?: string }).message
+    } else if (state.terminated) {
+      stateKey = 'terminated'
+      const term = state.terminated as {
+        reason?: string
+        message?: string
+        exitCode?: number
+        startedAt?: string
+        finishedAt?: string
+      }
+      reason = term.reason
+      message = term.message
+      exitCode = term.exitCode
+      startedAt = term.startedAt
+      finishedAt = term.finishedAt
+    }
+    let lastStateLabel: string | undefined
+    let lastReason: string | undefined
+    if (lastState.running) lastStateLabel = 'running'
+    else if (lastState.waiting) {
+      lastStateLabel = 'waiting'
+      lastReason = (lastState.waiting as { reason?: string }).reason
+    } else if (lastState.terminated) {
+      lastStateLabel = 'terminated'
+      lastReason = (lastState.terminated as { reason?: string }).reason
+    }
+    return {
+      name: spec.name ?? '',
+      image: s?.image ?? spec.image ?? '',
+      ready: s?.ready ?? false,
+      restartCount: s?.restartCount ?? 0,
+      state: stateKey,
+      reason,
+      message,
+      exitCode,
+      startedAt,
+      finishedAt,
+      lastState: lastStateLabel,
+      lastReason,
+    }
+  })
 }
 
 /** Sections for the overview tab: metadata first, then type-specific details. */
