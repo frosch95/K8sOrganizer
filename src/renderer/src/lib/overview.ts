@@ -25,12 +25,13 @@ interface K8sObject {
   status?: Record<string, unknown>
 }
 
-const str = (v: unknown): string =>
-  v === undefined || v === null || v === ''
-    ? '-'
-    : typeof v === 'object'
-      ? JSON.stringify(v)
-      : String(v)
+const str = (v: unknown): string => {
+  if (v === undefined || v === null || v === '') return '-'
+  // @kubernetes/client-node deserializes date-time fields into real Date
+  // objects; React cannot render them, so convert explicitly.
+  if (v instanceof Date) return v.toISOString()
+  return typeof v === 'object' ? (JSON.stringify(v) ?? String(v)) : String(v)
+}
 
 const entry = (label: string, v: unknown): OverviewEntry | null => {
   if (v === undefined || v === null || v === '') return null
@@ -340,6 +341,13 @@ export interface ContainerStatusInfo {
   lastReason?: string
 }
 
+/** Coerce a value that may be a Date (from the k8s client deserializer) to string. */
+const dateStr = (v: unknown): string | undefined => {
+  if (v === undefined || v === null) return undefined
+  if (v instanceof Date) return v.toISOString()
+  return String(v)
+}
+
 /** Per-container status extracted from a pod's status.containerStatuses. */
 export function containerStatusesOf(item: unknown): ContainerStatusInfo[] {
   const pod = item as {
@@ -369,7 +377,7 @@ export function containerStatusesOf(item: unknown): ContainerStatusInfo[] {
     let finishedAt: string | undefined
     if (state.running) {
       stateKey = 'running'
-      startedAt = (state.running as { startedAt?: string }).startedAt
+      startedAt = dateStr((state.running as { startedAt?: unknown }).startedAt)
     } else if (state.waiting) {
       stateKey = 'waiting'
       reason = (state.waiting as { reason?: string }).reason
@@ -380,14 +388,14 @@ export function containerStatusesOf(item: unknown): ContainerStatusInfo[] {
         reason?: string
         message?: string
         exitCode?: number
-        startedAt?: string
-        finishedAt?: string
+        startedAt?: unknown
+        finishedAt?: unknown
       }
       reason = term.reason
       message = term.message
       exitCode = term.exitCode
-      startedAt = term.startedAt
-      finishedAt = term.finishedAt
+      startedAt = dateStr(term.startedAt)
+      finishedAt = dateStr(term.finishedAt)
     }
     let lastStateLabel: string | undefined
     let lastReason: string | undefined
