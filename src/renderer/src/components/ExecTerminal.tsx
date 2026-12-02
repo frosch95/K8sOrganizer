@@ -1,10 +1,11 @@
 import { FitAddon } from '@xterm/addon-fit'
 import { Terminal } from '@xterm/xterm'
 import '@xterm/xterm/css/xterm.css'
-import { RotateCcw } from 'lucide-react'
+import { Box, RotateCcw } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useT } from '../store/i18n'
 import { Button } from './ui/button'
+import { Select } from './ui/select'
 
 type ExecStatus = 'connecting' | 'connected' | 'disconnected' | 'error'
 
@@ -18,16 +19,22 @@ export function ExecTerminal({
   pod,
   namespace,
   container,
+  containers,
+  onContainerChange,
 }: {
   pod: string
   namespace: string
   container: string
+  /** All containers in the pod, for the selector shown when there are several. */
+  containers?: string[]
+  onContainerChange?: (container: string) => void
 }) {
   const t = useT()
   const termDivRef = useRef<HTMLDivElement>(null)
   const termRef = useRef<Terminal | null>(null)
-  const fitRef = useRef<FitAddon | null>(null)
   const streamIdRef = useRef<string>('')
+  // Bumped to force a reconnect without reloading the page.
+  const [sessionNonce, setSessionNonce] = useState(0)
   const [status, setStatus] = useState<ExecStatus>('connecting')
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
   const statusRef = useRef(status)
@@ -56,13 +63,11 @@ export function ExecTerminal({
     term.open(termDivRef.current)
     fit.fit()
     termRef.current = term
-    fitRef.current = fit
 
     // Forward keystrokes to the exec stdin channel.
     term.onData((data) => {
       const sid = streamIdRef.current
       if (!sid || statusRef.current !== 'connected') return
-      // Encode as base64 for IPC transport.
       const bytes = new TextEncoder().encode(data)
       let binary = ''
       for (const b of bytes) binary += String.fromCharCode(b)
@@ -82,11 +87,11 @@ export function ExecTerminal({
       window.removeEventListener('resize', onWindowResize)
       term.dispose()
       termRef.current = null
-      fitRef.current = null
     }
   }, [])
 
-  // (Re)start the exec session when pod/namespace/container changes.
+  // (Re)start the exec session when pod/namespace/container/sessionNonce changes.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: sessionNonce intentionally re-triggers the exec session for reconnect
   useEffect(() => {
     const streamId = crypto.randomUUID()
     streamIdRef.current = streamId
@@ -96,7 +101,6 @@ export function ExecTerminal({
 
     const offData = window.k8sorganizer.onExecData((p) => {
       if (p.streamId !== streamId) return
-      // Decode base64 back to bytes, then to text for the terminal.
       const binary = atob(p.data)
       const bytes = new Uint8Array(binary.length)
       for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i)
@@ -126,7 +130,6 @@ export function ExecTerminal({
         command: ['/bin/sh', '-c', 'command -v bash >/dev/null 2>&1 && exec bash || exec sh'],
         tty: true,
       })
-      .then(() => setStatus('connected'))
       .catch((err: Error) => {
         setStatus('error')
         setErrorMsg(err.message)
@@ -144,24 +147,35 @@ export function ExecTerminal({
       void window.k8sorganizer.execStop(streamId)
       streamIdRef.current = ''
     }
-  }, [pod, namespace, container])
-
-  const reconnect = () => {
-    // Force re-run of the effect by toggling a no-op: easiest is to
-    // stop and let the user re-trigger; we simulate by reloading.
-    window.location.reload()
-  }
+  }, [pod, namespace, container, sessionNonce])
 
   return (
     <div className="flex h-full flex-col">
       <div className="flex items-center gap-2 border-b border-line px-4 py-2">
+        {containers && containers.length > 1 && onContainerChange && (
+          <div className="flex shrink-0 items-center gap-1.5">
+            <Box className="h-3.5 w-3.5 text-ink-2" />
+            <Select
+              aria-label={t('logs.container')}
+              value={container}
+              onChange={(e) => onContainerChange(e.target.value)}
+              className="h-7 max-w-48"
+            >
+              {containers.map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+            </Select>
+          </div>
+        )}
         <span className="text-xs text-ink-2">
           {status === 'connecting' && t('terminal.connecting')}
           {status === 'connected' && <span className="text-ok">{t('terminal.connected')}</span>}
           {status === 'disconnected' && t('terminal.disconnected')}
           {status === 'error' && (
             <span className="text-error" title={errorMsg ?? undefined}>
-              {t('terminal.error')}
+              {t('terminal.error')}: {errorMsg}
             </span>
           )}
         </span>
@@ -170,7 +184,7 @@ export function ExecTerminal({
           <Button
             variant="secondary"
             size="sm"
-            onClick={reconnect}
+            onClick={() => setSessionNonce((n) => n + 1)}
             aria-label={t('terminal.reconnect')}
           >
             <RotateCcw className="h-3.5 w-3.5" />
