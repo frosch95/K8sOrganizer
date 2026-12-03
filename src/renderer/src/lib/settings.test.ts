@@ -17,22 +17,31 @@ describe('parseSettings', () => {
       theme: 'dark',
       locale: 'en',
       detailWidth: null,
+      detailRatio: null,
       table: {},
     })
     expect(parseSettings(null, noLegacy, false, 'de-DE')).toEqual({
       theme: 'light',
       locale: 'de',
       detailWidth: null,
+      detailRatio: null,
       table: {},
     })
   })
 
   it('reads the unified JSON key', () => {
-    const raw = serializeSettings({ theme: 'light', locale: 'de', detailWidth: 500, table: {} })
+    const raw = serializeSettings({
+      theme: 'light',
+      locale: 'de',
+      detailWidth: 500,
+      detailRatio: null,
+      table: {},
+    })
     expect(parseSettings(raw, noLegacy, true, 'en-US')).toEqual({
       theme: 'light',
       locale: 'de',
       detailWidth: 500,
+      detailRatio: null,
       table: {},
     })
   })
@@ -43,12 +52,19 @@ describe('parseSettings', () => {
       theme: 'light',
       locale: 'de',
       detailWidth: 460,
+      detailRatio: null,
       table: {},
     })
   })
 
   it('prefers the unified key over legacy keys', () => {
-    const raw = serializeSettings({ theme: 'dark', locale: 'en', detailWidth: 420, table: {} })
+    const raw = serializeSettings({
+      theme: 'dark',
+      locale: 'en',
+      detailWidth: 420,
+      detailRatio: null,
+      table: {},
+    })
     const legacy: LegacySettings = { theme: 'light', locale: 'de', detailWidth: '999' }
     expect(parseSettings(raw, legacy, false, 'de-DE').theme).toBe('dark')
   })
@@ -60,12 +76,19 @@ describe('parseSettings', () => {
       theme: 'light',
       locale: 'de',
       detailWidth: null,
+      detailRatio: null,
       table: {},
     })
   })
 
   it('serializes to JSON that parses back to the same settings', () => {
-    const s = { theme: 'dark' as const, locale: 'de' as const, detailWidth: 380, table: {} }
+    const s = {
+      theme: 'dark' as const,
+      locale: 'de' as const,
+      detailWidth: 380,
+      detailRatio: null,
+      table: {},
+    }
     expect(parseSettings(serializeSettings(s), noLegacy, true, 'en')).toEqual(s)
   })
 
@@ -102,6 +125,13 @@ describe('parseSettings', () => {
     expect(s.table.pods).toEqual({ sort: null, columns: {} })
     expect(s.table.bad).toBeUndefined()
     expect(s.table.good).toEqual({ sort: { id: 'age', dir: 'desc' }, columns: { ip: true } })
+  })
+
+  it('reads a valid detail ratio and drops an invalid one', () => {
+    const ok = JSON.stringify({ theme: 'dark', locale: 'en', detailRatio: 0.42 })
+    expect(parseSettings(ok, noLegacy, true, 'en').detailRatio).toBe(0.42)
+    const bad = JSON.stringify({ theme: 'dark', locale: 'en', detailRatio: 7 })
+    expect(parseSettings(bad, noLegacy, true, 'en').detailRatio).toBeNull()
   })
 
   it('treats a non-object table as empty', () => {
