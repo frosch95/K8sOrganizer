@@ -315,7 +315,7 @@ export function ResourceDetail() {
           </Button>
         </div>
       )}
-      <Tabs defaultValue="overview" className="flex h-full flex-col">
+      <Tabs defaultValue="overview" className="flex min-h-0 flex-1 flex-col">
         <div className="flex items-center gap-2 border-b border-line px-4 py-2">
           <TabsList className="min-w-0 flex-1 overflow-x-auto px-0 pt-0">
             <TabsTrigger value="overview">{t('detail.tabOverview')}</TabsTrigger>

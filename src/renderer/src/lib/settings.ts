@@ -158,3 +158,22 @@ export function dismissPaletteHint(): void {
     // storage unavailable — ignore
   }
 }
+
+const LOG_WRAP_KEY = 'k8sorganizer-log-wrap'
+
+/** Whether the log viewer wraps long lines (default: no wrap, scroll horizontally). */
+export function logWrapEnabled(): boolean {
+  try {
+    return localStorage.getItem(LOG_WRAP_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
+export function setLogWrapEnabled(wrap: boolean): void {
+  try {
+    localStorage.setItem(LOG_WRAP_KEY, wrap ? '1' : '0')
+  } catch {
+    // storage unavailable — ignore
+  }
+}

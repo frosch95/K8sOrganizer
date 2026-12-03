@@ -206,6 +206,8 @@ export const en = {
     previous: 'Previous',
     previousAria: 'Show logs of the previous container instance',
     current: 'Current',
+    wrap: 'Wrap lines',
+    wrapAria: 'Wrap long log lines instead of scrolling horizontally',
   },
   container: {
     select: 'Select container',

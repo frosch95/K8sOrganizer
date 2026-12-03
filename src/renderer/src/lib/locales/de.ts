@@ -213,6 +213,8 @@ export const de: Messages = {
     previous: 'Vorherige',
     previousAria: 'Logs der vorherigen Container-Instanz anzeigen',
     current: 'Aktuell',
+    wrap: 'Zeilen umbrechen',
+    wrapAria: 'Lange Log-Zeilen umbrechen statt horizontal zu scrollen',
   },
   container: {
     select: 'Container auswählen',
