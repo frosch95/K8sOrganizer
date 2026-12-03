@@ -57,6 +57,17 @@ describe('mapError', () => {
     expect(result.raw).toBe('some weird error')
   })
 
+  it('extracts the reason from an error passed on by the main process', () => {
+    const raw =
+      'Error invoking remote method \'k8s:list-resources\': Error: 403 Forbidden: customresourcedefinitions.apiextensions.k8s.io is forbidden: User "dev" cannot list resource "customresourcedefinitions" at the cluster scope: User does not have access to the resource in Azure. Update role assignment to allow access.'
+    const result = mapError(raw)
+    expect(result.category).toBe('forbidden')
+    expect(result.vars?.reason).toBe(
+      'customresourcedefinitions.apiextensions.k8s.io is forbidden: User "dev" cannot list resource "customresourcedefinitions" at the cluster scope: User does not have access to the resource in Azure',
+    )
+    expect(result.raw).toBe(raw)
+  })
+
   it('preserves the raw message in all cases', () => {
     const raw = 'Error: 403 Forbidden: custom message'
     expect(mapError(raw).raw).toBe(raw)

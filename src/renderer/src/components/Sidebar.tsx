@@ -130,11 +130,12 @@ export function Sidebar({ contexts }: { contexts: KubeContextInfo[] }) {
   } = useUiStore()
 
   // Load installed CRDs once connected; they become the custom-resource
-  // entries in the sidebar (grouped by apiVersion, then kind).
+  // entries in the sidebar (grouped by apiVersion, then kind). Without
+  // permission to list CRDs the main process returns none.
   const contextName = useContextName()
   const { data: crdItems } = useQuery({
     queryKey: ['crds', contextName],
-    queryFn: () => window.k8sorganizer.listResources({ resourceType: 'customresourcedefinitions' }),
+    queryFn: () => window.k8sorganizer.listCrds(),
     enabled: !!connection,
   })
 

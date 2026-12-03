@@ -7,6 +7,7 @@ import type {
 } from '@shared/ipc'
 import { IpcChannel, IpcEvent } from '@shared/ipc'
 import { type BrowserWindow, ipcMain } from 'electron'
+import { toReadableError } from './api-error'
 import type { K8sClientManager } from './client'
 import { sendToWindow } from './safe-send'
 
@@ -22,43 +23,54 @@ export function registerK8sIpc(
     sendToWindow(getWindow(), channel, payload)
   }
 
+  /** ipcMain.handle, but API errors reach the renderer as short, readable messages. */
+  const handle = (channel: string, listener: Parameters<typeof ipcMain.handle>[1]) => {
+    ipcMain.handle(channel, async (event, ...args) => {
+      try {
+        return await listener(event, ...args)
+      } catch (err) {
+        throw toReadableError(err)
+      }
+    })
+  }
+
   manager.onConnection((info) => send(IpcEvent.ConnectionChanged, info))
   manager.onPortForwards((forwards) => send(IpcEvent.PortForwardsChanged, forwards))
 
-  ipcMain.handle(IpcChannel.ListContexts, () => {
+  handle(IpcChannel.ListContexts, () => {
     manager.loadKubeConfig()
     return manager.listContexts()
   })
 
-  ipcMain.handle(IpcChannel.Connect, (_e, contextName: string) => manager.connect(contextName))
+  handle(IpcChannel.Connect, (_e, contextName: string) => manager.connect(contextName))
 
-  ipcMain.handle(IpcChannel.Disconnect, () => {
+  handle(IpcChannel.Disconnect, () => {
     manager.disconnect()
     return null
   })
 
-  ipcMain.handle(IpcChannel.GetConnection, () => manager.getConnection())
+  handle(IpcChannel.GetConnection, () => manager.getConnection())
 
-  ipcMain.handle(IpcChannel.ListNamespaces, () => manager.listNamespaces())
+  handle(IpcChannel.ListNamespaces, () => manager.listNamespaces())
 
-  ipcMain.handle(IpcChannel.ListResources, (_e, query: ResourceQuery) =>
-    manager.listResources(query),
-  )
+  handle(IpcChannel.ListResources, (_e, query: ResourceQuery) => manager.listResources(query))
 
-  ipcMain.handle(IpcChannel.GetResource, (_e, ref: ResourceRef) => manager.getResource(ref))
+  handle(IpcChannel.ListCrds, () => manager.listCrdsForNavigation())
 
-  ipcMain.handle(IpcChannel.ListEvents, (_e, ref: ResourceRef) => manager.listEvents(ref))
+  handle(IpcChannel.GetResource, (_e, ref: ResourceRef) => manager.getResource(ref))
 
-  ipcMain.handle(IpcChannel.DeleteResource, async (_e, ref: ResourceRef) => {
+  handle(IpcChannel.ListEvents, (_e, ref: ResourceRef) => manager.listEvents(ref))
+
+  handle(IpcChannel.DeleteResource, async (_e, ref: ResourceRef) => {
     await manager.deleteResource(ref)
     return null
   })
 
-  ipcMain.handle(IpcChannel.ApplyYaml, (_e, yaml: string) => manager.applyYaml(yaml))
+  handle(IpcChannel.ApplyYaml, (_e, yaml: string) => manager.applyYaml(yaml))
 
-  ipcMain.handle(IpcChannel.CreateYaml, (_e, yaml: string) => manager.createYaml(yaml))
+  handle(IpcChannel.CreateYaml, (_e, yaml: string) => manager.createYaml(yaml))
 
-  ipcMain.handle(
+  handle(
     IpcChannel.GetLogs,
     async (
       _e,
@@ -86,13 +98,13 @@ export function registerK8sIpc(
     },
   )
 
-  ipcMain.handle(IpcChannel.StopLogs, (_e, streamId: string) => {
+  handle(IpcChannel.StopLogs, (_e, streamId: string) => {
     manager.stopLogs(streamId)
     return null
   })
 
   // Exec: WebSocket-based terminal session into a container.
-  ipcMain.handle(IpcChannel.ExecStart, async (_e, args: ExecArgs) => {
+  handle(IpcChannel.ExecStart, async (_e, args: ExecArgs) => {
     await manager.startExec(
       args,
       (data, channel) =>
@@ -106,26 +118,23 @@ export function registerK8sIpc(
     return null
   })
 
-  ipcMain.handle(IpcChannel.ExecStop, (_e, streamId: string) => {
+  handle(IpcChannel.ExecStop, (_e, streamId: string) => {
     manager.stopExec(streamId)
     return null
   })
 
-  ipcMain.handle(IpcChannel.ExecInput, (_e, args: { streamId: string; data: string }) => {
+  handle(IpcChannel.ExecInput, (_e, args: { streamId: string; data: string }) => {
     manager.writeExec(args.streamId, Buffer.from(args.data, 'base64'))
     return null
   })
 
-  ipcMain.handle(
-    IpcChannel.ExecResize,
-    (_e, args: { streamId: string; cols: number; rows: number }) => {
-      manager.resizeExec(args.streamId, args.cols, args.rows)
-      return null
-    },
-  )
+  handle(IpcChannel.ExecResize, (_e, args: { streamId: string; cols: number; rows: number }) => {
+    manager.resizeExec(args.streamId, args.cols, args.rows)
+    return null
+  })
 
   // Port-forward: tunnel a local port to a container port via WebSocket.
-  ipcMain.handle(IpcChannel.PortForwardStart, (_e, args: PortForwardArgs) => {
+  handle(IpcChannel.PortForwardStart, (_e, args: PortForwardArgs) => {
     manager.startPortForward(args, (status, localPort, error) =>
       send(IpcEvent.PortForwardStatus, {
         streamId: args.streamId,
@@ -137,27 +146,23 @@ export function registerK8sIpc(
     return null
   })
 
-  ipcMain.handle(IpcChannel.PortForwardList, () => manager.listPortForwards())
+  handle(IpcChannel.PortForwardList, () => manager.listPortForwards())
 
-  ipcMain.handle(IpcChannel.PortForwardStop, (_e, streamId: string) => {
+  handle(IpcChannel.PortForwardStop, (_e, streamId: string) => {
     manager.stopPortForward(streamId)
     return null
   })
 
   // Helm releases: read-only via the API, mutations via the helm CLI.
-  ipcMain.handle(IpcChannel.ListHelmReleases, (_e, namespace?: string) =>
+  handle(IpcChannel.ListHelmReleases, (_e, namespace?: string) =>
     manager.helmManager().listReleases(namespace),
   )
-  ipcMain.handle(IpcChannel.HelmReleaseDetail, (_e, args: { name: string; namespace: string }) =>
+  handle(IpcChannel.HelmReleaseDetail, (_e, args: { name: string; namespace: string }) =>
     manager.helmManager().releaseDetail(args.name, args.namespace),
   )
-  ipcMain.handle(IpcChannel.HelmInstall, (_e, args: HelmInstallArgs) =>
-    manager.helmManager().install(args),
-  )
-  ipcMain.handle(IpcChannel.HelmUpgrade, (_e, args: HelmInstallArgs) =>
-    manager.helmManager().upgrade(args),
-  )
-  ipcMain.handle(IpcChannel.HelmUninstall, (_e, args: { name: string; namespace: string }) =>
+  handle(IpcChannel.HelmInstall, (_e, args: HelmInstallArgs) => manager.helmManager().install(args))
+  handle(IpcChannel.HelmUpgrade, (_e, args: HelmInstallArgs) => manager.helmManager().upgrade(args))
+  handle(IpcChannel.HelmUninstall, (_e, args: { name: string; namespace: string }) =>
     manager.helmManager().uninstall(args.name, args.namespace),
   )
 

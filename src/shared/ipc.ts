@@ -10,6 +10,7 @@ export const IpcChannel = {
   GetConnection: 'k8s:get-connection',
   ListNamespaces: 'k8s:list-namespaces',
   ListResources: 'k8s:list-resources',
+  ListCrds: 'k8s:list-crds',
   GetResource: 'k8s:get-resource',
   ListEvents: 'k8s:list-events',
   ApplyYaml: 'k8s:apply-yaml',
