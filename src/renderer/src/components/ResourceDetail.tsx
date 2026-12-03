@@ -21,7 +21,6 @@ import { cn } from '../lib/utils'
 import { useT } from '../store/i18n'
 import { useToastStore } from '../store/toast'
 import { tabKey, useUiStore } from '../store/ui'
-import { ContainerSelector } from './ContainerSelector'
 import { DataEditor } from './DataEditor'
 import { EventList } from './EventList'
 import { ExecTerminal } from './ExecTerminal'
@@ -337,13 +336,6 @@ export function ResourceDetail() {
           <h3 className="hidden">
             {draft ? t('detail.newResource', { type: selectedResourceType }) : activeTab?.name}
           </h3>
-          {selectedResourceType === 'pods' && !draft && (
-            <ContainerSelector
-              containers={logContainers}
-              value={activeContainer}
-              onChange={(c) => setActiveTabContainer(c)}
-            />
-          )}
           <div className="flex shrink-0 items-center gap-1.5">
             {editing && (
               <>

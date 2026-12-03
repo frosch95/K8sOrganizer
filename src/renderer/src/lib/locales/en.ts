@@ -210,7 +210,6 @@ export const en = {
     wrapAria: 'Wrap long log lines instead of scrolling horizontally',
   },
   container: {
-    select: 'Select container',
     status: 'Container Status',
     state: 'State',
     image: 'Image',
