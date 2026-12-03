@@ -1,21 +1,37 @@
+import type { PortForwardInfo } from '@shared/ipc'
 import { Box, Trash2 } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useT } from '../store/i18n'
+import { useContextName } from '../store/ui'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
 import { Select } from './ui/select'
 
-interface ActiveForward {
-  streamId: string
-  localPort: number
-  container: string
-  containerPort: number
+/**
+ * All active port forwards, as reported by the main process. Forwards keep
+ * running when another pod or cluster is selected, so the main process is
+ * the source of truth, not this panel.
+ */
+function usePortForwards(): PortForwardInfo[] {
+  const [forwards, setForwards] = useState<PortForwardInfo[]>([])
+  useEffect(() => {
+    let alive = true
+    const off = window.k8sorganizer.onPortForwardsChanged(setForwards)
+    void window.k8sorganizer.portForwardList().then((list) => {
+      if (alive) setForwards(list)
+    })
+    return () => {
+      alive = false
+      off()
+    }
+  }, [])
+  return forwards
 }
 
 /**
  * Port-forward management for a pod, shown as its own tab. Has its own
  * container selector (bound to the shared activeTab.container) and lists
- * active forwards with stop buttons.
+ * this pod's active forwards with stop buttons.
  */
 export function PortForwardPanel({
   pod,
@@ -40,25 +56,18 @@ export function PortForwardPanel({
   const [containerPort, setContainerPort] = useState<number | undefined>(undefined)
   const [starting, setStarting] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [forwards, setForwards] = useState<ActiveForward[]>([])
+  const contextName = useContextName()
+  const forwards = usePortForwards().filter(
+    (f) => f.context === contextName && f.namespace === namespace && f.pod === pod,
+  )
+  /** Forwards started from this panel; their status events are ours to show. */
+  const ownStreams = useRef(new Set<string>())
 
-  // Track port-forward status events.
+  // Status of forwards started here: listening ends "starting", errors are shown.
   useEffect(() => {
     const off = window.k8sorganizer.onPortForwardStatus((p) => {
-      if (p.status === 'listening' && p.localPort !== undefined) {
-        const lp = p.localPort
-        setForwards((prev) => {
-          if (prev.some((f) => f.streamId === p.streamId)) return prev
-          return [
-            ...prev,
-            {
-              streamId: p.streamId,
-              localPort: lp,
-              container,
-              containerPort: containerPort ?? 0,
-            },
-          ]
-        })
+      if (!ownStreams.current.has(p.streamId)) return
+      if (p.status === 'listening') {
         setStarting(false)
       } else if (p.status === 'error') {
         setError(p.error ?? t('portforward.error'))
@@ -66,16 +75,7 @@ export function PortForwardPanel({
       }
     })
     return off
-  }, [container, containerPort, t])
-
-  // Stop all forwards when the pod changes.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: intentional re-run on pod/namespace change
-  useEffect(() => {
-    setForwards((prev) => {
-      for (const f of prev) void window.k8sorganizer.portForwardStop(f.streamId)
-      return []
-    })
-  }, [pod, namespace])
+  }, [t])
 
   // Reset container port when the container changes.
   // biome-ignore lint/correctness/useExhaustiveDependencies: intentional re-run on container change
@@ -94,11 +94,13 @@ export function PortForwardPanel({
     setStarting(true)
     setError(null)
     const streamId = crypto.randomUUID()
+    ownStreams.current.add(streamId)
     window.k8sorganizer
       .portForwardStart({
         streamId,
         pod,
         namespace,
+        container,
         containerPort,
         localPort: lp,
       })
@@ -108,12 +110,10 @@ export function PortForwardPanel({
       })
   }
 
+  // The main process reports the updated list after stopping.
   const stopForward = (streamId: string) => {
     void window.k8sorganizer.portForwardStop(streamId)
-    setForwards((prev) => prev.filter((f) => f.streamId !== streamId))
   }
-
-  const activeForwards = useMemo(() => forwards, [forwards])
 
   return (
     <div className="flex h-full flex-col">
@@ -178,7 +178,7 @@ export function PortForwardPanel({
         <div className="border-b border-line bg-error/10 px-4 py-2 text-xs text-error">{error}</div>
       )}
       <div className="flex-1 overflow-auto p-4">
-        {activeForwards.length === 0 ? (
+        {forwards.length === 0 ? (
           <p className="py-8 text-center text-xs text-ink-2">{t('portforward.description')}</p>
         ) : (
           <>
@@ -186,7 +186,7 @@ export function PortForwardPanel({
               {t('portforward.active')}
             </h4>
             <div className="flex flex-col gap-1">
-              {activeForwards.map((f) => (
+              {forwards.map((f) => (
                 <div
                   key={f.streamId}
                   className="flex items-center gap-2 rounded-lg border border-line bg-app px-3 py-2 text-xs"
@@ -194,7 +194,8 @@ export function PortForwardPanel({
                   <span className="font-mono text-ink">127.0.0.1:{f.localPort}</span>
                   <span className="text-ink-3">→</span>
                   <span className="text-ink-2">
-                    {f.container}:{f.containerPort}
+                    {f.container ? `${f.container}:` : ''}
+                    {f.containerPort}
                   </span>
                   <Button
                     variant="ghost"

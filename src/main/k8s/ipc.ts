@@ -23,6 +23,7 @@ export function registerK8sIpc(
   }
 
   manager.onConnection((info) => send(IpcEvent.ConnectionChanged, info))
+  manager.onPortForwards((forwards) => send(IpcEvent.PortForwardsChanged, forwards))
 
   ipcMain.handle(IpcChannel.ListContexts, () => {
     manager.loadKubeConfig()
@@ -135,6 +136,8 @@ export function registerK8sIpc(
     )
     return null
   })
+
+  ipcMain.handle(IpcChannel.PortForwardList, () => manager.listPortForwards())
 
   ipcMain.handle(IpcChannel.PortForwardStop, (_e, streamId: string) => {
     manager.stopPortForward(streamId)

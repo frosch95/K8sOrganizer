@@ -2,6 +2,7 @@ import type { ResourceType } from '@shared/ipc'
 import { useQuery } from '@tanstack/react-query'
 import { Bell } from 'lucide-react'
 import { useT } from '../store/i18n'
+import { useContextName } from '../store/ui'
 import { Badge } from './ui/badge'
 import { EmptyState } from './ui/empty-state'
 import { ErrorMessage } from './ui/error-message'
@@ -43,8 +44,9 @@ export function EventList({
   name: string
 }) {
   const t = useT()
+  const contextName = useContextName()
   const { data, error, isLoading } = useQuery({
-    queryKey: ['events', resourceType, namespace, name],
+    queryKey: ['events', contextName, resourceType, namespace, name],
     queryFn: () => window.k8sorganizer.listEvents({ resourceType, namespace, name }),
     // Events don't always coincide with a change of the watched resource, so
     // poll lightly in addition to the watch-driven invalidation.

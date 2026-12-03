@@ -11,6 +11,7 @@ import type {
   LogsEndedPayload,
   MenuAction,
   PortForwardArgs,
+  PortForwardInfo,
   PortForwardStatusPayload,
   ResourceQuery,
   ResourceRef,
@@ -52,6 +53,12 @@ const api = {
     ipcRenderer.invoke(IpcChannel.ExecResize, args),
   portForwardStart: (args: PortForwardArgs): Promise<null> =>
     ipcRenderer.invoke(IpcChannel.PortForwardStart, args),
+  portForwardList: (): Promise<PortForwardInfo[]> => ipcRenderer.invoke(IpcChannel.PortForwardList),
+  onPortForwardsChanged: (cb: (forwards: PortForwardInfo[]) => void): (() => void) => {
+    const listener = (_e: Electron.IpcRendererEvent, forwards: PortForwardInfo[]) => cb(forwards)
+    ipcRenderer.on(IpcEvent.PortForwardsChanged, listener)
+    return () => ipcRenderer.removeListener(IpcEvent.PortForwardsChanged, listener)
+  },
   portForwardStop: (streamId: string): Promise<null> =>
     ipcRenderer.invoke(IpcChannel.PortForwardStop, streamId),
   listHelmReleases: (namespace?: string): Promise<HelmReleaseInfo[]> =>

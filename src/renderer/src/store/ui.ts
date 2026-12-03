@@ -1,5 +1,6 @@
 import type { ConnectionInfo, ResourceType } from '@shared/ipc'
 import { create } from 'zustand'
+import { type ClusterView, getClusterView, setClusterView } from '../lib/cluster-state'
 import { templateFor } from '../lib/templates'
 
 /** Metadata of one installed CRD, used to render custom resources in the sidebar. */
@@ -91,7 +92,14 @@ export const useUiStore = create<UiState>((set, get) => ({
   tabs: [],
   activeTab: null,
   draft: null,
-  setConnection: (connection) => set({ connection, draft: null, connectError: null }),
+  // Switching to another cluster restores the view and tabs it was left with.
+  setConnection: (connection) =>
+    set((s) => {
+      const base = { connection, draft: null, connectError: null }
+      const next = connection?.contextName
+      if (!next || next === s.connection?.contextName) return base
+      return { ...base, ...viewStateFrom(getClusterView(next)) }
+    }),
   setSelectedContext: (selectedContext) => set({ selectedContext }),
   setConnectingContext: (connectingContext) => set({ connectingContext }),
   setConnectError: (connectError) => set({ connectError }),
@@ -143,3 +151,60 @@ export const useUiStore = create<UiState>((set, get) => ({
   },
   clearDraft: () => set({ draft: null }),
 }))
+
+/**
+ * kubeconfig context of the current connection. Part of every query key, so
+ * cached data of one cluster is never shown for another.
+ */
+export const useContextName = (): string | null =>
+  useUiStore((s) => s.connection?.contextName ?? null)
+
+/** Store fields for a remembered cluster view (defaults for a cluster seen first). */
+export function viewStateFrom(
+  v: ClusterView | null,
+): Pick<UiState, 'view' | 'selectedResourceType' | 'tabs' | 'activeTab' | 'helmRelease'> {
+  if (!v) {
+    return {
+      view: 'resources',
+      selectedResourceType: 'pods',
+      tabs: [],
+      activeTab: null,
+      helmRelease: null,
+    }
+  }
+  return {
+    view: v.view,
+    selectedResourceType: v.resourceType as ResourceType,
+    tabs: v.tabs,
+    activeTab: v.tabs.find((t) => tabKey(t) === v.activeTab) ?? null,
+    helmRelease: v.helmRelease,
+  }
+}
+
+/** The remembered part of the store for the current cluster. */
+export function clusterViewOf(s: UiState): ClusterView {
+  return {
+    view: s.view,
+    resourceType: s.selectedResourceType,
+    tabs: s.tabs,
+    activeTab: s.activeTab ? tabKey(s.activeTab) : null,
+    helmRelease: s.helmRelease,
+  }
+}
+
+// Persist the view and tabs of the connected cluster whenever they change.
+useUiStore.subscribe((s, prev) => {
+  const context = s.connection?.contextName
+  if (!context) return
+  if (
+    s.connection === prev.connection &&
+    s.view === prev.view &&
+    s.selectedResourceType === prev.selectedResourceType &&
+    s.tabs === prev.tabs &&
+    s.activeTab === prev.activeTab &&
+    s.helmRelease === prev.helmRelease
+  ) {
+    return
+  }
+  setClusterView(context, clusterViewOf(s))
+})

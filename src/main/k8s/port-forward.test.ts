@@ -118,3 +118,103 @@ describe('port forwarding', () => {
     }
   })
 })
+
+/** Minimal API server that accepts port-forward upgrades and records them. */
+async function upgradeRecorder() {
+  const upgrades: string[] = []
+  const sockets = new Set<Duplex>()
+  const server = http.createServer()
+  server.on('upgrade', (request, socket) => {
+    sockets.add(socket)
+    upgrades.push(String(request.url))
+    const accept = crypto
+      .createHash('sha1')
+      .update(`${request.headers['sec-websocket-key']}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`)
+      .digest('base64')
+    socket.write(
+      `HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Accept: ${accept}\r\nSec-WebSocket-Protocol: v4.channel.k8s.io\r\n\r\n`,
+    )
+  })
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  return {
+    upgrades,
+    url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+    close: async () => {
+      for (const s of sockets) s.destroy()
+      await new Promise<void>((resolve) => server.close(() => resolve()))
+    },
+  }
+}
+
+describe('port forwards across cluster switches', () => {
+  it('stay pinned to the cluster they were started in and are listed with it', async () => {
+    const clusterA = await upgradeRecorder()
+    const clusterB = await upgradeRecorder()
+    const manager = new K8sClientManager()
+    const changes = vi.fn()
+    manager.onPortForwards(changes)
+    let client: net.Socket | undefined
+    try {
+      const kc: KubeConfig = Reflect.get(manager, 'kc')
+      kc.loadFromOptions({
+        clusters: [
+          { name: 'a', server: clusterA.url, skipTLSVerify: true },
+          { name: 'b', server: clusterB.url, skipTLSVerify: true },
+        ],
+        users: [{ name: 'user', token: 'test-token' }],
+        contexts: [
+          { name: 'ctx-a', cluster: 'a', user: 'user' },
+          { name: 'ctx-b', cluster: 'b', user: 'user' },
+        ],
+        currentContext: 'ctx-a',
+      })
+      const listening = vi.fn()
+      manager.startPortForward(
+        {
+          streamId: 'fwd',
+          pod: 'web',
+          namespace: 'shop',
+          container: 'app',
+          containerPort: 8080,
+          localPort: 0,
+        },
+        listening,
+      )
+      await vi.waitFor(() =>
+        expect(listening).toHaveBeenCalledWith('listening', expect.any(Number)),
+      )
+      const localPort = listening.mock.calls[0][1] as number
+      const expected = {
+        streamId: 'fwd',
+        context: 'ctx-a',
+        namespace: 'shop',
+        pod: 'web',
+        container: 'app',
+        containerPort: 8080,
+        localPort,
+      }
+      expect(manager.listPortForwards()).toEqual([expected])
+      expect(changes).toHaveBeenLastCalledWith([expected])
+
+      // The user selects another cluster; the forward must keep using cluster A.
+      kc.setCurrentContext('ctx-b')
+      client = net.createConnection({ host: '127.0.0.1', port: localPort })
+      await new Promise<void>((resolve, reject) => {
+        client?.once('connect', resolve)
+        client?.once('error', reject)
+      })
+      await vi.waitFor(() => expect(clusterA.upgrades).toHaveLength(1))
+      expect(clusterA.upgrades[0]).toBe('/api/v1/namespaces/shop/pods/web/portforward?ports=8080')
+      expect(clusterB.upgrades).toHaveLength(0)
+
+      manager.stopPortForward('fwd')
+      expect(manager.listPortForwards()).toEqual([])
+      expect(changes).toHaveBeenLastCalledWith([])
+    } finally {
+      client?.destroy()
+      manager.stopPortForward('fwd')
+      await clusterA.close()
+      await clusterB.close()
+    }
+  })
+})

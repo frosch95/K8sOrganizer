@@ -20,7 +20,7 @@ import { containerStatusesOf, overviewSections } from '../lib/overview'
 import { cn } from '../lib/utils'
 import { useT } from '../store/i18n'
 import { useToastStore } from '../store/toast'
-import { tabKey, useUiStore } from '../store/ui'
+import { tabKey, useContextName, useUiStore } from '../store/ui'
 import { DataEditor } from './DataEditor'
 import { EventList } from './EventList'
 import { ExecTerminal } from './ExecTerminal'
@@ -114,8 +114,9 @@ export function ResourceDetail() {
   const editorRef = useRef<monaco.editor.IStandaloneCodeEditor | null>(null)
   const queryClient = useQueryClient()
 
+  const contextName = useContextName()
   const { data, error, isLoading } = useQuery({
-    queryKey: ['resource', selectedResourceType, activeTab],
+    queryKey: ['resource', contextName, selectedResourceType, activeTab],
     queryFn: () =>
       window.k8sorganizer.getResource({
         resourceType: selectedResourceType,

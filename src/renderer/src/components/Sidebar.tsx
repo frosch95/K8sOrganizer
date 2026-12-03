@@ -22,7 +22,7 @@ import type { FlatKey } from '../lib/i18n'
 import { buildNavEntries, collapseKeyFor, isCollapsed } from '../lib/nav'
 import { iconForResourceType } from '../lib/resource-icons'
 import { useT } from '../store/i18n'
-import { type CrdEntry, useUiStore } from '../store/ui'
+import { type CrdEntry, useContextName, useUiStore } from '../store/ui'
 import { ContextSelector } from './ContextSelector'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
@@ -131,8 +131,9 @@ export function Sidebar({ contexts }: { contexts: KubeContextInfo[] }) {
 
   // Load installed CRDs once connected; they become the custom-resource
   // entries in the sidebar (grouped by apiVersion, then kind).
+  const contextName = useContextName()
   const { data: crdItems } = useQuery({
-    queryKey: ['crds'],
+    queryKey: ['crds', contextName],
     queryFn: () => window.k8sorganizer.listResources({ resourceType: 'customresourcedefinitions' }),
     enabled: !!connection,
   })

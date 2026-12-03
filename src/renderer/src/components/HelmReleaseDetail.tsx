@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useT } from '../store/i18n'
-import { useUiStore } from '../store/ui'
+import { useContextName, useUiStore } from '../store/ui'
 import { HelmInstallDialog } from './HelmInstallDialog'
 import { Badge } from './ui/badge'
 import { Button } from './ui/button'
@@ -34,8 +34,9 @@ export function HelmReleaseDetail() {
     },
   })
 
+  const contextName = useContextName()
   const { data, error, isLoading } = useQuery({
-    queryKey: ['helm-detail', helmRelease?.namespace, helmRelease?.name],
+    queryKey: ['helm-detail', contextName, helmRelease?.namespace, helmRelease?.name],
     queryFn: () =>
       window.k8sorganizer.helmReleaseDetail({
         name: helmRelease?.name ?? '',

@@ -41,11 +41,12 @@ export function HelmReleases() {
   // Live updates: watch owner=helm secrets in the main process. The payload
   // is the full release list, so it goes straight into the cache; only the
   // open release's detail (a small, name-filtered request) is refetched.
+  const contextName = connection?.contextName ?? null
   useEffect(() => {
     if (!connection) return
     window.k8sorganizer.startHelmWatch()
     const off = window.k8sorganizer.onHelmReleasesChanged((releases) => {
-      queryClient.setQueryData(['helm-releases'], releases)
+      queryClient.setQueryData(['helm-releases', connection.contextName], releases)
       queryClient.invalidateQueries({ queryKey: ['helm-detail'] })
     })
     return () => {
@@ -54,7 +55,7 @@ export function HelmReleases() {
     }
   }, [connection, queryClient])
   const { data, error, isLoading } = useQuery({
-    queryKey: ['helm-releases'],
+    queryKey: ['helm-releases', contextName],
     queryFn: () => window.k8sorganizer.listHelmReleases(),
     enabled: !!connection,
   })
