@@ -4,9 +4,21 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import zlib from 'node:zlib'
-import { CoreV1Api, type KubeConfig, Watch } from '@kubernetes/client-node'
+import { CoreV1Api, type KubeConfig } from '@kubernetes/client-node'
 import type { HelmInstallArgs, HelmReleaseDetail, HelmReleaseInfo } from '@shared/ipc'
 import { stringify as stringifyYaml } from 'yaml'
+import { createWatchFn, type ManagedWatch, startManagedWatch } from './managed-watch'
+import { type ListResult, listAllPages } from './paging'
+
+const HELM_SELECTOR = 'owner=helm'
+
+/**
+ * Label selector for Helm release secrets. Release names are DNS-1123 labels
+ * (no commas or operators), so interpolating them is safe.
+ */
+export function helmLabelSelector(releaseName?: string): string {
+  return releaseName ? `${HELM_SELECTOR},name=${releaseName}` : HELM_SELECTOR
+}
 
 const execFileAsync = promisify(execFile)
 
@@ -62,6 +74,28 @@ export function decodeReleaseSecret(releaseField: string): HelmReleasePayload {
   throw new Error('release secret is neither gzipped nor plain JSON (possibly double base64)')
 }
 
+/**
+ * Keeps one secret per release (namespace + name label): the one with the
+ * highest revision. Helm keeps up to 10 revisions per release by default.
+ * Secrets without the name/version labels are kept as they are.
+ */
+export function latestRevisionSecrets<S extends HelmSecret>(secrets: S[]): S[] {
+  const latest = new Map<string, { secret: S; revision: number }>()
+  const unlabelled: S[] = []
+  for (const secret of secrets) {
+    const labels = secret.metadata?.labels
+    const revision = Number(labels?.version)
+    if (!labels?.name || !Number.isFinite(revision)) {
+      unlabelled.push(secret)
+      continue
+    }
+    const key = `${secret.metadata?.namespace ?? ''}/${labels.name}`
+    const current = latest.get(key)
+    if (!current || revision > current.revision) latest.set(key, { secret, revision })
+  }
+  return [...[...latest.values()].map((l) => l.secret), ...unlabelled]
+}
+
 function toInfo(secret: HelmSecret, payload: HelmReleasePayload): HelmReleaseInfo {
   const chartMeta = payload.chart?.metadata
   return {
@@ -82,7 +116,8 @@ function toInfo(secret: HelmSecret, payload: HelmReleasePayload): HelmReleaseInf
  */
 export class HelmManager {
   private core?: CoreV1Api
-  private watchController?: AbortController
+  private watchHandle?: ManagedWatch
+  private inflightList?: Promise<ListResult<HelmReleaseInfo>>
 
   constructor(private kc: KubeConfig) {}
 
@@ -94,18 +129,42 @@ export class HelmManager {
     return this.core
   }
 
-  private async listReleaseSecrets(namespace?: string): Promise<HelmSecret[]> {
+  /** Release secrets (paged), optionally narrowed to one namespace and one release name. */
+  private listReleaseSecrets(namespace?: string, name?: string): Promise<ListResult<HelmSecret>> {
     const core = this.requireCore()
-    const res = namespace
-      ? await core.listNamespacedSecret({ namespace, labelSelector: 'owner=helm' })
-      : await core.listSecretForAllNamespaces({ labelSelector: 'owner=helm' })
-    return (res.items ?? []) as HelmSecret[]
+    const labelSelector = helmLabelSelector(name)
+    return listAllPages<HelmSecret>((p) =>
+      namespace
+        ? core.listNamespacedSecret({ namespace, labelSelector, ...p })
+        : core.listSecretForAllNamespaces({ labelSelector, ...p }),
+    )
   }
 
   async listReleases(namespace?: string): Promise<HelmReleaseInfo[]> {
-    const secrets = await this.listReleaseSecrets(namespace)
+    return (await this.listReleasesWithVersion(namespace)).items
+  }
+
+  /**
+   * Current releases plus the resourceVersion of the underlying secret list.
+   * Concurrent cluster-wide calls share one request (the view's initial
+   * fetch and the watch's initial list happen together).
+   */
+  listReleasesWithVersion(namespace?: string): Promise<ListResult<HelmReleaseInfo>> {
+    if (namespace) return this.fetchReleases(namespace)
+    if (!this.inflightList) {
+      this.inflightList = this.fetchReleases().finally(() => {
+        this.inflightList = undefined
+      })
+    }
+    return this.inflightList
+  }
+
+  private async fetchReleases(namespace?: string): Promise<ListResult<HelmReleaseInfo>> {
+    const { items: secrets, resourceVersion } = await this.listReleaseSecrets(namespace)
     const releases: HelmReleaseInfo[] = []
-    for (const secret of secrets) {
+    // Only the newest revision is shown; decoding (gunzip + JSON of the full
+    // manifest) every revision of every release would be wasted work.
+    for (const secret of latestRevisionSecrets(secrets)) {
       if (!secret.data?.release) continue
       try {
         releases.push(toInfo(secret, decodeReleaseSecret(secret.data.release)))
@@ -113,11 +172,14 @@ export class HelmManager {
         console.error(`Failed to decode helm release secret ${secret.metadata?.name}:`, err)
       }
     }
-    return releases.sort((a, b) => a.name.localeCompare(b.name))
+    releases.sort((a, b) => a.name.localeCompare(b.name) || a.namespace.localeCompare(b.namespace))
+    return { items: releases, resourceVersion }
   }
 
   async releaseDetail(name: string, namespace: string): Promise<HelmReleaseDetail> {
-    const secrets = (await this.listReleaseSecrets(namespace)).filter(
+    // Server-side filter on the release's name label: only this release's
+    // revisions are transferred, not every release secret in the namespace.
+    const secrets = (await this.listReleaseSecrets(namespace, name)).items.filter(
       (s) => s.metadata?.labels?.name === name && s.data?.release,
     )
     if (secrets.length === 0) {
@@ -141,45 +203,23 @@ export class HelmManager {
 
   /**
    * Watches the owner=helm secrets cluster-wide and reports the full
-   * release list on every change. Reconnects automatically on stream errors.
+   * release list on every change (coalesced). See startManagedWatch for the
+   * reconnect and stop semantics.
    */
   startWatch(onChange: (releases: HelmReleaseInfo[]) => void): void {
     this.stopWatch()
-    const watch = new Watch(this.kc)
-    let controller: AbortController | undefined
-    const emit = async () => {
-      try {
-        onChange(await this.listReleases())
-      } catch (err) {
-        console.error('Helm watch refresh failed:', err)
-      }
-    }
-    void watch
-      .watch(
-        '/api/v1/secrets?labelSelector=owner%3Dhelm',
-        { watch: true },
-        () => void emit(),
-        (err) => {
-          if (controller?.signal.aborted || !this.watchController) return
-          console.error('Helm watch stream error, reconnecting:', err)
-          setTimeout(() => {
-            if (this.watchController === controller && !controller?.signal.aborted) {
-              this.startWatch(onChange)
-            }
-          }, 2000)
-        },
-      )
-      .then((c) => {
-        controller = c
-        this.watchController = c
-      })
-      .catch((err) => console.error('Helm watch setup failed:', err))
-    void emit()
+    this.watchHandle = startManagedWatch({
+      watch: createWatchFn(this.kc),
+      path: `/api/v1/secrets?labelSelector=${encodeURIComponent(HELM_SELECTOR)}`,
+      list: () => this.listReleasesWithVersion(),
+      onSnapshot: onChange,
+      label: 'helm releases',
+    })
   }
 
   stopWatch(): void {
-    this.watchController?.abort()
-    this.watchController = undefined
+    this.watchHandle?.stop()
+    this.watchHandle = undefined
   }
 
   /** Runs the helm CLI with the current kube context; fails clearly if helm is missing. */
