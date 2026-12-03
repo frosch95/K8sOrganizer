@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { ageOf, ageRefreshInterval, formatAge } from './age'
+import { ageOf, ageRefreshInterval, dateOf, formatAge } from './age'
 
 const s = 1000
 const m = 60 * s
@@ -42,5 +42,14 @@ describe('ageRefreshInterval', () => {
     expect(ageRefreshInterval(now - 9 * m, now)).toBe(1000)
     expect(ageRefreshInterval(now - 11 * m, now)).toBe(30_000)
     expect(ageRefreshInterval(null, now)).toBe(30_000)
+  })
+})
+
+describe('dateOf', () => {
+  it('formats a timestamp as local date and time, nothing for missing or invalid ones', () => {
+    const ts = '2026-12-03T11:57:48Z'
+    expect(dateOf(ts)).toBe(new Date(ts).toLocaleString())
+    expect(dateOf(undefined)).toBeUndefined()
+    expect(dateOf('not a date')).toBeUndefined()
   })
 })

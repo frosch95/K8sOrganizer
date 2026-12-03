@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 
 import { Badge } from '../components/ui/badge'
-import { ageOf } from './age'
+import { ageOf, dateOf } from './age'
 import { type ContainerHealth, describeContainer, podContainerSummary } from './pod-containers'
 
 export interface K8sObject {
@@ -123,7 +123,22 @@ const nsOf = (i: K8sObject): string => i.metadata?.namespace ?? '-'
 const tsOf = (i: K8sObject): number =>
   i.metadata?.creationTimestamp ? new Date(i.metadata.creationTimestamp).getTime() : 0
 
-const ageText = (i: K8sObject): string => ageOf(i.metadata?.creationTimestamp)
+/** Age column; hovering shows the creation date and time. */
+function ageCol(): Column {
+  return {
+    id: 'age',
+    label: 'Age',
+    cell: (i) => {
+      const ts = i.metadata?.creationTimestamp
+      return (
+        <span className="tabular-nums" title={dateOf(ts)}>
+          {ageOf(ts)}
+        </span>
+      )
+    },
+    sort: tsOf,
+  }
+}
 
 /** Extract the first number in a string for numeric-ish sorting ("3/5" -> 3). */
 const numOf = (s: string): number => {
@@ -231,7 +246,7 @@ function nodeAddresses(item: K8sObject, type: string): string {
 export function columnsFor(resourceType: string): Column[] {
   const name = text('name', 'Name', nameOf)
   const ns = text('namespace', 'Namespace', nsOf)
-  const age = text('age', 'Age', ageText, tsOf)
+  const age = ageCol()
   const status = statusCol('status', 'Status', resourceType)
   switch (resourceType) {
     case 'pods':

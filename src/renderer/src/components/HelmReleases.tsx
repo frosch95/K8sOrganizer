@@ -2,7 +2,7 @@ import type { HelmReleaseInfo } from '@shared/ipc'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Inbox, Plus } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { ageOf, useAgeTicker } from '../lib/age'
+import { ageOf, dateOf, useAgeTicker } from '../lib/age'
 import { useT } from '../store/i18n'
 import { useUiStore } from '../store/ui'
 import { HelmInstallDialog } from './HelmInstallDialog'
@@ -157,7 +157,11 @@ export function HelmReleases() {
                     </TableCell>
                     <TableCell>{r.chart}</TableCell>
                     <TableCell>{r.updated ? new Date(r.updated).toLocaleString() : '-'}</TableCell>
-                    <TableCell>{ageOf(r.updated)}</TableCell>
+                    <TableCell>
+                      <span className="tabular-nums" title={dateOf(r.updated)}>
+                        {ageOf(r.updated)}
+                      </span>
+                    </TableCell>
                   </TableRow>
                 )
               })}

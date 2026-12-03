@@ -24,6 +24,13 @@ export function ageOf(timestamp: string | undefined, now = Date.now()): string {
   return Number.isNaN(ms) ? '-' : formatAge(now - ms)
 }
 
+/** Full local date and time of an ISO timestamp (for the age tooltip), or undefined. */
+export function dateOf(timestamp: string | undefined): string | undefined {
+  if (!timestamp) return undefined
+  const date = new Date(timestamp)
+  return Number.isNaN(date.getTime()) ? undefined : date.toLocaleString()
+}
+
 /** How often ages must be redrawn, given the newest timestamp shown (ms). */
 export function ageRefreshInterval(newest: number | null, now = Date.now()): number {
   return newest !== null && now - newest < SECONDS_PRECISION_MS ? 1000 : 30_000
