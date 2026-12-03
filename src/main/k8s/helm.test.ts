@@ -1,6 +1,6 @@
 import zlib from 'node:zlib'
 import { describe, expect, it } from 'vitest'
-import { decodeReleaseSecret } from './helm'
+import { decodeReleaseSecret, helmLabelSelector, latestRevisionSecrets } from './helm'
 
 describe('decodeReleaseSecret', () => {
   it('round-trips a gzipped base64 release payload', () => {
@@ -43,5 +43,43 @@ describe('decodeReleaseSecret', () => {
 
   it('throws on invalid input', () => {
     expect(() => decodeReleaseSecret('not-valid!!!')).toThrow()
+  })
+})
+
+describe('helmLabelSelector', () => {
+  it('selects all helm release secrets without a name', () => {
+    expect(helmLabelSelector()).toBe('owner=helm')
+  })
+
+  it('narrows to one release by its name label', () => {
+    expect(helmLabelSelector('traefik')).toBe('owner=helm,name=traefik')
+  })
+})
+
+describe('latestRevisionSecrets', () => {
+  const secret = (namespace: string, name: string, version?: string) => {
+    const labels: Record<string, string> = { owner: 'helm' }
+    if (version !== undefined) Object.assign(labels, { name, version })
+    return { metadata: { name: `sh.helm.release.v1.${name}.v${version}`, namespace, labels } }
+  }
+
+  it('keeps only the highest revision per release and namespace', () => {
+    const result = latestRevisionSecrets([
+      secret('a', 'web', '2'),
+      secret('a', 'web', '10'),
+      secret('a', 'web', '9'),
+      secret('b', 'web', '1'),
+      secret('a', 'db', '3'),
+    ])
+    expect(result.map((s) => s.metadata.name).sort()).toEqual([
+      'sh.helm.release.v1.db.v3',
+      'sh.helm.release.v1.web.v1',
+      'sh.helm.release.v1.web.v10',
+    ])
+  })
+
+  it('keeps secrets that lack the name/version labels', () => {
+    const unlabelled = secret('a', 'odd')
+    expect(latestRevisionSecrets([unlabelled])).toEqual([unlabelled])
   })
 })

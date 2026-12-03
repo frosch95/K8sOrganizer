@@ -145,6 +145,9 @@ export function ResourceTable() {
     window.k8sorganizer.startWatch(query)
     const off = window.k8sorganizer.onResourcesChanged((payload) => {
       if (payload.resourceType !== selectedResourceType) return
+      // The payload is the full fresh list: use it directly instead of
+      // invalidating, which would fetch the same (possibly multi-MB) list again.
+      queryClient.setQueryData(['resources', query], payload.items)
       window.dispatchEvent(new CustomEvent('k8s:refresh'))
       if (payload.resourceType === 'namespaces') {
         queryClient.invalidateQueries({ queryKey: ['namespaces'] })

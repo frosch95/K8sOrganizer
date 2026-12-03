@@ -16,7 +16,6 @@ import {
   RbacAuthorizationV1Api,
   StorageV1Api,
   VersionApi,
-  Watch,
 } from '@kubernetes/client-node'
 import { PortForward } from '@kubernetes/client-node/dist/portforward.js'
 import { isCrKey, parseCrKey } from '@shared/cr'
@@ -29,6 +28,12 @@ import type {
 } from '@shared/ipc'
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml'
 import { HelmManager } from './helm'
+import { createWatchFn, type ManagedWatch, startManagedWatch } from './managed-watch'
+import { type ListPage, type ListResult, listAllPages, type PageParams } from './paging'
+
+/** listAllPages for the generated clients, whose list results are page-shaped. */
+const paged = <T>(fetchPage: (params: PageParams) => Promise<ListPage<T>>): Promise<ListResult> =>
+  listAllPages(fetchPage)
 
 interface ExecSession {
   ws?: Awaited<ReturnType<Exec['exec']>>
@@ -64,7 +69,8 @@ export class K8sClientManager {
   /** Cache of CRD scopes, keyed by "<plural>.<group>". */
   private crdScopes = new Map<string, string>()
   private connection: ConnectionInfo | null = null
-  private watches = new Map<string, AbortController>()
+  private watches = new Map<string, ManagedWatch>()
+  private inflightLists = new Map<string, Promise<ListResult>>()
   private logStreams = new Map<string, () => void>()
   private execSessions = new Map<string, ExecSession>()
   private portForwards = new Map<string, PortForwardSession>()
@@ -114,6 +120,7 @@ export class K8sClientManager {
     this.certificates = this.kc.makeApiClient(CertificatesV1Api)
     this.custom = this.kc.makeApiClient(CustomObjectsApi)
     this.crdScopes.clear()
+    this.inflightLists.clear()
     this.helm = new HelmManager(this.kc)
 
     let version: string | undefined
@@ -151,6 +158,7 @@ export class K8sClientManager {
     this.certificates = undefined
     this.custom = undefined
     this.crdScopes.clear()
+    this.inflightLists.clear()
     this.helm?.stopWatch()
     this.helm = undefined
     this.connection = null
@@ -224,17 +232,63 @@ export class K8sClientManager {
   }
 
   /** Lists a custom resource type given as cr:<group>/<version>/<plural>. */
-  private async listCustom(resourceType: string, namespace?: string): Promise<unknown[]> {
+  private async listCustom(resourceType: string, namespace?: string): Promise<ListResult> {
     const { group, version, plural } = parseCrKey(resourceType)
     const custom = this.requireCustom()
     const scope = await this.crdScopeOf(plural, group)
     if (scope === 'Cluster') {
-      return (await custom.listClusterCustomObject({ group, version, plural })).items
+      return paged((p) => custom.listClusterCustomObject({ group, version, plural, ...p }))
     }
     return namespace
-      ? (await custom.listNamespacedCustomObject({ group, version, plural, namespace })).items
-      : (await custom.listCustomObjectForAllNamespaces({ group, version, resourcePlural: plural }))
-          .items
+      ? paged((p) => custom.listNamespacedCustomObject({ group, version, plural, namespace, ...p }))
+      : paged((p) =>
+          custom.listCustomObjectForAllNamespaces({ group, version, resourcePlural: plural, ...p }),
+        )
+  }
+
+  /**
+   * Lists a collection as PartialObjectMetadataList (metadata only, no data
+   * or spec), paged. The generated clients cannot request this
+   * representation, so the request is made directly.
+   */
+  private async listMetadataOnly(path: string): Promise<ListResult> {
+    const cluster = this.kc.getCurrentCluster()
+    if (!cluster) throw new Error('Not connected to a cluster')
+    return listAllPages(async ({ limit, _continue }) => {
+      const url = new URL(path, cluster.server)
+      url.searchParams.set('limit', String(limit))
+      if (_continue) url.searchParams.set('continue', _continue)
+      const options: https.RequestOptions = {
+        method: 'GET',
+        headers: {
+          Accept:
+            'application/json;as=PartialObjectMetadataList;g=meta.k8s.io;v=v1,application/json',
+        },
+      }
+      await this.kc.applyToHTTPSOptions(options)
+      const body = await new Promise<string>((resolve, reject) => {
+        const req = https.request(url, options, (res) => {
+          const chunks: Buffer[] = []
+          res.on('data', (chunk: Buffer) => chunks.push(chunk))
+          res.on('error', reject)
+          res.on('end', () => {
+            if (!res.complete) {
+              reject(new Error(`List ${path} was cut off before the response completed`))
+              return
+            }
+            const text = Buffer.concat(chunks).toString('utf8')
+            if (res.statusCode && res.statusCode >= 400) {
+              reject(new Error(`List ${path} failed (${res.statusCode}): ${text}`))
+            } else {
+              resolve(text)
+            }
+          })
+        })
+        req.on('error', reject)
+        req.end()
+      })
+      return JSON.parse(body) as ListPage<unknown>
+    })
   }
 
   private async readCustom(
@@ -302,111 +356,138 @@ export class K8sClientManager {
   }
 
   async listResources(query: ResourceQuery): Promise<unknown[]> {
+    return (await this.listResourcesWithVersion(query)).items
+  }
+
+  /**
+   * Full list plus its resourceVersion (the starting point for a watch).
+   * Concurrent calls for the same query share one request: opening a view
+   * triggers both the renderer's initial fetch and the watch's initial list.
+   */
+  listResourcesWithVersion(query: ResourceQuery): Promise<ListResult> {
+    const key = this.watchKey(query)
+    const pending = this.inflightLists.get(key)
+    if (pending) return pending
+    const request = this.fetchList(query).finally(() => {
+      if (this.inflightLists.get(key) === request) this.inflightLists.delete(key)
+    })
+    this.inflightLists.set(key, request)
+    return request
+  }
+
+  private async fetchList(query: ResourceQuery): Promise<ListResult> {
     const { resourceType, namespace } = query
     switch (resourceType) {
       case 'pods':
-        return (await this.requireCore().listPodForAllNamespaces()).items
+        return namespace
+          ? paged((p) => this.requireCore().listNamespacedPod({ namespace, ...p }))
+          : paged((p) => this.requireCore().listPodForAllNamespaces(p))
       case 'namespaces':
-        return (await this.requireCore().listNamespace()).items
+        return paged((p) => this.requireCore().listNamespace(p))
       case 'nodes':
-        return (await this.requireCore().listNode()).items
+        return paged((p) => this.requireCore().listNode(p))
       case 'services':
         return namespace
-          ? (await this.requireCore().listNamespacedService({ namespace })).items
-          : (await this.requireCore().listServiceForAllNamespaces()).items
+          ? paged((p) => this.requireCore().listNamespacedService({ namespace, ...p }))
+          : paged((p) => this.requireCore().listServiceForAllNamespaces(p))
+      // The tables show only metadata for these, while the payloads (Helm
+      // release secrets, large configs) can run to many MB: list metadata
+      // only. The detail view reads the full object via getResource.
       case 'configmaps':
-        return namespace
-          ? (await this.requireCore().listNamespacedConfigMap({ namespace })).items
-          : (await this.requireCore().listConfigMapForAllNamespaces()).items
       case 'secrets':
-        return namespace
-          ? (await this.requireCore().listNamespacedSecret({ namespace })).items
-          : (await this.requireCore().listSecretForAllNamespaces()).items
+        return this.listMetadataOnly(this.watchPath(query))
       case 'persistentvolumeclaims':
         return namespace
-          ? (await this.requireCore().listNamespacedPersistentVolumeClaim({ namespace })).items
-          : (await this.requireCore().listPersistentVolumeClaimForAllNamespaces()).items
+          ? paged((p) =>
+              this.requireCore().listNamespacedPersistentVolumeClaim({ namespace, ...p }),
+            )
+          : paged((p) => this.requireCore().listPersistentVolumeClaimForAllNamespaces(p))
       case 'deployments':
         return namespace
-          ? (await this.requireApps().listNamespacedDeployment({ namespace })).items
-          : (await this.requireApps().listDeploymentForAllNamespaces()).items
+          ? paged((p) => this.requireApps().listNamespacedDeployment({ namespace, ...p }))
+          : paged((p) => this.requireApps().listDeploymentForAllNamespaces(p))
       case 'replicasets':
         return namespace
-          ? (await this.requireApps().listNamespacedReplicaSet({ namespace })).items
-          : (await this.requireApps().listReplicaSetForAllNamespaces()).items
+          ? paged((p) => this.requireApps().listNamespacedReplicaSet({ namespace, ...p }))
+          : paged((p) => this.requireApps().listReplicaSetForAllNamespaces(p))
       case 'daemonsets':
         return namespace
-          ? (await this.requireApps().listNamespacedDaemonSet({ namespace })).items
-          : (await this.requireApps().listDaemonSetForAllNamespaces()).items
+          ? paged((p) => this.requireApps().listNamespacedDaemonSet({ namespace, ...p }))
+          : paged((p) => this.requireApps().listDaemonSetForAllNamespaces(p))
       case 'statefulsets':
         return namespace
-          ? (await this.requireApps().listNamespacedStatefulSet({ namespace })).items
-          : (await this.requireApps().listStatefulSetForAllNamespaces()).items
+          ? paged((p) => this.requireApps().listNamespacedStatefulSet({ namespace, ...p }))
+          : paged((p) => this.requireApps().listStatefulSetForAllNamespaces(p))
       case 'jobs':
         return namespace
-          ? (await this.requireBatch().listNamespacedJob({ namespace })).items
-          : (await this.requireBatch().listJobForAllNamespaces()).items
+          ? paged((p) => this.requireBatch().listNamespacedJob({ namespace, ...p }))
+          : paged((p) => this.requireBatch().listJobForAllNamespaces(p))
       case 'cronjobs':
         return namespace
-          ? (await this.requireBatch().listNamespacedCronJob({ namespace })).items
-          : (await this.requireBatch().listCronJobForAllNamespaces()).items
+          ? paged((p) => this.requireBatch().listNamespacedCronJob({ namespace, ...p }))
+          : paged((p) => this.requireBatch().listCronJobForAllNamespaces(p))
       case 'replicationcontrollers':
         return namespace
-          ? (await this.requireCore().listNamespacedReplicationController({ namespace })).items
-          : (await this.requireCore().listReplicationControllerForAllNamespaces()).items
+          ? paged((p) =>
+              this.requireCore().listNamespacedReplicationController({ namespace, ...p }),
+            )
+          : paged((p) => this.requireCore().listReplicationControllerForAllNamespaces(p))
       case 'ingresses':
         return namespace
-          ? (await this.requireNetworking().listNamespacedIngress({ namespace })).items
-          : (await this.requireNetworking().listIngressForAllNamespaces()).items
+          ? paged((p) => this.requireNetworking().listNamespacedIngress({ namespace, ...p }))
+          : paged((p) => this.requireNetworking().listIngressForAllNamespaces(p))
       case 'networkpolicies':
         return namespace
-          ? (await this.requireNetworking().listNamespacedNetworkPolicy({ namespace })).items
-          : (await this.requireNetworking().listNetworkPolicyForAllNamespaces()).items
+          ? paged((p) => this.requireNetworking().listNamespacedNetworkPolicy({ namespace, ...p }))
+          : paged((p) => this.requireNetworking().listNetworkPolicyForAllNamespaces(p))
       case 'endpoints':
         return namespace
-          ? (await this.requireCore().listNamespacedEndpoints({ namespace })).items
-          : (await this.requireCore().listEndpointsForAllNamespaces()).items
+          ? paged((p) => this.requireCore().listNamespacedEndpoints({ namespace, ...p }))
+          : paged((p) => this.requireCore().listEndpointsForAllNamespaces(p))
       case 'serviceaccounts':
         return namespace
-          ? (await this.requireCore().listNamespacedServiceAccount({ namespace })).items
-          : (await this.requireCore().listServiceAccountForAllNamespaces()).items
+          ? paged((p) => this.requireCore().listNamespacedServiceAccount({ namespace, ...p }))
+          : paged((p) => this.requireCore().listServiceAccountForAllNamespaces(p))
       case 'persistentvolumes':
-        return (await this.requireCore().listPersistentVolume()).items
+        return paged((p) => this.requireCore().listPersistentVolume(p))
       case 'storageclasses':
-        return (await this.requireStorage().listStorageClass()).items
+        return paged((p) => this.requireStorage().listStorageClass(p))
       case 'resourcequotas':
         return namespace
-          ? (await this.requireCore().listNamespacedResourceQuota({ namespace })).items
-          : (await this.requireCore().listResourceQuotaForAllNamespaces()).items
+          ? paged((p) => this.requireCore().listNamespacedResourceQuota({ namespace, ...p }))
+          : paged((p) => this.requireCore().listResourceQuotaForAllNamespaces(p))
       case 'limitranges':
         return namespace
-          ? (await this.requireCore().listNamespacedLimitRange({ namespace })).items
-          : (await this.requireCore().listLimitRangeForAllNamespaces()).items
+          ? paged((p) => this.requireCore().listNamespacedLimitRange({ namespace, ...p }))
+          : paged((p) => this.requireCore().listLimitRangeForAllNamespaces(p))
       case 'roles':
         return namespace
-          ? (await this.requireRbac().listNamespacedRole({ namespace })).items
-          : (await this.requireRbac().listRoleForAllNamespaces()).items
+          ? paged((p) => this.requireRbac().listNamespacedRole({ namespace, ...p }))
+          : paged((p) => this.requireRbac().listRoleForAllNamespaces(p))
       case 'rolebindings':
         return namespace
-          ? (await this.requireRbac().listNamespacedRoleBinding({ namespace })).items
-          : (await this.requireRbac().listRoleBindingForAllNamespaces()).items
+          ? paged((p) => this.requireRbac().listNamespacedRoleBinding({ namespace, ...p }))
+          : paged((p) => this.requireRbac().listRoleBindingForAllNamespaces(p))
       case 'clusterroles':
-        return (await this.requireRbac().listClusterRole()).items
+        return paged((p) => this.requireRbac().listClusterRole(p))
       case 'clusterrolebindings':
-        return (await this.requireRbac().listClusterRoleBinding()).items
+        return paged((p) => this.requireRbac().listClusterRoleBinding(p))
       case 'horizontalpodautoscalers':
         return namespace
-          ? (await this.requireAutoscaling().listNamespacedHorizontalPodAutoscaler({ namespace }))
-              .items
-          : (await this.requireAutoscaling().listHorizontalPodAutoscalerForAllNamespaces()).items
+          ? paged((p) =>
+              this.requireAutoscaling().listNamespacedHorizontalPodAutoscaler({ namespace, ...p }),
+            )
+          : paged((p) => this.requireAutoscaling().listHorizontalPodAutoscalerForAllNamespaces(p))
       case 'poddisruptionbudgets':
         return namespace
-          ? (await this.requirePolicy().listNamespacedPodDisruptionBudget({ namespace })).items
-          : (await this.requirePolicy().listPodDisruptionBudgetForAllNamespaces()).items
+          ? paged((p) =>
+              this.requirePolicy().listNamespacedPodDisruptionBudget({ namespace, ...p }),
+            )
+          : paged((p) => this.requirePolicy().listPodDisruptionBudgetForAllNamespaces(p))
       case 'customresourcedefinitions':
-        return (await this.requireApiextensions().listCustomResourceDefinition()).items
+        return paged((p) => this.requireApiextensions().listCustomResourceDefinition(p))
       case 'certificatesigningrequests':
-        return (await this.requireCertificates().listCertificateSigningRequest()).items
+        return paged((p) => this.requireCertificates().listCertificateSigningRequest(p))
       default:
         if (isCrKey(resourceType)) return await this.listCustom(resourceType, namespace)
         throw new Error(`Unsupported resource type: ${resourceType}`)
@@ -745,47 +826,25 @@ export class K8sClientManager {
 
   /**
    * Starts a server-side watch for a resource type and reports the full
-   * item list on every change. Reconnects automatically on stream errors.
+   * item list on every change (coalesced). See startManagedWatch for the
+   * reconnect and stop semantics.
    */
   startWatch(query: ResourceQuery, onChange: WatchCallback): void {
     const key = this.watchKey(query)
     this.stopWatch(key)
-
-    const watch = new Watch(this.kc)
-    let controller: AbortController | undefined
-    const emit = async () => {
-      try {
-        const items = await this.listResources(query)
-        onChange({ resourceType: query.resourceType, namespace: query.namespace, items })
-      } catch (err) {
-        console.error(`Watch refresh failed for ${key}:`, err)
-      }
-    }
-
-    void watch
-      .watch(
-        this.watchPath(query),
-        { watch: true },
-        // On any change event, re-list so the renderer always gets a full snapshot.
-        () => void emit(),
-        (err) => {
-          // An abort we triggered ourselves via stopWatch is not an error.
-          if (controller?.signal.aborted || !this.watches.has(key)) return
-          console.error(`Watch stream error for ${key}, reconnecting:`, err)
-          setTimeout(() => {
-            if (this.watches.get(key) === controller && !controller?.signal.aborted) {
-              this.startWatch(query, onChange)
-            }
-          }, 2000)
-        },
-      )
-      .then((c) => {
-        controller = c
-        this.watches.set(key, c)
-      })
-      .catch((err) => console.error(`Watch setup failed for ${key}:`, err))
-
-    void emit()
+    // Registered synchronously, so stopWatch/stopAllWatches also catch
+    // watches that are still connecting.
+    this.watches.set(
+      key,
+      startManagedWatch({
+        watch: createWatchFn(this.kc),
+        path: this.watchPath(query),
+        list: () => this.listResourcesWithVersion(query),
+        onSnapshot: (items) =>
+          onChange({ resourceType: query.resourceType, namespace: query.namespace, items }),
+        label: key,
+      }),
+    )
   }
 
   private watchKey(query: ResourceQuery): string {
@@ -881,11 +940,8 @@ export class K8sClientManager {
   }
 
   stopWatch(key: string): void {
-    const controller = this.watches.get(key)
-    if (controller) {
-      controller.abort()
-      this.watches.delete(key)
-    }
+    this.watches.get(key)?.stop()
+    this.watches.delete(key)
   }
 
   stopAllWatches(): void {

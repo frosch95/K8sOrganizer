@@ -33,10 +33,10 @@ export default function App() {
       .catch((err) => console.error('Failed to list kubeconfig contexts:', err))
   }, [])
 
-  // Watch events invalidate cached resource lists and event lists.
+  // Watch snapshots: ResourceTable writes the fresh list into the query cache
+  // itself; here only the (small, per-resource) event lists are refreshed.
   useEffect(() => {
     const handler = () => {
-      queryClient.invalidateQueries({ queryKey: ['resources'] })
       queryClient.invalidateQueries({ queryKey: ['events'] })
       useUiStore.getState().setLastUpdated(Date.now())
     }

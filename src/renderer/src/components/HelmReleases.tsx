@@ -38,13 +38,14 @@ export function HelmReleases() {
   // Keyboard cursor for arrow-key navigation through release rows.
   const [cursor, setCursor] = useState<number | null>(null)
 
-  // Live updates: watch owner=helm secrets in the main process and
-  // invalidate the helm queries on every change.
+  // Live updates: watch owner=helm secrets in the main process. The payload
+  // is the full release list, so it goes straight into the cache; only the
+  // open release's detail (a small, name-filtered request) is refetched.
   useEffect(() => {
     if (!connection) return
     window.k8sorganizer.startHelmWatch()
-    const off = window.k8sorganizer.onHelmReleasesChanged(() => {
-      queryClient.invalidateQueries({ queryKey: ['helm-releases'] })
+    const off = window.k8sorganizer.onHelmReleasesChanged((releases) => {
+      queryClient.setQueryData(['helm-releases'], releases)
       queryClient.invalidateQueries({ queryKey: ['helm-detail'] })
     })
     return () => {
