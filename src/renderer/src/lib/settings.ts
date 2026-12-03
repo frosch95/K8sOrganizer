@@ -1,4 +1,5 @@
 import { LOCALE_STORAGE_KEY, type Locale, resolveInitialLocale } from './i18n'
+import { sanitizeRatio } from './split'
 import { resolveInitialTheme, THEME_STORAGE_KEY, type Theme } from './theme'
 
 /**
@@ -13,8 +14,16 @@ export const DETAIL_WIDTH_STORAGE_KEY = 'k8sorganizer-detail-width'
 export interface Settings {
   theme: Theme
   locale: Locale
-  /** Detail panel width in px; null = never resized by the user. */
+  /**
+   * Legacy: detail panel width in px from before the ratio was stored. Only
+   * read to migrate to detailRatio; no longer written.
+   */
   detailWidth: number | null
+  /**
+   * Detail panel share of the width it shares with the table (0..1, 1 =
+   * maximized); null = never resized by the user.
+   */
+  detailRatio: number | null
   /** Per-resource-type table view settings (sort + visible columns). */
   table: Record<string, TableViewState>
 }
@@ -49,7 +58,7 @@ function sanitizeSort(v: unknown): TableViewState['sort'] {
 }
 
 /** Keeps only well-formed per-type table states from untrusted JSON. */
-function sanitizeTable(v: unknown): Record<string, TableViewState> {
+export function sanitizeTable(v: unknown): Record<string, TableViewState> {
   if (!v || typeof v !== 'object' || Array.isArray(v)) return {}
   const out: Record<string, TableViewState> = {}
   for (const [key, val] of Object.entries(v as Record<string, unknown>)) {
@@ -95,8 +104,9 @@ export function parseSettings(
       : Number.isFinite(legacyWidth) && legacy.detailWidth !== null
         ? legacyWidth
         : null
+  const detailRatio = sanitizeRatio(parsed.detailRatio)
   const table = sanitizeTable(parsed.table)
-  return { theme, locale, detailWidth, table }
+  return { theme, locale, detailWidth, detailRatio, table }
 }
 
 export function serializeSettings(s: Settings): string {
