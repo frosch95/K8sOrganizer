@@ -2,6 +2,7 @@ import type { HelmReleaseInfo } from '@shared/ipc'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Inbox, Plus } from 'lucide-react'
 import { useEffect, useState } from 'react'
+import { ageOf, useAgeTicker } from '../lib/age'
 import { useT } from '../store/i18n'
 import { useUiStore } from '../store/ui'
 import { HelmInstallDialog } from './HelmInstallDialog'
@@ -24,11 +25,6 @@ function statusBadge(status: string): { variant: BadgeVariant; label: string } {
 }
 
 const COLUMNS = ['Name', 'Namespace', 'Revision', 'Status', 'Chart', 'Updated', 'Age']
-
-function ageOf(updated?: string): string {
-  if (!updated) return '-'
-  return `${String(Math.floor((Date.now() - new Date(updated).getTime()) / 60000))}m`
-}
 
 export function HelmReleases() {
   const t = useT()
@@ -59,6 +55,8 @@ export function HelmReleases() {
     queryFn: () => window.k8sorganizer.listHelmReleases(),
     enabled: !!connection,
   })
+  // Keeps the Age column counting (every second for releases under 10 minutes).
+  useAgeTicker((data ?? []).map((r) => r.updated))
 
   if (!connection) {
     return (
