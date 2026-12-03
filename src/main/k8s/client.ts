@@ -29,6 +29,7 @@ import type {
 } from '@shared/ipc'
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml'
 import { isAccessDenied } from './api-error'
+import { type ApiResourceInfo, findApiResource, splitApiVersion } from './discovery'
 import { HelmManager } from './helm'
 import { createWatchFn, type ManagedWatch, startManagedWatch } from './managed-watch'
 import { type ListPage, type ListResult, listAllPages, type PageParams } from './paging'
@@ -69,7 +70,8 @@ export class K8sClientManager {
   private certificates?: CertificatesV1Api
   private custom?: CustomObjectsApi
   /** Cache of CRD scopes, keyed by "<plural>.<group>". */
-  private crdScopes = new Map<string, string>()
+  /** Discovery result per apiVersion, cleared on (dis)connect. */
+  private apiResources = new Map<string, Promise<ApiResourceInfo[]>>()
   private connection: ConnectionInfo | null = null
   private watches = new Map<string, ManagedWatch>()
   private inflightLists = new Map<string, Promise<ListResult>>()
@@ -158,7 +160,7 @@ export class K8sClientManager {
     this.apiextensions = this.kc.makeApiClient(ApiextensionsV1Api)
     this.certificates = this.kc.makeApiClient(CertificatesV1Api)
     this.custom = this.kc.makeApiClient(CustomObjectsApi)
-    this.crdScopes.clear()
+    this.apiResources.clear()
     this.inflightLists.clear()
     this.helm = new HelmManager(this.kc)
 
@@ -196,7 +198,7 @@ export class K8sClientManager {
     this.apiextensions = undefined
     this.certificates = undefined
     this.custom = undefined
-    this.crdScopes.clear()
+    this.apiResources.clear()
     this.inflightLists.clear()
     this.helm?.stopWatch()
     this.helm = undefined
@@ -259,22 +261,48 @@ export class K8sClientManager {
     return this.custom
   }
 
-  /** Scope ("Namespaced" | "Cluster") of a CRD, looked up once and cached. */
-  private async crdScopeOf(plural: string, group: string): Promise<string> {
-    const key = `${plural}.${group}`
-    const cached = this.crdScopes.get(key)
+  /** Resources served by a group/version, via API discovery; cached per connection. */
+  private discoverResources(group: string, version: string): Promise<ApiResourceInfo[]> {
+    const key = group ? `${group}/${version}` : version
+    const cached = this.apiResources.get(key)
     if (cached) return cached
-    const crd = await this.requireApiextensions().readCustomResourceDefinition({ name: key })
-    const scope = (crd as { spec?: { scope?: string } }).spec?.scope ?? 'Namespaced'
-    this.crdScopes.set(key, scope)
-    return scope
+    const request = (
+      group
+        ? this.requireCustom().getAPIResources({ group, version })
+        : this.requireCore().getAPIResources()
+    ).then((list) =>
+      (list.resources ?? []).map((r) => ({ name: r.name, kind: r.kind, namespaced: r.namespaced })),
+    )
+    // A failed lookup is not cached, so the next attempt asks again.
+    request.catch(() => {
+      if (this.apiResources.get(key) === request) this.apiResources.delete(key)
+    })
+    this.apiResources.set(key, request)
+    return request
+  }
+
+  /** A custom resource type's discovery entry (plural, kind, scope). */
+  private async customResourceInfo(
+    group: string,
+    version: string,
+    plural: string,
+  ): Promise<ApiResourceInfo> {
+    const info = findApiResource(await this.discoverResources(group, version), { plural })
+    if (!info) throw new Error(`The cluster does not serve ${plural} in ${group}/${version}`)
+    return info
+  }
+
+  /** Scope ("Namespaced" | "Cluster") of a custom resource type. */
+  private async crdScopeOf(group: string, version: string, plural: string): Promise<string> {
+    const info = await this.customResourceInfo(group, version, plural)
+    return info.namespaced ? 'Namespaced' : 'Cluster'
   }
 
   /** Lists a custom resource type given as cr:<group>/<version>/<plural>. */
   private async listCustom(resourceType: string, namespace?: string): Promise<ListResult> {
     const { group, version, plural } = parseCrKey(resourceType)
     const custom = this.requireCustom()
-    const scope = await this.crdScopeOf(plural, group)
+    const scope = await this.crdScopeOf(group, version, plural)
     if (scope === 'Cluster') {
       return paged((p) => custom.listClusterCustomObject({ group, version, plural, ...p }))
     }
@@ -337,7 +365,7 @@ export class K8sClientManager {
   ): Promise<unknown> {
     const { group, version, plural } = parseCrKey(resourceType)
     const custom = this.requireCustom()
-    const scope = await this.crdScopeOf(plural, group)
+    const scope = await this.crdScopeOf(group, version, plural)
     if (scope === 'Cluster') {
       return await custom.getClusterCustomObject({ group, version, plural, name })
     }
@@ -357,7 +385,7 @@ export class K8sClientManager {
   ): Promise<void> {
     const { group, version, plural } = parseCrKey(resourceType)
     const custom = this.requireCustom()
-    const scope = await this.crdScopeOf(plural, group)
+    const scope = await this.crdScopeOf(group, version, plural)
     if (scope === 'Cluster') {
       await custom.deleteClusterCustomObject({ group, version, plural, name })
       return
@@ -371,13 +399,10 @@ export class K8sClientManager {
     })
   }
 
-  /** Kind of a custom resource type, from its CRD (for the events field selector). */
+  /** Kind of a custom resource type (for the events field selector). */
   private async customKindOf(resourceType: string): Promise<string> {
-    const { group, plural } = parseCrKey(resourceType)
-    const crd = await this.requireApiextensions().readCustomResourceDefinition({
-      name: `${plural}.${group}`,
-    })
-    return (crd as { spec?: { names?: { kind?: string } } }).spec?.names?.kind ?? plural
+    const { group, version, plural } = parseCrKey(resourceType)
+    return (await this.customResourceInfo(group, version, plural)).kind
   }
 
   /** Helm release access (read via API, mutations via helm CLI). */
@@ -1380,7 +1405,7 @@ export class K8sClientManager {
       throw new Error('YAML must contain apiVersion, kind and metadata.name')
     }
 
-    const url = new URL(this.resourcePath(apiVersion, kind, name, namespace), cluster.server)
+    const url = new URL(await this.resourcePath(apiVersion, kind, name, namespace), cluster.server)
     url.searchParams.set('fieldManager', 'k8sorganizer')
     url.searchParams.set('force', 'true')
 
@@ -1426,7 +1451,7 @@ export class K8sClientManager {
     if (!apiVersion || !kind || !name) {
       throw new Error('YAML must contain apiVersion, kind and metadata.name')
     }
-    const path = this.resourcePath(apiVersion, kind, name, namespace)
+    const path = await this.resourcePath(apiVersion, kind, name, namespace)
     if (await this.resourceExists(path)) {
       throw new Error(
         `${doc.kind} "${namespace ?? 'default'}/${name}" already exists. Open it from the list to edit it.`,
@@ -1435,25 +1460,39 @@ export class K8sClientManager {
     await this.applyYaml(yaml)
   }
 
-  /** REST path of a single resource, derived from apiVersion/kind. */
-  private resourcePath(apiVersion: string, kind: string, name: string, namespace?: string): string {
-    const plural = KIND_TO_PLURAL[kind]
-    if (!plural) throw new Error(`Unsupported kind: ${kind}`)
-    const [group, version] = apiVersion.includes('/') ? apiVersion.split('/') : ['', apiVersion]
+  /**
+   * REST path of a single resource, derived from apiVersion/kind. Built-in
+   * kinds come from a static map; anything else (custom resources) is looked
+   * up through API discovery.
+   */
+  private async resourcePath(
+    apiVersion: string,
+    kind: string,
+    name: string,
+    namespace?: string,
+  ): Promise<string> {
+    const { group, version } = splitApiVersion(apiVersion)
     const base = group ? `/apis/${group}/${version}` : `/api/${version}`
-    const namespaced = ![
-      'node',
-      'namespace',
-      'persistentvolume',
-      'storageclass',
-      'clusterrole',
-      'clusterrolebinding',
-      'customresourcedefinition',
-      'certificatesigningrequest',
-    ].includes(kind)
+    const { plural, namespaced } = await this.kindInfo(group, version, kind)
     return namespaced
       ? `${base}/namespaces/${namespace ?? 'default'}/${plural}/${name}`
       : `${base}/${plural}/${name}`
+  }
+
+  /** Plural name and scope of a kind (lowercase) in a group/version. */
+  private async kindInfo(
+    group: string,
+    version: string,
+    kind: string,
+  ): Promise<{ plural: string; namespaced: boolean }> {
+    const known = KIND_TO_PLURAL[kind]
+    if (known) return { plural: known, namespaced: !CLUSTER_SCOPED_KINDS.includes(kind) }
+    const info = findApiResource(await this.discoverResources(group, version), { kind })
+    if (!info) {
+      const apiVersion = group ? `${group}/${version}` : version
+      throw new Error(`The cluster does not serve kind "${kind}" in ${apiVersion}`)
+    }
+    return { plural: info.name, namespaced: info.namespaced }
   }
 
   /** GETs a resource path: true on 200, false on 404. */
@@ -1475,6 +1514,18 @@ export class K8sClientManager {
     })
   }
 }
+
+/** Built-in kinds (lowercase) that are not namespaced. */
+const CLUSTER_SCOPED_KINDS = [
+  'node',
+  'namespace',
+  'persistentvolume',
+  'storageclass',
+  'clusterrole',
+  'clusterrolebinding',
+  'customresourcedefinition',
+  'certificatesigningrequest',
+]
 
 const KIND_TO_PLURAL: Record<string, string> = {
   pod: 'pods',
