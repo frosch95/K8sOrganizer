@@ -29,6 +29,7 @@ const api = {
   listNamespaces: (): Promise<string[]> => ipcRenderer.invoke(IpcChannel.ListNamespaces),
   listResources: (query: ResourceQuery): Promise<unknown[]> =>
     ipcRenderer.invoke(IpcChannel.ListResources, query),
+  listCrds: (): Promise<unknown[]> => ipcRenderer.invoke(IpcChannel.ListCrds),
   getResource: (ref: ResourceRef): Promise<unknown> =>
     ipcRenderer.invoke(IpcChannel.GetResource, ref),
   listEvents: (ref: ResourceRef): Promise<unknown[]> =>

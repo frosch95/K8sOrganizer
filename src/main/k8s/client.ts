@@ -28,6 +28,7 @@ import type {
   ResourceType,
 } from '@shared/ipc'
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml'
+import { isAccessDenied } from './api-error'
 import { HelmManager } from './helm'
 import { createWatchFn, type ManagedWatch, startManagedWatch } from './managed-watch'
 import { type ListPage, type ListResult, listAllPages, type PageParams } from './paging'
@@ -395,6 +396,20 @@ export class K8sClientManager {
 
   async listResources(query: ResourceQuery): Promise<unknown[]> {
     return (await this.listResourcesWithVersion(query)).items
+  }
+
+  /**
+   * Installed CRDs for the sidebar's custom-resource entries. Listing CRDs
+   * needs cluster-wide read access, which many users don't have (e.g. Azure
+   * RBAC limited to namespaces); then there are simply no entries to show.
+   */
+  async listCrdsForNavigation(): Promise<unknown[]> {
+    try {
+      return await this.listResources({ resourceType: 'customresourcedefinitions' })
+    } catch (err) {
+      if (isAccessDenied(err)) return []
+      throw err
+    }
   }
 
   /**
