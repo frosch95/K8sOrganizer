@@ -217,7 +217,6 @@ export const de: Messages = {
     wrapAria: 'Lange Log-Zeilen umbrechen statt horizontal zu scrollen',
   },
   container: {
-    select: 'Container auswählen',
     status: 'Container-Status',
     state: 'Zustand',
     image: 'Image',
