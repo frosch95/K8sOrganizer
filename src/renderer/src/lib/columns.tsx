@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 
 import { Badge } from '../components/ui/badge'
+import { type ContainerHealth, describeContainer, podContainerSummary } from './pod-containers'
 
 export interface K8sObject {
   metadata?: { name?: string; namespace?: string; creationTimestamp?: string }
@@ -158,6 +159,49 @@ function statusCol(id: string, label: string, resourceType: string): Column {
   }
 }
 
+const HEALTH_DOT: Record<ContainerHealth, string> = {
+  ok: 'bg-ok',
+  warn: 'bg-warn',
+  error: 'bg-error',
+  done: 'bg-ink-3',
+  unknown: 'bg-ink-3/40',
+}
+
+/**
+ * Pod containers: ready/total (like kubectl's READY) plus one dot per
+ * container colored by its state; hovering lists each container's state.
+ * Sorts by the ready ratio, so pods with unready containers group together.
+ */
+function containersCol(): Column {
+  return {
+    id: 'containers',
+    label: 'Containers',
+    cell: (i) => {
+      const s = podContainerSummary(i)
+      if (s.total === 0) return '-'
+      return (
+        <span
+          className="inline-flex items-center gap-1.5"
+          title={s.containers.map(describeContainer).join('\n')}
+        >
+          <span className="tabular-nums">
+            {s.ready}/{s.total}
+          </span>
+          <span className="inline-flex items-center gap-0.5" aria-hidden>
+            {s.containers.map((c) => (
+              <span key={c.name} className={`h-2 w-2 rounded-full ${HEALTH_DOT[c.health]}`} />
+            ))}
+          </span>
+        </span>
+      )
+    },
+    sort: (i) => {
+      const s = podContainerSummary(i)
+      return s.total === 0 ? -1 : s.ready / s.total
+    },
+  }
+}
+
 function portsOf(item: K8sObject): string {
   const spec = (item.spec ?? {}) as {
     ports?: { port?: number; targetPort?: number | string; protocol?: string }[]
@@ -201,6 +245,14 @@ export function columnsFor(resourceType: string): Column[] {
         name,
         ns,
         status,
+        containersCol(),
+        text(
+          'restarts',
+          'Restarts',
+          (i) => String(podContainerSummary(i).restarts),
+          (i) => podContainerSummary(i).restarts,
+          true,
+        ),
         text('node', 'Node', (i) => str((i.spec as { nodeName?: string } | undefined)?.nodeName)),
         text(
           'ip',
