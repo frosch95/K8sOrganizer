@@ -22,6 +22,7 @@ import { isCrKey, parseCrKey } from '@shared/cr'
 import type {
   ConnectionInfo,
   KubeContextInfo,
+  PortForwardInfo,
   ResourceQuery,
   ResourcesChangedPayload,
   ResourceType,
@@ -42,8 +43,8 @@ interface ExecSession {
 
 interface PortForwardSession {
   server: net.Server
-  localPort: number
   connections: Set<net.Socket>
+  info: PortForwardInfo
 }
 
 type WatchCallback = (payload: ResourcesChangedPayload) => void
@@ -76,6 +77,7 @@ export class K8sClientManager {
   private portForwards = new Map<string, PortForwardSession>()
   private helm?: HelmManager
   private onConnectionChanged: ConnectionCallback | null = null
+  private onPortForwardsChanged: ((forwards: PortForwardInfo[]) => void) | null = null
 
   loadKubeConfig(path?: string): void {
     if (path) {
@@ -102,11 +104,47 @@ export class K8sClientManager {
     this.onConnectionChanged = callback
   }
 
+  /** Called with the full list whenever a port forward starts or stops. */
+  onPortForwards(callback: (forwards: PortForwardInfo[]) => void): void {
+    this.onPortForwardsChanged = callback
+  }
+
+  /** All active port forwards, across every cluster. */
+  listPortForwards(): PortForwardInfo[] {
+    return [...this.portForwards.values()].map((s) => s.info)
+  }
+
+  private notifyPortForwards(): void {
+    this.onPortForwardsChanged?.(this.listPortForwards())
+  }
+
+  /**
+   * A KubeConfig fixed to the current context. Long-lived sessions (port
+   * forwards) use it so that selecting another cluster later does not
+   * redirect their new connections to that cluster's API server.
+   */
+  private pinnedKubeConfig(): KubeConfig {
+    const kc = new KubeConfig()
+    kc.loadFromOptions({
+      clusters: this.kc.getClusters(),
+      users: this.kc.getUsers(),
+      contexts: this.kc.getContexts(),
+      currentContext: this.kc.getCurrentContext(),
+    })
+    return kc
+  }
+
   async connect(contextName: string): Promise<ConnectionInfo> {
     const ctx = this.kc.getContextObject(contextName)
     if (!ctx) {
       throw new Error(`Context not found in kubeconfig: ${contextName}`)
     }
+    // Watches belong to the previous cluster: stop them before switching so
+    // none of them delivers another snapshot (the renderer restarts its
+    // watches for the new connection). Port forwards are pinned to their own
+    // cluster and keep running.
+    this.stopAllWatches()
+    this.helm?.stopWatch()
     this.kc.setCurrentContext(contextName)
     this.core = this.kc.makeApiClient(CoreV1Api)
     this.apps = this.kc.makeApiClient(AppsV1Api)
@@ -1171,6 +1209,7 @@ export class K8sClientManager {
       streamId: string
       pod: string
       namespace: string
+      container?: string
       containerPort: number
       localPort: number
     },
@@ -1179,6 +1218,9 @@ export class K8sClientManager {
     this.stopPortForward(args.streamId)
     const cluster = this.kc.getCurrentCluster()
     if (!cluster) throw new Error('Not connected to a cluster')
+    // Pinned: the forward keeps talking to this cluster after a switch.
+    const context = this.kc.getCurrentContext()
+    const kc = this.pinnedKubeConfig()
 
     // Bind a local TCP server first so we know the port is available.
     const server = net.createServer()
@@ -1218,7 +1260,7 @@ export class K8sClientManager {
         socket.pipe(input)
 
         try {
-          const ws = await new PortForward(this.kc).portForward(
+          const ws = await new PortForward(kc).portForward(
             args.namespace,
             args.pod,
             [args.containerPort],
@@ -1255,7 +1297,10 @@ export class K8sClientManager {
     server.on('error', (error) => {
       for (const socket of connections) socket.destroy()
       onStatus('error', undefined, error.message)
-      this.portForwards.delete(args.streamId)
+      if (this.portForwards.get(args.streamId)?.server === server) {
+        this.portForwards.delete(args.streamId)
+        this.notifyPortForwards()
+      }
     })
 
     server.listen(args.localPort, '127.0.0.1', () => {
@@ -1263,11 +1308,20 @@ export class K8sClientManager {
       const boundPort = typeof addr === 'object' && addr ? addr.port : args.localPort
       const session: PortForwardSession = {
         server,
-        localPort: boundPort,
         connections,
+        info: {
+          streamId: args.streamId,
+          context,
+          namespace: args.namespace,
+          pod: args.pod,
+          container: args.container,
+          containerPort: args.containerPort,
+          localPort: boundPort,
+        },
       }
       this.portForwards.set(args.streamId, session)
       onStatus('listening', boundPort)
+      this.notifyPortForwards()
     })
   }
 
@@ -1278,6 +1332,7 @@ export class K8sClientManager {
       for (const socket of session.connections) socket.destroy()
       session.server.close()
       session.server.unref()
+      this.notifyPortForwards()
     }
   }
 

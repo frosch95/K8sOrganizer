@@ -16,9 +16,15 @@ import {
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { stringify as stringifyYaml } from 'yaml'
+import {
+  getClusterTableState,
+  getFilterState,
+  setClusterTableState,
+  setFilterState,
+} from '../lib/cluster-state'
 import { type Column, columnsFor, compareSort, type K8sObject } from '../lib/columns'
 import { filterResources } from '../lib/filter'
-import { getTableState, setTableState, type TableViewState } from '../lib/settings'
+import type { TableViewState } from '../lib/settings'
 import { useT } from '../store/i18n'
 import { tabKey, useUiStore } from '../store/ui'
 import { Badge } from './ui/badge'
@@ -65,13 +71,20 @@ export function ResourceTable() {
   const { connection, selectedResourceType, activeTab, openResource, startDraft, crds } =
     useUiStore()
   const queryClient = useQueryClient()
-  const [search, setSearch] = useState('')
-  const [namespaceFilter, setNamespaceFilter] = useState<string[]>([])
-  // Sort + visible-column overrides are persisted per resource type.
-  const [sort, setSort] = useState<SortState>(() => getTableState(selectedResourceType).sort)
+  // Filters, sort and columns are remembered per cluster and resource type.
+  const contextName = connection?.contextName ?? null
+  const [search, setSearch] = useState(
+    () => getFilterState(contextName, selectedResourceType).search,
+  )
+  const [namespaceFilter, setNamespaceFilter] = useState<string[]>(
+    () => getFilterState(contextName, selectedResourceType).namespaces,
+  )
+  const [sort, setSort] = useState<SortState>(
+    () => getClusterTableState(contextName, selectedResourceType).sort,
+  )
   // Per-column visibility overrides; optional columns start hidden.
   const [colOverride, setColOverride] = useState<Record<string, boolean>>(
-    () => getTableState(selectedResourceType).columns,
+    () => getClusterTableState(contextName, selectedResourceType).columns,
   )
   const rowRefs = useRef(new Map<string, HTMLTableRowElement>())
   // Keyboard cursor for arrow-key navigation through the rows.
@@ -105,26 +118,28 @@ export function ResourceTable() {
   )
 
   const { data, error, isLoading, refetch } = useQuery({
-    queryKey: ['resources', query],
+    queryKey: ['resources', connection?.contextName ?? null, query],
     queryFn: () => window.k8sorganizer.listResources(query),
     enabled: !!connection,
   })
 
   const { data: namespaces } = useQuery({
-    queryKey: ['namespaces'],
+    queryKey: ['namespaces', connection?.contextName ?? null],
     queryFn: () => window.k8sorganizer.listNamespaces(),
     enabled: !!connection,
   })
 
-  // Filters/sort/columns are per resource type: reset them when the view changes
-  // (state adjustment during render, per React's recommended pattern).
-  const [lastResourceType, setLastResourceType] = useState(selectedResourceType)
-  if (lastResourceType !== selectedResourceType) {
-    setLastResourceType(selectedResourceType)
-    setSearch('')
-    setNamespaceFilter([])
-    // Restore the persisted sort + column layout for the newly selected type.
-    const persisted = getTableState(selectedResourceType)
+  // Switching cluster or resource type loads that combination's remembered
+  // filters, sort and columns (state adjustment during render, per React's
+  // recommended pattern, so the persist effects below never see a mix).
+  const viewKey = `${contextName ?? ''}|${selectedResourceType}`
+  const [lastViewKey, setLastViewKey] = useState(viewKey)
+  if (lastViewKey !== viewKey) {
+    setLastViewKey(viewKey)
+    const filter = getFilterState(contextName, selectedResourceType)
+    setSearch(filter.search)
+    setNamespaceFilter(filter.namespaces)
+    const persisted = getClusterTableState(contextName, selectedResourceType)
     setSort(persisted.sort)
     setColOverride(persisted.columns)
     setCursor(null)
@@ -132,10 +147,15 @@ export function ResourceTable() {
     lastSelectedIdx.current = null
   }
 
-  // Persist sort + column layout for this resource type across restarts.
+  // Persist sort + column layout across cluster switches and restarts.
   useEffect(() => {
-    setTableState(selectedResourceType, { sort, columns: colOverride })
-  }, [selectedResourceType, sort, colOverride])
+    setClusterTableState(contextName, selectedResourceType, { sort, columns: colOverride })
+  }, [contextName, selectedResourceType, sort, colOverride])
+
+  // Persist the filters the same way.
+  useEffect(() => {
+    setFilterState(contextName, selectedResourceType, { search, namespaces: namespaceFilter })
+  }, [contextName, selectedResourceType, search, namespaceFilter])
 
   const toggleNamespace = (ns: string) =>
     setNamespaceFilter((prev) => (prev.includes(ns) ? prev.filter((n) => n !== ns) : [...prev, ns]))
@@ -147,7 +167,7 @@ export function ResourceTable() {
       if (payload.resourceType !== selectedResourceType) return
       // The payload is the full fresh list: use it directly instead of
       // invalidating, which would fetch the same (possibly multi-MB) list again.
-      queryClient.setQueryData(['resources', query], payload.items)
+      queryClient.setQueryData(['resources', connection.contextName, query], payload.items)
       window.dispatchEvent(new CustomEvent('k8s:refresh'))
       if (payload.resourceType === 'namespaces') {
         queryClient.invalidateQueries({ queryKey: ['namespaces'] })

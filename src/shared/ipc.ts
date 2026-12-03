@@ -23,6 +23,7 @@ export const IpcChannel = {
   ExecResize: 'k8s:exec-resize',
   PortForwardStart: 'k8s:portforward-start',
   PortForwardStop: 'k8s:portforward-stop',
+  PortForwardList: 'k8s:portforward-list',
   ListHelmReleases: 'k8s:list-helm-releases',
   HelmReleaseDetail: 'k8s:helm-release-detail',
   HelmInstall: 'k8s:helm-install',
@@ -39,6 +40,7 @@ export const IpcEvent = {
   ExecData: 'k8s:exec-data',
   ExecEnded: 'k8s:exec-ended',
   PortForwardStatus: 'k8s:portforward-status',
+  PortForwardsChanged: 'k8s:portforwards-changed',
   HelmReleasesChanged: 'k8s:helm-releases-changed',
   MenuAction: 'k8s:menu-action',
 } as const
@@ -156,6 +158,22 @@ export interface PortForwardArgs {
   streamId: string
   pod: string
   namespace: string
+  /** Container the port belongs to (informational; the pod is what is forwarded). */
+  container?: string
+  containerPort: number
+  localPort: number
+}
+
+/**
+ * One active port forward. Forwards are pinned to the kubeconfig context
+ * they were started in and keep running when another cluster is selected.
+ */
+export interface PortForwardInfo {
+  streamId: string
+  context: string
+  namespace: string
+  pod: string
+  container?: string
   containerPort: number
   localPort: number
 }
