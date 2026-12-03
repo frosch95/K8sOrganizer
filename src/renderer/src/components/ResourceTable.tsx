@@ -16,6 +16,7 @@ import {
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { stringify as stringifyYaml } from 'yaml'
+import { useAgeTicker } from '../lib/age'
 import {
   getClusterTableState,
   getFilterState,
@@ -190,6 +191,8 @@ export function ResourceTable() {
   }, [connection, selectedResourceType, query, queryClient])
 
   const items = (data ?? []) as K8sObject[]
+  // Keeps the Age column counting (every second for rows under 10 minutes).
+  useAgeTicker(items.map((i) => i.metadata?.creationTimestamp))
   const filtered = useMemo(
     () => filterResources(items, search, namespaceFilter),
     [items, search, namespaceFilter],

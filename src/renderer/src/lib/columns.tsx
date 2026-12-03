@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 
 import { Badge } from '../components/ui/badge'
+import { ageOf } from './age'
 import { type ContainerHealth, describeContainer, podContainerSummary } from './pod-containers'
 
 export interface K8sObject {
@@ -122,14 +123,7 @@ const nsOf = (i: K8sObject): string => i.metadata?.namespace ?? '-'
 const tsOf = (i: K8sObject): number =>
   i.metadata?.creationTimestamp ? new Date(i.metadata.creationTimestamp).getTime() : 0
 
-const ageText = (i: K8sObject): string => {
-  if (!i.metadata?.creationTimestamp) return '-'
-  const mins = Math.floor((Date.now() - tsOf(i)) / 60000)
-  if (mins < 60) return `${mins}m`
-  const hrs = Math.floor(mins / 60)
-  if (hrs < 48) return `${hrs}h`
-  return `${Math.floor(hrs / 24)}d`
-}
+const ageText = (i: K8sObject): string => ageOf(i.metadata?.creationTimestamp)
 
 /** Extract the first number in a string for numeric-ish sorting ("3/5" -> 3). */
 const numOf = (s: string): number => {
