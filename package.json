@@ -8,6 +8,8 @@
     "dev": "electron-vite dev",
     "build": "electron-vite build",
     "preview": "electron-vite preview",
+    "check:release-version": "node scripts/check-release-version.mjs --ci",
+    "setup:git-hooks": "node scripts/setup-git-hooks.mjs",
     "typecheck": "npm run typecheck:node && npm run typecheck:web",
     "typecheck:node": "tsc --noEmit -p tsconfig.node.json --composite false",
     "typecheck:web": "tsc --noEmit -p tsconfig.web.json --composite false",
@@ -20,7 +22,7 @@
     "package:win": "npm run build && electron-builder --win",
     "package:mac": "npm run build && electron-builder --mac",
     "package:linux": "npm run build && electron-builder --linux",
-    "postinstall": "install-electron"
+    "postinstall": "node scripts/setup-git-hooks.mjs && install-electron"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.3.0",

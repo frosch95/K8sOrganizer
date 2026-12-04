@@ -1,0 +1,119 @@
+name: Release
+
+on:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: write
+
+concurrency:
+  group: k8sorganizer-release
+  cancel-in-progress: false
+
+jobs:
+  check-version:
+    name: Check release version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.version.outputs.tag }}
+      prerelease: ${{ steps.version.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.23.0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Validate package version
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: pnpm run check:release-version
+
+  build:
+    name: Build ${{ matrix.name }}
+    needs: check-version
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows
+            os: windows-latest
+            target: win
+            extra_args: ""
+          - name: Linux
+            os: ubuntu-latest
+            target: linux
+            extra_args: ""
+          - name: macOS
+            os: macos-latest
+            target: mac
+            extra_args: "--universal"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.23.0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build application
+        run: pnpm run build
+
+      - name: Package application
+        run: pnpm exec electron-builder --${{ matrix.target }} ${{ matrix.extra_args }} --publish never
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: k8sorganizer-${{ matrix.target }}
+          path: release/**
+          if-no-files-found: error
+
+  publish:
+    name: Publish GitHub release
+    needs:
+      - check-version
+      - build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: k8sorganizer-*
+          path: release-assets
+          merge-multiple: true
+
+      - name: Create immutable release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.check-version.outputs.tag }}
+          PRERELEASE: ${{ needs.check-version.outputs.prerelease }}
+        run: |
+          mapfile -t ASSETS < <(find release-assets -type f -print)
+          if [ "${#ASSETS[@]}" -eq 0 ]; then
+            echo "No release assets found." >&2
+            exit 1
+          fi
+
+          ARGS=(--repo "$GITHUB_REPOSITORY" --title "$TAG" --target "$GITHUB_SHA" --generate-notes)
+          if [ "$PRERELEASE" = "true" ]; then
+            ARGS+=(--prerelease)
+          fi
+
+          gh release create "$TAG" "${ASSETS[@]}" "${ARGS[@]}"
