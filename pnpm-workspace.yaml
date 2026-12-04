@@ -5,9 +5,8 @@ allowBuilds:
   esbuild: true
   electron-winstaller: true
 
-# Security overrides (see `pnpm audit`):
-# GHSA-g3hv-75wg-m249: minimatch <11.0.1 has a DoS via globparts amplification
-# (pulled in transitively by electron-builder).
+# Security overrides (see `pnpm audit`).
 overrides:
   dompurify: ^3.5.1
   minimatch: ^11.0.1
+  tar: ^8.1.2
