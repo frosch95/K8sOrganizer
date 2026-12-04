@@ -16,6 +16,8 @@ export const IpcChannel = {
   ApplyYaml: 'k8s:apply-yaml',
   CreateYaml: 'k8s:create-yaml',
   DeleteResource: 'k8s:delete-resource',
+  PatchResource: 'k8s:patch-resource',
+  EvictPod: 'k8s:evict-pod',
   GetLogs: 'k8s:get-logs',
   StopLogs: 'k8s:stop-logs',
   ExecStart: 'k8s:exec-start',
@@ -103,6 +105,16 @@ export interface ResourceRef {
   resourceType: ResourceType
   namespace?: string
   name: string
+}
+
+/**
+ * A partial update of one resource: a JSON merge patch (RFC 7386) for field
+ * changes, or a JSON patch (RFC 6902) to replace whole subtrees.
+ */
+export interface ResourcePatch {
+  ref: ResourceRef
+  patchType: 'merge' | 'json'
+  patch: unknown
 }
 
 export interface ResourcesChangedPayload {

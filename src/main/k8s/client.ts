@@ -23,6 +23,7 @@ import type {
   ConnectionInfo,
   KubeContextInfo,
   PortForwardInfo,
+  ResourcePatch,
   ResourceQuery,
   ResourcesChangedPayload,
   ResourceType,
@@ -1374,6 +1375,73 @@ export class K8sClientManager {
       session.server.unref()
       this.notifyPortForwards()
     }
+  }
+
+  /**
+   * Partial update of one resource (scale, restart, pause, cordon, ...).
+   * The path comes from the same table as the watches, so every listed type
+   * (custom resources included) can be patched.
+   */
+  async patchResource({ ref, patchType, patch }: ResourcePatch): Promise<void> {
+    const collection = this.watchPath({ resourceType: ref.resourceType, namespace: ref.namespace })
+    const contentType =
+      patchType === 'json' ? 'application/json-patch+json' : 'application/merge-patch+json'
+    await this.sendJson(
+      'PATCH',
+      `${collection}/${encodeURIComponent(ref.name)}`,
+      contentType,
+      patch,
+    )
+  }
+
+  /**
+   * Evicts a pod through the Eviction API: unlike a delete, the API refuses
+   * (429) when a PodDisruptionBudget would be violated.
+   */
+  async evictPod(namespace: string, name: string): Promise<void> {
+    const path = `/api/v1/namespaces/${encodeURIComponent(namespace)}/pods/${encodeURIComponent(name)}/eviction`
+    await this.sendJson('POST', path, 'application/json', {
+      apiVersion: 'policy/v1',
+      kind: 'Eviction',
+      metadata: { name, namespace },
+    })
+  }
+
+  /**
+   * Sends a JSON body to the API server. Failures carry the status code and
+   * response body like client-node's ApiException, so IPC turns them into a
+   * readable "403 Forbidden: ..." message.
+   */
+  private async sendJson(
+    method: string,
+    path: string,
+    contentType: string,
+    body: unknown,
+  ): Promise<void> {
+    const cluster = this.kc.getCurrentCluster()
+    if (!cluster) throw new Error('Not connected to a cluster')
+    const url = new URL(path, cluster.server)
+    const options: https.RequestOptions = { method, headers: { 'Content-Type': contentType } }
+    await this.kc.applyToHTTPSOptions(options)
+    await new Promise<void>((resolve, reject) => {
+      const req = https.request(url, options, (res) => {
+        let text = ''
+        res.on('data', (chunk: Buffer) => (text += chunk.toString('utf8')))
+        res.on('end', () => {
+          const code = res.statusCode ?? 0
+          if (code >= 400) {
+            reject(
+              Object.assign(new Error(`${method} ${path} failed (${code})`), { code, body: text }),
+            )
+          } else {
+            resolve()
+          }
+        })
+      })
+      req.on('error', reject)
+      req.write(JSON.stringify(body))
+      req.end()
+    })
   }
 
   /**
