@@ -12,14 +12,6 @@ export const CLUSTER_STATE_STORAGE_KEY = 'k8sorganizer-cluster-state'
 /** Most detail tabs a cluster view can hold (same limit as the UI store). */
 const MAX_TABS = 10
 
-/** Table filters for one resource type. */
-export interface FilterState {
-  search: string
-  namespaces: string[]
-}
-
-export const EMPTY_FILTER_STATE: FilterState = { search: '', namespaces: [] }
-
 /** Which view was open and which detail tabs. */
 export interface ClusterView {
   view: 'resources' | 'helm'
@@ -33,8 +25,10 @@ export interface ClusterView {
 export interface ClusterState {
   /** Sort + visible columns per resource type. */
   table: Record<string, TableViewState>
-  /** Search + namespace filter per resource type. */
-  filters: Record<string, FilterState>
+  /** Name search per view (resource type or the Helm list). */
+  search: Record<string, string>
+  /** Namespace filter, shared by all views of the cluster (empty = all). */
+  namespaces: string[]
   view: ClusterView | null
 }
 
@@ -43,19 +37,35 @@ const isObject = (v: unknown): v is Record<string, unknown> =>
 
 const optString = (v: unknown): string | undefined => (typeof v === 'string' && v ? v : undefined)
 
-function sanitizeFilters(v: unknown): Record<string, FilterState> {
+const stringList = (v: unknown): string[] =>
+  Array.isArray(v) ? v.filter((n): n is string => typeof n === 'string') : []
+
+function sanitizeSearch(v: unknown): Record<string, string> {
   if (!isObject(v)) return {}
-  const out: Record<string, FilterState> = {}
-  for (const [type, f] of Object.entries(v)) {
-    if (!isObject(f)) continue
-    out[type] = {
-      search: typeof f.search === 'string' ? f.search : '',
-      namespaces: Array.isArray(f.namespaces)
-        ? f.namespaces.filter((n): n is string => typeof n === 'string')
-        : [],
-    }
+  const out: Record<string, string> = {}
+  for (const [type, search] of Object.entries(v)) {
+    if (typeof search === 'string' && search) out[type] = search
   }
   return out
+}
+
+/**
+ * Older versions stored { search, namespaces } per view under "filters".
+ * Their searches carry over; the namespaces of the view that was open
+ * become the cluster's namespace filter.
+ */
+function migrateFilters(
+  filters: unknown,
+  view: ClusterView | null,
+): { search: Record<string, string>; namespaces: string[] } {
+  if (!isObject(filters)) return { search: {}, namespaces: [] }
+  const search: Record<string, string> = {}
+  for (const [type, f] of Object.entries(filters)) {
+    if (isObject(f) && typeof f.search === 'string' && f.search) search[type] = f.search
+  }
+  const openView = view?.view === 'helm' ? 'helm-releases' : view?.resourceType
+  const open = openView ? filters[openView] : undefined
+  return { search, namespaces: isObject(open) ? stringList(open.namespaces) : [] }
 }
 
 function sanitizeView(v: unknown): ClusterView | null {
@@ -96,10 +106,13 @@ export function parseClusterStates(raw: string | null): Record<string, ClusterSt
   const out: Record<string, ClusterState> = {}
   for (const [context, s] of Object.entries(parsed)) {
     if (!isObject(s)) continue
+    const view = sanitizeView(s.view)
+    const legacy = 'search' in s || 'namespaces' in s ? null : migrateFilters(s.filters, view)
     out[context] = {
       table: sanitizeTable(s.table),
-      filters: sanitizeFilters(s.filters),
-      view: sanitizeView(s.view),
+      search: legacy ? legacy.search : sanitizeSearch(s.search),
+      namespaces: legacy ? legacy.namespaces : stringList(s.namespaces),
+      view,
     }
   }
   return out
@@ -115,7 +128,7 @@ function load(): Record<string, ClusterState> {
 
 function update(context: string, patch: (s: ClusterState) => ClusterState): void {
   const all = load()
-  all[context] = patch(all[context] ?? { table: {}, filters: {}, view: null })
+  all[context] = patch(all[context] ?? { table: {}, search: {}, namespaces: [], view: null })
   try {
     localStorage.setItem(CLUSTER_STATE_STORAGE_KEY, JSON.stringify(all))
   } catch {
@@ -145,14 +158,29 @@ export function setClusterTableState(
   update(context, (s) => ({ ...s, table: { ...s.table, [type]: state } }))
 }
 
-export function getFilterState(context: string | null, type: string): FilterState {
-  if (!context) return EMPTY_FILTER_STATE
-  return load()[context]?.filters[type] ?? EMPTY_FILTER_STATE
+/** Name search of one view (resource type or the Helm list) in a cluster. */
+export function getViewSearch(context: string | null, view: string): string {
+  if (!context) return ''
+  return load()[context]?.search[view] ?? ''
 }
 
-export function setFilterState(context: string | null, type: string, filter: FilterState): void {
+export function setViewSearch(context: string | null, view: string, search: string): void {
   if (!context) return
-  update(context, (s) => ({ ...s, filters: { ...s.filters, [type]: filter } }))
+  update(context, (s) => {
+    const { [view]: _, ...rest } = s.search
+    return { ...s, search: search ? { ...rest, [view]: search } : rest }
+  })
+}
+
+/** Namespace filter of a cluster; applies to every namespaced view. */
+export function getClusterNamespaces(context: string | null): string[] {
+  if (!context) return []
+  return load()[context]?.namespaces ?? []
+}
+
+export function setClusterNamespaces(context: string | null, namespaces: string[]): void {
+  if (!context) return
+  update(context, (s) => ({ ...s, namespaces }))
 }
 
 export function getClusterView(context: string): ClusterView | null {
