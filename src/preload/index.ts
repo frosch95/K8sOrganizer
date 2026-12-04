@@ -13,6 +13,7 @@ import type {
   PortForwardArgs,
   PortForwardInfo,
   PortForwardStatusPayload,
+  ResourcePatch,
   ResourceQuery,
   ResourceRef,
   ResourcesChangedPayload,
@@ -38,6 +39,10 @@ const api = {
   createYaml: (yaml: string): Promise<null> => ipcRenderer.invoke(IpcChannel.CreateYaml, yaml),
   deleteResource: (ref: ResourceRef): Promise<null> =>
     ipcRenderer.invoke(IpcChannel.DeleteResource, ref),
+  patchResource: (args: ResourcePatch): Promise<null> =>
+    ipcRenderer.invoke(IpcChannel.PatchResource, args),
+  evictPod: (args: { namespace: string; name: string }): Promise<null> =>
+    ipcRenderer.invoke(IpcChannel.EvictPod, args),
   getLogs: (args: {
     pod: string
     namespace: string

@@ -2,6 +2,7 @@ import type {
   ExecArgs,
   HelmInstallArgs,
   PortForwardArgs,
+  ResourcePatch,
   ResourceQuery,
   ResourceRef,
 } from '@shared/ipc'
@@ -63,6 +64,16 @@ export function registerK8sIpc(
 
   handle(IpcChannel.DeleteResource, async (_e, ref: ResourceRef) => {
     await manager.deleteResource(ref)
+    return null
+  })
+
+  handle(IpcChannel.PatchResource, async (_e, args: ResourcePatch) => {
+    await manager.patchResource(args)
+    return null
+  })
+
+  handle(IpcChannel.EvictPod, async (_e, args: { namespace: string; name: string }) => {
+    await manager.evictPod(args.namespace, args.name)
     return null
   })
 
