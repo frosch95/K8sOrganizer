@@ -1,6 +1,6 @@
 {
   "name": "k8sorganizer",
-  "version": "0.1.1",
+  "version": "1.0.0",
   "description": "A modern Electron-based Kubernetes IDE for administering cluster resources, with a focused desktop experience.",
   "author": "Andreas Billmann <andreas@billmann.de>",
   "license": "MIT",
