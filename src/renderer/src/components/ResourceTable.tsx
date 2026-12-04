@@ -9,25 +9,29 @@ import {
   Columns3,
   Inbox,
   Plus,
-  RotateCw,
   Search,
   Trash2,
   X,
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { stringify as stringifyYaml } from 'yaml'
+import { type ActionId, type ActionOptions, runAction } from '../lib/actions'
 import { useAgeTicker } from '../lib/age'
+import { useBulkOperation } from '../lib/bulk'
 import {
+  getClusterNamespaces,
   getClusterTableState,
-  getFilterState,
+  getViewSearch,
+  setClusterNamespaces,
   setClusterTableState,
-  setFilterState,
+  setViewSearch,
 } from '../lib/cluster-state'
 import { type Column, columnsFor, compareSort, type K8sObject } from '../lib/columns'
 import { filterResources } from '../lib/filter'
 import type { TableViewState } from '../lib/settings'
 import { useT } from '../store/i18n'
 import { tabKey, useUiStore } from '../store/ui'
+import { BulkStatus } from './BulkStatus'
+import { ResourceActions } from './ResourceActions'
 import { Badge } from './ui/badge'
 import { Button } from './ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog'
@@ -60,25 +64,17 @@ const CLUSTER_SCOPED_TYPES: ReadonlySet<string> = new Set([
 
 type SortState = TableViewState['sort']
 
-/** One failed item from a bulk operation, with enough info to retry it alone. */
-interface BulkFailure {
-  key: string
-  message: string
-  item: K8sObject
-}
-
 export function ResourceTable() {
   const t = useT()
   const { connection, selectedResourceType, activeTab, openResource, startDraft, crds } =
     useUiStore()
   const queryClient = useQueryClient()
-  // Filters, sort and columns are remembered per cluster and resource type.
+  // Search, sort and columns are remembered per cluster and resource type,
+  // the namespace filter per cluster (shared by all views).
   const contextName = connection?.contextName ?? null
-  const [search, setSearch] = useState(
-    () => getFilterState(contextName, selectedResourceType).search,
-  )
-  const [namespaceFilter, setNamespaceFilter] = useState<string[]>(
-    () => getFilterState(contextName, selectedResourceType).namespaces,
+  const [search, setSearch] = useState(() => getViewSearch(contextName, selectedResourceType))
+  const [namespaceFilter, setNamespaceFilter] = useState<string[]>(() =>
+    getClusterNamespaces(contextName),
   )
   const [sort, setSort] = useState<SortState>(
     () => getClusterTableState(contextName, selectedResourceType).sort,
@@ -96,15 +92,6 @@ export function ResourceTable() {
   // until the watch confirms the cluster no longer returns them.
   const [deletingKeys, setDeletingKeys] = useState<Set<string>>(new Set())
   const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false)
-  const [bulkScaleOpen, setBulkScaleOpen] = useState(false)
-  const [bulkRestartOpen, setBulkRestartOpen] = useState(false)
-  const [bulkRunning, setBulkRunning] = useState(false)
-  const [bulkProgress, setBulkProgress] = useState<{ done: number; total: number } | null>(null)
-  const [bulkError, setBulkError] = useState<BulkFailure[] | null>(null)
-  // The bulk op currently in use, so individual failures can be retried.
-  const bulkOpRef = useRef<((item: K8sObject) => Promise<unknown>) | null>(null)
-  const [bulkResult, setBulkResult] = useState<{ ok: number; failed: number } | null>(null)
-  const [scaleTarget, setScaleTarget] = useState('0')
   const lastSelectedIdx = useRef<number | null>(null)
 
   // Keep the row of the resource shown in the detail view scrolled into view.
@@ -137,9 +124,8 @@ export function ResourceTable() {
   const [lastViewKey, setLastViewKey] = useState(viewKey)
   if (lastViewKey !== viewKey) {
     setLastViewKey(viewKey)
-    const filter = getFilterState(contextName, selectedResourceType)
-    setSearch(filter.search)
-    setNamespaceFilter(filter.namespaces)
+    setSearch(getViewSearch(contextName, selectedResourceType))
+    setNamespaceFilter(getClusterNamespaces(contextName))
     const persisted = getClusterTableState(contextName, selectedResourceType)
     setSort(persisted.sort)
     setColOverride(persisted.columns)
@@ -155,8 +141,11 @@ export function ResourceTable() {
 
   // Persist the filters the same way.
   useEffect(() => {
-    setFilterState(contextName, selectedResourceType, { search, namespaces: namespaceFilter })
-  }, [contextName, selectedResourceType, search, namespaceFilter])
+    setViewSearch(contextName, selectedResourceType, search)
+  }, [contextName, selectedResourceType, search])
+  useEffect(() => {
+    setClusterNamespaces(contextName, namespaceFilter)
+  }, [contextName, namespaceFilter])
 
   const toggleNamespace = (ns: string) =>
     setNamespaceFilter((prev) => (prev.includes(ns) ? prev.filter((n) => n !== ns) : [...prev, ns]))
@@ -193,9 +182,18 @@ export function ResourceTable() {
   const items = (data ?? []) as K8sObject[]
   // Keeps the Age column counting (every second for rows under 10 minutes).
   useAgeTicker(items.map((i) => i.metadata?.creationTimestamp))
+  // Custom resources are cluster-scoped when their CRD says so.
+  const activeCrd = isCrKey(selectedResourceType)
+    ? crds.find((c) => c.key === selectedResourceType)
+    : undefined
+  const isClusterScoped =
+    CLUSTER_SCOPED_TYPES.has(selectedResourceType) || activeCrd?.scope === 'Cluster'
+  const showNamespaceFilter = !isClusterScoped
+  // The cluster's namespace filter does not apply to cluster-scoped types
+  // (it is kept for the next namespaced view).
   const filtered = useMemo(
-    () => filterResources(items, search, namespaceFilter),
-    [items, search, namespaceFilter],
+    () => filterResources(items, search, isClusterScoped ? [] : namespaceFilter),
+    [items, search, namespaceFilter, isClusterScoped],
   )
 
   const allColumns: Column[] = useMemo(
@@ -267,59 +265,15 @@ export function ResourceTable() {
 
   const selectedItems = filtered.filter((item) => selected.has(rowKey(item)))
 
-  const SCALABLE = new Set(['deployments', 'replicasets', 'statefulsets', 'replicationcontrollers'])
-  const RESTARTABLE = new Set(['deployments', 'statefulsets', 'daemonsets'])
-  const canScale = SCALABLE.has(selectedResourceType)
-  const canRestart = RESTARTABLE.has(selectedResourceType)
-
-  const runBulk = async (op: (item: K8sObject) => Promise<unknown>) => {
-    bulkOpRef.current = op
-    setBulkRunning(true)
-    setBulkError(null)
-    setBulkResult(null)
-    setBulkProgress({ done: 0, total: selectedItems.length })
-    let ok = 0
-    let failed = 0
-    let done = 0
-    const failures: BulkFailure[] = []
-    for (const item of selectedItems) {
-      try {
-        await op(item)
-        ok++
-      } catch (err) {
-        failed++
-        failures.push({
-          key: rowKey(item),
-          message: err instanceof Error ? err.message : String(err),
-          item,
-        })
-      }
-      done++
-      setBulkProgress({ done, total: selectedItems.length })
-    }
-    setBulkResult({ ok, failed })
-    setBulkProgress(null)
-    setBulkError(failures.length > 0 ? failures : null)
-    setBulkRunning(false)
+  const bulk = useBulkOperation<K8sObject>(rowKey, async () => {
     await queryClient.invalidateQueries({ queryKey: ['resources'] })
     await queryClient.invalidateQueries({ queryKey: ['resource'] })
-    setSelected(new Set())
-  }
+  })
+  const bulkRunning = bulk.running
 
-  const retryBulkItem = async (failure: BulkFailure) => {
-    const op = bulkOpRef.current
-    if (!op) return
-    try {
-      await op(failure.item)
-      setBulkError((prev) => (prev ? prev.filter((f) => f.key !== failure.key) : prev))
-      await queryClient.invalidateQueries({ queryKey: ['resources'] })
-      await queryClient.invalidateQueries({ queryKey: ['resource'] })
-    } catch (err) {
-      const message = err instanceof Error ? err.message : String(err)
-      setBulkError((prev) =>
-        prev ? prev.map((f) => (f.key === failure.key ? { ...f, message } : f)) : prev,
-      )
-    }
+  const runBulk = async (op: (item: K8sObject) => Promise<unknown>) => {
+    await bulk.run(selectedItems, op)
+    setSelected(new Set())
   }
 
   const bulkDelete = () => {
@@ -345,40 +299,9 @@ export function ResourceTable() {
     })
   }
 
-  const bulkScale = () => {
-    const replicas = Number.parseInt(scaleTarget, 10)
-    if (Number.isNaN(replicas) || replicas < 0) return
-    return runBulk(async (item) => {
-      const full = (await window.k8sorganizer.getResource({
-        resourceType: selectedResourceType,
-        namespace: item.metadata?.namespace ?? undefined,
-        name: item.metadata?.name ?? '',
-      })) as Record<string, unknown>
-      const spec = (full.spec ?? {}) as Record<string, unknown>
-      spec.replicas = replicas
-      full.spec = spec
-      await window.k8sorganizer.applyYaml(stringifyYaml(full))
-    })
-  }
-
-  const bulkRestart = () =>
-    runBulk(async (item) => {
-      const full = (await window.k8sorganizer.getResource({
-        resourceType: selectedResourceType,
-        namespace: item.metadata?.namespace ?? undefined,
-        name: item.metadata?.name ?? '',
-      })) as Record<string, unknown>
-      const spec = (full.spec ?? {}) as Record<string, unknown>
-      const template = (spec.template ?? {}) as Record<string, unknown>
-      const meta = (template.metadata ?? {}) as Record<string, unknown>
-      const annotations = (meta.annotations ?? {}) as Record<string, string>
-      annotations['kubectl.kubernetes.io/restartedAt'] = new Date().toISOString()
-      meta.annotations = annotations
-      template.metadata = meta
-      spec.template = template
-      full.spec = spec
-      await window.k8sorganizer.applyYaml(stringifyYaml(full))
-    })
+  // Kind-specific actions (restart, scale, cordon, ...) on all selected rows.
+  const bulkAction = (id: ActionId, options: ActionOptions) =>
+    void runBulk((item) => runAction(id, selectedResourceType, item, options))
 
   // Keep the cursor row scrolled into view.
   useEffect(() => {
@@ -418,14 +341,6 @@ export function ResourceTable() {
       openResource({ namespace: item.metadata?.namespace, name: item.metadata?.name ?? '' })
     }
   }
-
-  // Custom resources are cluster-scoped when their CRD says so.
-  const activeCrd = isCrKey(selectedResourceType)
-    ? crds.find((c) => c.key === selectedResourceType)
-    : undefined
-  const isClusterScoped =
-    CLUSTER_SCOPED_TYPES.has(selectedResourceType) || activeCrd?.scope === 'Cluster'
-  const showNamespaceFilter = !isClusterScoped
 
   if (!connection) {
     return (
@@ -570,27 +485,13 @@ export function ResourceTable() {
             <Trash2 className="h-3.5 w-3.5" />
             {t('table.bulkDelete')}
           </Button>
-          {canScale && (
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => setBulkScaleOpen(true)}
-              disabled={bulkRunning}
-            >
-              {t('table.bulkScale')}
-            </Button>
-          )}
-          {canRestart && (
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => setBulkRestartOpen(true)}
-              disabled={bulkRunning}
-            >
-              <RotateCw className="h-3.5 w-3.5" />
-              {t('table.bulkRestart')}
-            </Button>
-          )}
+          <ResourceActions
+            resourceType={selectedResourceType}
+            items={selectedItems}
+            onRun={bulkAction}
+            disabled={bulkRunning}
+            variant="button"
+          />
           <Button
             variant="ghost"
             size="icon-xs"
@@ -602,41 +503,7 @@ export function ResourceTable() {
           </Button>
         </div>
       )}
-      {(bulkRunning || bulkResult) && (
-        <div
-          role="status"
-          aria-live="polite"
-          className={`border-b border-line px-4 py-1.5 text-xs ${bulkResult && bulkResult.failed > 0 ? 'bg-error/10 text-error' : bulkResult ? 'bg-ok/10 text-ok' : 'text-ink-2'}`}
-        >
-          {bulkRunning && bulkProgress
-            ? t('table.bulkProgress', { done: bulkProgress.done, total: bulkProgress.total })
-            : bulkResult
-              ? t('table.bulkResult', {
-                  ok: bulkResult.ok,
-                  total: bulkResult.ok + bulkResult.failed,
-                })
-              : null}
-        </div>
-      )}
-      {bulkError && bulkError.length > 0 && (
-        <div role="alert" className="border-b border-line bg-error/10 px-4 py-2">
-          {bulkError.map((f) => (
-            <div key={f.key} className="flex items-center gap-2 py-0.5 text-xs text-error">
-              <span className="shrink-0 font-mono text-[11px]">{f.key}</span>
-              <span className="min-w-0 flex-1 truncate text-error/80" title={f.message}>
-                {f.message}
-              </span>
-              <button
-                type="button"
-                onClick={() => void retryBulkItem(f)}
-                className="ml-auto shrink-0 rounded px-1 py-0.5 font-medium underline-offset-2 hover:underline"
-              >
-                {t('table.retry')}
-              </button>
-            </div>
-          ))}
-        </div>
-      )}
+      <BulkStatus bulk={bulk} />
       {isLoading && <LoadingState label={t('common.loading')} />}
       {error && (
         <div className="flex items-center gap-2 p-4">
@@ -757,75 +624,6 @@ export function ResourceTable() {
           </Table>
         )}
       </div>
-      <Dialog open={bulkScaleOpen} onOpenChange={setBulkScaleOpen}>
-        <DialogContent>
-          <DialogTitle>{t('table.bulkScaleTitle', { count: selected.size })}</DialogTitle>
-          <DialogDescription>{t('table.bulkScaleDesc')}</DialogDescription>
-          <div className="mt-4 flex items-center gap-2">
-            <Input
-              type="number"
-              min={0}
-              value={scaleTarget}
-              onChange={(e) => setScaleTarget(e.target.value)}
-              className="w-24"
-              aria-label={t('table.scaleReplicas')}
-            />
-            <span className="text-xs text-ink-2">{t('table.scaleReplicas')}</span>
-          </div>
-          <div className="mt-4 flex justify-end gap-2">
-            <Button variant="secondary" size="sm" onClick={() => setBulkScaleOpen(false)}>
-              {t('common.cancel')}
-            </Button>
-            <Button
-              variant="primary"
-              size="sm"
-              disabled={bulkRunning}
-              onClick={() => {
-                setBulkScaleOpen(false)
-                void bulkScale()
-              }}
-            >
-              {t('table.bulkScale')}
-            </Button>
-          </div>
-          {selected.size > 0 && (
-            <div className="mt-3 max-h-32 overflow-auto rounded-md border border-line">
-              {selectedItems.map((item) => (
-                <div
-                  key={rowKey(item)}
-                  className="truncate border-b border-line px-2 py-1 text-[11px] text-ink-2 last:border-0"
-                >
-                  {rowKey(item)}
-                </div>
-              ))}
-            </div>
-          )}
-        </DialogContent>
-      </Dialog>
-      {bulkRestartOpen && (
-        <Dialog open={bulkRestartOpen} onOpenChange={setBulkRestartOpen}>
-          <DialogContent>
-            <DialogTitle>{t('table.bulkRestartTitle', { count: selected.size })}</DialogTitle>
-            <DialogDescription>{t('table.bulkRestartDesc')}</DialogDescription>
-            <div className="mt-4 flex justify-end gap-2">
-              <Button variant="secondary" size="sm" onClick={() => setBulkRestartOpen(false)}>
-                {t('common.cancel')}
-              </Button>
-              <Button
-                variant="primary"
-                size="sm"
-                disabled={bulkRunning}
-                onClick={() => {
-                  setBulkRestartOpen(false)
-                  void bulkRestart()
-                }}
-              >
-                {t('table.bulkRestart')}
-              </Button>
-            </div>
-          </DialogContent>
-        </Dialog>
-      )}
       {bulkDeleteOpen && (
         <Dialog open={bulkDeleteOpen} onOpenChange={setBulkDeleteOpen}>
           <DialogContent className="w-[440px]">

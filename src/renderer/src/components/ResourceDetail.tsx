@@ -15,6 +15,8 @@ import {
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { parse as parseYaml } from 'yaml'
+import { type ActionId, type ActionOptions, runAction } from '../lib/actions'
+import type { K8sObject } from '../lib/columns'
 import type { monaco } from '../lib/monaco'
 import { containerStatusesOf, overviewSections } from '../lib/overview'
 import { cn } from '../lib/utils'
@@ -26,6 +28,7 @@ import { EventList } from './EventList'
 import { ExecTerminal } from './ExecTerminal'
 import { LogViewer } from './LogViewer'
 import { PortForwardPanel } from './PortForwardPanel'
+import { ResourceActions } from './ResourceActions'
 import { Badge } from './ui/badge'
 import { Button } from './ui/button'
 import {
@@ -93,6 +96,8 @@ export function ResourceDetail() {
   const [applying, setApplying] = useState(false)
   const [applyError, setApplyError] = useState<string | null>(null)
   const [deleteError, setDeleteError] = useState<string | null>(null)
+  const [actionError, setActionError] = useState<string | null>(null)
+  const [actionRunning, setActionRunning] = useState(false)
   // True while a delete is in flight; the tab stays open until the watch
   // confirms the resource is gone from the cluster.
   const [deleting, setDeleting] = useState(false)
@@ -166,6 +171,7 @@ export function ResourceDetail() {
     setEditing(!!draft)
     setApplyError(null)
     setDeleteError(null)
+    setActionError(null)
     setDeleting(false)
   }, [selectedKey, draft])
 
@@ -216,6 +222,23 @@ export function ResourceDetail() {
   }
 
   const pushToast = useToastStore((s) => s.push)
+
+  // Kind-specific actions (restart, scale, cordon, ...) on the open resource.
+  const runResourceAction = async (id: ActionId, options: ActionOptions) => {
+    if (!data) return
+    setActionRunning(true)
+    setActionError(null)
+    try {
+      await runAction(id, selectedResourceType, data as K8sObject, options)
+      pushToast(t('actions.done', { action: t(`actions.${id}`) }), 'ok')
+    } catch (err) {
+      setActionError((err as Error).message)
+    } finally {
+      setActionRunning(false)
+      await queryClient.invalidateQueries({ queryKey: ['resource'] })
+      await queryClient.invalidateQueries({ queryKey: ['resources'] })
+    }
+  }
 
   const copyValue = async (label: string, value: string) => {
     try {
@@ -356,6 +379,15 @@ export function ResourceDetail() {
                 />
               </>
             )}
+            {!editing && !draft && data != null && (
+              <ResourceActions
+                resourceType={selectedResourceType}
+                items={[data as K8sObject]}
+                onRun={(id, options) => void runResourceAction(id, options)}
+                disabled={actionRunning}
+                variant="icon"
+              />
+            )}
             {!editing && !draft && (
               <ActionButton
                 label={t('detail.editYaml')}
@@ -380,6 +412,11 @@ export function ResourceDetail() {
         {deleteError && (
           <div className="border-b border-line bg-error/10 px-4 py-2">
             <ErrorMessage message={deleteError} />
+          </div>
+        )}
+        {actionError && (
+          <div className="border-b border-line bg-error/10 px-4 py-2">
+            <ErrorMessage message={actionError} />
           </div>
         )}
         {/* The resource name lives in the tab strip (and the hidden h3), so this
