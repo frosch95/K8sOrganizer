@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { filterResources } from './filter'
+import { filterByNameAndNamespace, filterResources } from './filter'
 
 const items = [
   { metadata: { name: 'nginx-deployment-abc', namespace: 'default' } },
@@ -47,5 +47,28 @@ describe('filterResources', () => {
     expect(filterResources(items, '', ['default']).some((i) => i.metadata?.name === 'node-1')).toBe(
       false,
     )
+  })
+})
+
+describe('filterByNameAndNamespace', () => {
+  const releases = [
+    { name: 'traefik', namespace: 'kube-system' },
+    { name: 'keycloak', namespace: 'auth' },
+    { name: 'keycloak-db', namespace: 'auth' },
+  ]
+  const byName = (r: { name: string }) => r.name
+  const byNs = (r: { namespace: string }) => r.namespace
+
+  it('filters plain objects by name substring and namespaces', () => {
+    expect(filterByNameAndNamespace(releases, 'KEY', [], byName, byNs).map(byName)).toEqual([
+      'keycloak',
+      'keycloak-db',
+    ])
+    expect(filterByNameAndNamespace(releases, '', ['kube-system'], byName, byNs)).toEqual([
+      releases[0],
+    ])
+    expect(filterByNameAndNamespace(releases, 'db', ['auth'], byName, byNs).map(byName)).toEqual([
+      'keycloak-db',
+    ])
   })
 })

@@ -2,14 +2,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
   CLUSTER_STATE_STORAGE_KEY,
-  EMPTY_FILTER_STATE,
+  getClusterNamespaces,
   getClusterTableState,
   getClusterView,
-  getFilterState,
+  getViewSearch,
   parseClusterStates,
+  setClusterNamespaces,
   setClusterTableState,
   setClusterView,
-  setFilterState,
+  setViewSearch,
 } from './cluster-state'
 import { setTableState } from './settings'
 
@@ -48,17 +49,28 @@ describe('sort and columns per cluster', () => {
 })
 
 describe('filters per cluster', () => {
-  it('remembers search and namespaces per cluster and resource type', () => {
-    setFilterState('a', 'pods', { search: 'web', namespaces: ['shop'] })
-    setFilterState('a', 'services', { search: 'api', namespaces: [] })
-    expect(getFilterState('a', 'pods')).toEqual({ search: 'web', namespaces: ['shop'] })
-    expect(getFilterState('a', 'services').search).toBe('api')
-    expect(getFilterState('b', 'pods')).toEqual(EMPTY_FILTER_STATE)
+  it('remembers the search per cluster and view', () => {
+    setViewSearch('a', 'pods', 'web')
+    setViewSearch('a', 'helm-releases', 'traefik')
+    expect(getViewSearch('a', 'pods')).toBe('web')
+    expect(getViewSearch('a', 'helm-releases')).toBe('traefik')
+    expect(getViewSearch('a', 'services')).toBe('')
+    expect(getViewSearch('b', 'pods')).toBe('')
+    setViewSearch('a', 'pods', '')
+    expect(getViewSearch('a', 'pods')).toBe('')
+  })
+
+  it('shares one namespace filter between all views of a cluster', () => {
+    setClusterNamespaces('a', ['shop', 'auth'])
+    expect(getClusterNamespaces('a')).toEqual(['shop', 'auth'])
+    expect(getClusterNamespaces('b')).toEqual([])
   })
 
   it('does not remember filters without a cluster', () => {
-    setFilterState(null, 'pods', { search: 'x', namespaces: [] })
-    expect(getFilterState(null, 'pods')).toEqual(EMPTY_FILTER_STATE)
+    setViewSearch(null, 'pods', 'x')
+    setClusterNamespaces(null, ['shop'])
+    expect(getViewSearch(null, 'pods')).toBe('')
+    expect(getClusterNamespaces(null)).toEqual([])
     expect(store.has(CLUSTER_STATE_STORAGE_KEY)).toBe(false)
   })
 })
@@ -85,7 +97,8 @@ describe('parseClusterStates', () => {
   it('drops malformed entries and fields', () => {
     const raw = JSON.stringify({
       good: {
-        filters: { pods: { search: 'x', namespaces: ['a', 5] }, bad: 'nope' },
+        search: { pods: 'x', services: 7, nodes: '' },
+        namespaces: ['a', 5],
         view: {
           view: 'weird',
           resourceType: 7,
@@ -99,7 +112,8 @@ describe('parseClusterStates', () => {
     expect(parseClusterStates(raw)).toEqual({
       good: {
         table: {},
-        filters: { pods: { search: 'x', namespaces: ['a'] } },
+        search: { pods: 'x' },
+        namespaces: ['a'],
         view: {
           view: 'resources',
           resourceType: 'pods',
@@ -109,6 +123,22 @@ describe('parseClusterStates', () => {
         },
       },
     })
+  })
+
+  it('migrates per-view filters of older versions', () => {
+    const raw = JSON.stringify({
+      a: {
+        filters: {
+          pods: { search: 'web', namespaces: ['shop'] },
+          services: { search: '', namespaces: ['auth'] },
+        },
+        view: { view: 'resources', resourceType: 'services', tabs: [] },
+      },
+    })
+    const a = parseClusterStates(raw).a
+    // Searches carry over; the namespaces of the view that was open win.
+    expect(a.search).toEqual({ pods: 'web' })
+    expect(a.namespaces).toEqual(['auth'])
   })
 
   it('treats corrupted JSON as empty', () => {
