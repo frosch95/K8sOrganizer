@@ -51,14 +51,27 @@ jobs:
             os: windows-latest
             target: win
             extra_args: ""
+            artifact_path: |
+              release/*.exe
+              release/*.blockmap
+              release/*.yml
           - name: Linux
             os: ubuntu-latest
             target: linux
             extra_args: ""
+            artifact_path: |
+              release/*.AppImage
+              release/*.deb
+              release/*.blockmap
+              release/*.yml
           - name: macOS
             os: macos-latest
             target: mac
             extra_args: "--universal"
+            artifact_path: |
+              release/*.dmg
+              release/*.blockmap
+              release/*.yml
     steps:
       - uses: actions/checkout@v4
 
@@ -83,7 +96,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: k8sorganizer-${{ matrix.target }}
-          path: release/**
+          path: ${{ matrix.artifact_path }}
           if-no-files-found: error
 
   publish:
