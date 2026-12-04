@@ -13,6 +13,7 @@ function createWindow(): void {
     height: 900,
     minWidth: 1024,
     minHeight: 640,
+    icon: join(app.getAppPath(), 'build/icon.png'),
     show: false,
     autoHideMenuBar: false,
     titleBarStyle: 'hiddenInset',
@@ -57,6 +58,9 @@ function createWindow(): void {
 
 app.whenReady().then(() => {
   electronApp.setAppUserModelId('dev.k8sorganizer.app')
+  if (process.platform === 'darwin') {
+    app.dock?.setIcon(join(app.getAppPath(), 'build/icon.png'))
+  }
   app.on('browser-window-created', (_event, window) => optimizer.watchWindowShortcuts(window))
   createWindow()
   app.on('activate', () => {
