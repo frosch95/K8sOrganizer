@@ -2,7 +2,7 @@ name: Build & Release
 
 on:
   pull_request:
-    types: [closed]
+    types: [opened, synchronize, reopened, closed]
     branches: [main]
 
 env:
@@ -16,6 +16,79 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  test:
+    name: Test suite
+    if: github.event.action != 'closed'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup PNPM
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: "pnpm"
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Run all tests
+        run: pnpm test
+
+      - name: Run type checks
+        run: pnpm run typecheck
+
+  pr-build:
+    name: Build ${{ matrix.name }}
+    if: github.event.action != 'closed'
+    needs: test
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows
+            os: windows-latest
+            target: win
+          - name: macOS
+            os: macos-latest
+            target: mac
+          - name: Linux
+            os: ubuntu-latest
+            target: linux
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup PNPM
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: "pnpm"
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build application
+        run: pnpm run build
+
+      - name: Package application
+        run: pnpm exec electron-builder --${{ matrix.target }} ${{ matrix.target == 'mac' && '--universal' || '' }} --publish never
+
+      - name: Upload pull request artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: k8sdownloader-${{ matrix.target }}-pr
+          path: release/*
+          if-no-files-found: error
+
   version:
     if: github.event.pull_request.merged == true
     runs-on: ubuntu-latest
