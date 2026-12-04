@@ -1,9 +1,12 @@
-name: Release
+name: Build & Release
 
 on:
-  push:
-    branches:
-      - main
+  pull_request:
+    types: [closed]
+    branches: [main]
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
 permissions:
   contents: write
@@ -13,120 +16,117 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  check-version:
-    name: Check release version
+  version:
+    if: github.event.pull_request.merged == true
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.version.outputs.version }}
       tag: ${{ steps.version.outputs.tag }}
-      prerelease: ${{ steps.version.outputs.prerelease }}
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout
+        uses: actions/checkout@v4
         with:
+          ref: ${{ github.event.pull_request.merge_commit_sha }}
           fetch-depth: 0
 
-      - uses: pnpm/action-setup@v4
-        with:
-          version: 12.23.0
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-
-      - name: Validate package version
+      - name: Read and guard package version
         id: version
         env:
-          GH_TOKEN: ${{ github.token }}
-        run: pnpm run check:release-version
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          version=$(node -p "require('./package.json').version")
+          if ! [[ "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?(\\+[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$ ]]; then
+            echo "Invalid semantic version in package.json: $version" >&2
+            exit 1
+          fi
+
+          tag="v${version}"
+          if git rev-parse -q --verify "refs/tags/$tag" >/dev/null ||
+             git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null 2>&1; then
+            echo "Tag $tag already exists. Bump package.json before merging." >&2
+            exit 1
+          fi
+
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "GitHub release $tag already exists. Bump package.json before merging." >&2
+            exit 1
+          fi
+
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
 
   build:
-    name: Build ${{ matrix.name }}
-    needs: check-version
-    runs-on: ${{ matrix.os }}
+    needs: version
     strategy:
       fail-fast: false
       matrix:
         include:
-          - name: Windows
-            os: windows-latest
+          - os: windows-latest
             target: win
-            extra_args: ""
-            artifact_path: |
-              release/*.exe
-              release/*.blockmap
-              release/*.yml
-          - name: Linux
-            os: ubuntu-latest
-            target: linux
-            extra_args: ""
-            artifact_path: |
-              release/*.AppImage
-              release/*.deb
-              release/*.blockmap
-              release/*.yml
-          - name: macOS
-            os: macos-latest
+          - os: macos-latest
             target: mac
-            extra_args: "--universal"
-            artifact_path: |
-              release/*.dmg
-              release/*.blockmap
-              release/*.yml
-    steps:
-      - uses: actions/checkout@v4
+          - os: ubuntu-latest
+            target: linux
 
-      - uses: pnpm/action-setup@v4
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.merge_commit_sha }}
+
+      - name: Setup PNPM
+        uses: pnpm/action-setup@v4
         with:
           version: 12.23.0
 
-      - uses: actions/setup-node@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
         with:
           node-version: 24
-          cache: pnpm
+          cache: "pnpm"
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Build application
-        run: pnpm run build
+      - name: Test
+        run: pnpm test
 
-      - name: Package application
-        run: pnpm exec electron-builder --${{ matrix.target }} ${{ matrix.extra_args }} --publish never
+      - name: Build & Package
+        run: pnpm exec electron-builder --${{ matrix.target }} ${{ matrix.target == 'mac' && '--universal' || '' }} --publish never
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-      - uses: actions/upload-artifact@v4
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
         with:
-          name: k8sorganizer-${{ matrix.target }}
-          path: ${{ matrix.artifact_path }}
+          name: k8sdownloader-${{ matrix.target }}
+          path: release/*
           if-no-files-found: error
 
-  publish:
-    name: Publish GitHub release
-    needs:
-      - check-version
-      - build
+  release:
+    needs: [version, build]
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - name: Download all artifacts
+        uses: actions/download-artifact@v4
         with:
-          pattern: k8sorganizer-*
-          path: release-assets
+          path: release
           merge-multiple: true
 
-      - name: Create immutable release
+      - name: Create Release
+        uses: softprops/action-gh-release@v2.0.8
+        with:
+          files: release/*
+          tag_name: ${{ needs.version.outputs.tag }}
+          target_commitish: ${{ github.event.pull_request.merge_commit_sha }}
+          name: ${{ needs.version.outputs.tag }}
+          body: |
+            ${{ github.event.pull_request.title }} (#${{ github.event.pull_request.number }})
+
+            ${{ github.event.pull_request.body }}
         env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ needs.check-version.outputs.tag }}
-          PRERELEASE: ${{ needs.check-version.outputs.prerelease }}
-        run: |
-          mapfile -t ASSETS < <(find release-assets -type f -print)
-          if [ "${#ASSETS[@]}" -eq 0 ]; then
-            echo "No release assets found." >&2
-            exit 1
-          fi
-
-          ARGS=(--repo "$GITHUB_REPOSITORY" --title "$TAG" --target "$GITHUB_SHA" --generate-notes)
-          if [ "$PRERELEASE" = "true" ]; then
-            ARGS+=(--prerelease)
-          fi
-
-          gh release create "$TAG" "${ASSETS[@]}" "${ARGS[@]}"
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
