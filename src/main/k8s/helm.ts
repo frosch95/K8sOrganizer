@@ -279,8 +279,12 @@ export class HelmManager {
     return JSON.parse(stdout || '{}')
   }
 
-  async uninstall(name: string, namespace: string): Promise<unknown> {
-    const stdout = await this.runHelm(['uninstall', name, '--namespace', namespace, '-o', 'json'])
-    return JSON.parse(stdout || '{}')
+  /**
+   * Unlike install/upgrade, `helm uninstall` has no --output flag; it only
+   * prints a status line ("release "x" uninstalled"), which is returned.
+   */
+  async uninstall(name: string, namespace: string): Promise<{ message: string }> {
+    const stdout = await this.runHelm(['uninstall', name, '--namespace', namespace])
+    return { message: stdout.trim() }
   }
 }
