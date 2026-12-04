@@ -75,7 +75,10 @@ jobs:
         shell: bash
         run: npm version "${{ needs.version.outputs.version }}" --no-git-tag-version --allow-same-version
 
-      - name: Build & Package
+      - name: Build application
+        run: pnpm run build
+
+      - name: Package application
         run: pnpm exec electron-builder --${{ matrix.target }} ${{ matrix.target == 'mac' && '--universal' || '' }} --publish never
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
