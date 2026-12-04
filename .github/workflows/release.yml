@@ -33,27 +33,7 @@ jobs:
         id: version
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          version=$(node -p "require('./package.json').version")
-          if ! [[ "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?(\\+[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$ ]]; then
-            echo "Invalid semantic version in package.json: $version" >&2
-            exit 1
-          fi
-
-          tag="v${version}"
-          if git rev-parse -q --verify "refs/tags/$tag" >/dev/null ||
-             git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null 2>&1; then
-            echo "Tag $tag already exists. Bump package.json before merging." >&2
-            exit 1
-          fi
-
-          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo "GitHub release $tag already exists. Bump package.json before merging." >&2
-            exit 1
-          fi
-
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+        run: node scripts/resolve-release-version.mjs
 
   build:
     needs: version
@@ -93,6 +73,10 @@ jobs:
       - name: Test
         run: pnpm test
 
+      - name: Set app version
+        shell: bash
+        run: npm version "${{ needs.version.outputs.version }}" --no-git-tag-version --allow-same-version
+
       - name: Build & Package
         run: pnpm exec electron-builder --${{ matrix.target }} ${{ matrix.target == 'mac' && '--universal' || '' }} --publish never
         env:
@@ -111,11 +95,31 @@ jobs:
     permissions:
       contents: write
     steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
+
       - name: Download all artifacts
         uses: actions/download-artifact@v4
         with:
           path: release
           merge-multiple: true
+
+      - name: Update package version
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          node -e "const fs=require('node:fs'); const p=JSON.parse(fs.readFileSync('package.json','utf8')); p.version=process.env.VERSION; fs.writeFileSync('package.json', JSON.stringify(p,null,2)+'\n')"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package.json
+          if ! git diff --cached --quiet; then
+            git commit -m "chore: bump version to v${VERSION}"
+            git push origin HEAD:main
+          fi
 
       - name: Create Release
         uses: softprops/action-gh-release@v2.0.8

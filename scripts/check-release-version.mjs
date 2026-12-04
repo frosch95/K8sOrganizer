@@ -83,6 +83,21 @@ async function main() {
       fail('Unable to determine the remote URL for this push.')
     }
 
+    const tags = run('git', ['tag', '--list', 'v*', '--sort=-v:refname'])
+    if (tags.status !== 0) {
+      fail(`Unable to check local tags: ${tags.stderr.trim()}`)
+    }
+
+    const latestTag = tags.stdout
+      .split(/\r?\n/)
+      .map((item) => item.trim())
+      .find((item) => item && semverPattern.test(item.slice(1)))
+
+    if (latestTag && version === latestTag.slice(1)) {
+      console.log(`Package version ${tag} is the released baseline; merged PRs will calculate the next minor version.`)
+      process.exit(0)
+    }
+
     const remoteTags = run('git', ['ls-remote', '--tags', remoteUrl, `refs/tags/${tag}`])
     if (remoteTags.status !== 0) {
       fail(`Unable to check remote tags: ${remoteTags.stderr.trim()}`)
@@ -90,11 +105,11 @@ async function main() {
 
     if (remoteTags.stdout.trim()) {
       fail(
-        `Cannot push version ${version}: tag ${tag} already exists on the destination remote. Bump the version in package.json first.`,
+        `Cannot push version ${version}: tag ${tag} already exists on the destination remote. A new manual baseline must be newer than the latest release.`,
       )
     }
 
-    console.log(`Release version ${tag} is available.`)
+    console.log(`Manual release baseline ${tag} is available.`)
     process.exit(0)
   }
 
