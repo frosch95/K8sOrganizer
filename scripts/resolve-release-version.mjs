@@ -1,5 +1,5 @@
-import { appendFileSync, existsSync, readFileSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
+import { appendFileSync, existsSync, readFileSync } from 'node:fs'
 
 const semverPattern =
   /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?$/
@@ -67,16 +67,24 @@ if (!latestTag) {
 } else {
   const latestVersion = latestTag.slice(1)
   const latestSemver = parse(latestVersion)
-
-  if (packageVersion === latestVersion) {
-    resolved = `${packageSemver.major}.${packageSemver.minor + 1}.0`
-  } else {
-    if (latestSemver && compare(packageSemver, latestSemver) <= 0) {
-      fail(
-        `package.json version ${packageVersion} is not newer than latest tag ${latestTag}. Set it to a new baseline, or keep the released version unchanged to increment the minor version.`,
-      )
+  const taggedPackage = run('git', ['show', `${latestTag}:package.json`])
+  let taggedPackageVersion
+  if (taggedPackage.status === 0) {
+    try {
+      taggedPackageVersion = JSON.parse(taggedPackage.stdout).version
+    } catch {
+      fail(`Unable to read package.json from ${latestTag}.`)
     }
+  }
+
+  if (compare(packageSemver, latestSemver) > 0) {
     resolved = packageVersion
+  } else if (packageVersion === latestVersion || packageVersion === taggedPackageVersion) {
+    resolved = `${latestSemver.major}.${latestSemver.minor + 1}.0`
+  } else {
+    fail(
+      `package.json version ${packageVersion} is not newer than latest tag ${latestTag}. Set it to a new baseline, or keep the last tagged package version unchanged to increment the minor version.`,
+    )
   }
 }
 
