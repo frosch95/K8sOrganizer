@@ -4,6 +4,7 @@ import { app, BrowserWindow, shell } from 'electron'
 import { K8sClientManager } from './k8s/client'
 import { registerK8sIpc } from './k8s/ipc'
 import { registerMenu } from './menu'
+import { checkForUpdatesOnStartup, registerUpdater } from './updater'
 
 let mainWindow: BrowserWindow | null = null
 
@@ -63,6 +64,8 @@ app.whenReady().then(() => {
   }
   app.on('browser-window-created', (_event, window) => optimizer.watchWindowShortcuts(window))
   createWindow()
+  registerUpdater(() => mainWindow)
+  checkForUpdatesOnStartup()
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()
   })

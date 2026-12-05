@@ -1,8 +1,7 @@
-import { describe, expect, it, vi } from 'vitest'
+import type { MenuAction } from '@shared/ipc'
 
 import type { MenuItemConstructorOptions } from 'electron'
-
-import type { MenuAction } from '@shared/ipc'
+import { describe, expect, it, vi } from 'vitest'
 
 import { buildMenuTemplate } from './menu-template'
 
@@ -30,7 +29,10 @@ describe('buildMenuTemplate', () => {
   })
 
   it('has an Edit menu with the standard editing roles', () => {
-    const roles = submenuOf(buildMenuTemplate(() => {}, 'linux', 'app'), 'Edit').map((i) => i.role)
+    const roles = submenuOf(
+      buildMenuTemplate(() => {}, 'linux', 'app'),
+      'Edit',
+    ).map((i) => i.role)
     expect(roles).toEqual(['undo', 'redo', undefined, 'cut', 'copy', 'paste', 'selectAll'])
   })
 
@@ -58,8 +60,18 @@ describe('buildMenuTemplate', () => {
     expect(send).toHaveBeenCalledWith('disconnect')
   })
 
+  it('Help menu checks for application updates', () => {
+    const send = vi.fn<(action: MenuAction) => void>()
+    const help = submenuOf(buildMenuTemplate(send, 'linux', 'app'), 'Help')
+    clickItem(help, 'Check for Updates...')
+    expect(send).toHaveBeenCalledWith('check-for-updates')
+  })
+
   it('View menu keeps the standard reload/devtools/zoom roles', () => {
-    const roles = submenuOf(buildMenuTemplate(() => {}, 'linux', 'app'), 'View')
+    const roles = submenuOf(
+      buildMenuTemplate(() => {}, 'linux', 'app'),
+      'View',
+    )
       .map((i) => i.role)
       .filter(Boolean)
     expect(roles).toEqual([

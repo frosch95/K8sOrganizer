@@ -4,6 +4,10 @@
   "description": "A modern Electron-based Kubernetes IDE for administering cluster resources, with a focused desktop experience.",
   "author": "Andreas Billmann <andreas@billmann.de>",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/frosch95/k8sorganizer.git"
+  },
   "main": "./out/main/index.js",
   "scripts": {
     "dev": "electron-vite dev",
@@ -42,6 +46,7 @@
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "cmdk": "^1.1.1",
+    "electron-updater": "^6.8.11",
     "lucide-react": "^1.87.0",
     "monaco-editor": "^0.58.0",
     "react": "^19.3.1",
@@ -69,6 +74,11 @@
   "build": {
     "appId": "dev.k8sorganizer.app",
     "productName": "k8sorganizer",
+    "publish": {
+      "provider": "github",
+      "owner": "frosch95",
+      "repo": "k8sorganizer"
+    },
     "directories": {
       "output": "release"
     },
@@ -84,7 +94,8 @@
     },
     "mac": {
       "target": [
-        "dmg"
+        "dmg",
+        "zip"
       ]
     },
     "linux": {

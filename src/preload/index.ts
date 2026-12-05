@@ -17,6 +17,7 @@ import type {
   ResourceQuery,
   ResourceRef,
   ResourcesChangedPayload,
+  UpdateStatusPayload,
 } from '@shared/ipc'
 import { IpcChannel, IpcEvent } from '@shared/ipc'
 import { contextBridge, ipcRenderer } from 'electron'
@@ -127,6 +128,17 @@ const api = {
     const listener = (_e: Electron.IpcRendererEvent, action: MenuAction) => cb(action)
     ipcRenderer.on(IpcEvent.MenuAction, listener)
     return () => ipcRenderer.removeListener(IpcEvent.MenuAction, listener)
+  },
+  checkForUpdates: (): Promise<UpdateStatusPayload> =>
+    ipcRenderer.invoke(IpcChannel.CheckForUpdates),
+  downloadUpdate: (): Promise<UpdateStatusPayload> => ipcRenderer.invoke(IpcChannel.DownloadUpdate),
+  installUpdate: (): Promise<UpdateStatusPayload> => ipcRenderer.invoke(IpcChannel.InstallUpdate),
+  getUpdateStatus: (): Promise<UpdateStatusPayload> =>
+    ipcRenderer.invoke(IpcChannel.GetUpdateStatus),
+  onUpdateStatus: (cb: (payload: UpdateStatusPayload) => void): (() => void) => {
+    const listener = (_e: Electron.IpcRendererEvent, payload: UpdateStatusPayload) => cb(payload)
+    ipcRenderer.on(IpcEvent.UpdateStatus, listener)
+    return () => ipcRenderer.removeListener(IpcEvent.UpdateStatus, listener)
   },
 }
 
