@@ -1,5 +1,5 @@
-import { existsSync, readFileSync, appendFileSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
+import { appendFileSync, existsSync, readFileSync } from 'node:fs'
 
 const semverPattern =
   /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-((?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*))*))?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/
@@ -93,8 +93,20 @@ async function main() {
       .map((item) => item.trim())
       .find((item) => item && semverPattern.test(item.slice(1)))
 
-    if (latestTag && version === latestTag.slice(1)) {
-      console.log(`Package version ${tag} is the released baseline; merged PRs will calculate the next minor version.`)
+    const taggedPackage = latestTag && run('git', ['show', `${latestTag}:package.json`])
+    let taggedPackageVersion
+    if (taggedPackage && taggedPackage.status === 0) {
+      try {
+        taggedPackageVersion = JSON.parse(taggedPackage.stdout).version
+      } catch {
+        fail(`Unable to read package.json from ${latestTag}.`)
+      }
+    }
+
+    if (latestTag && (version === latestTag.slice(1) || version === taggedPackageVersion)) {
+      console.log(
+        `Package version ${tag} is the released baseline; merged PRs will calculate the next minor version.`,
+      )
       process.exit(0)
     }
 
