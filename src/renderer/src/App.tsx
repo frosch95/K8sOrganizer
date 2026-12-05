@@ -11,6 +11,7 @@ import { ResourceTable } from './components/ResourceTable'
 import { Sidebar } from './components/Sidebar'
 import { StatusBar } from './components/StatusBar'
 import { Toasts } from './components/Toasts'
+import { UpdateDialog } from './components/UpdateDialog'
 import { TooltipProvider } from './components/ui/tooltip'
 import { dismissPaletteHint, loadSettings, paletteHintSeen, updateSettings } from './lib/settings'
 import {
@@ -91,6 +92,8 @@ export default function App() {
         window.dispatchEvent(new CustomEvent('k8s:open-palette'))
       } else if (action === 'disconnect') {
         void window.k8sorganizer.disconnect()
+      } else if (action === 'check-for-updates') {
+        window.dispatchEvent(new CustomEvent('k8s:check-for-updates'))
       }
     })
     return off
@@ -146,6 +149,7 @@ export default function App() {
         </div>
         <StatusBar />
         <Toasts />
+        <UpdateDialog />
         <CommandPalette contexts={contexts} />
       </div>
     </TooltipProvider>
