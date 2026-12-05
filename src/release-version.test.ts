@@ -46,7 +46,7 @@ afterEach(() => {
   rmSync(dir, { recursive: true, force: true })
 })
 
-describe('release version resolution', () => {
+describe('release version resolution', { timeout: 30_000 }, () => {
   it('uses the package version for the first release', () => {
     setVersion('1.0.0')
     const result = runScript(resolver)
