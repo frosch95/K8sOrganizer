@@ -53,6 +53,11 @@ pnpm package:mac
 pnpm package:linux
 ```
 
+Merged pull requests are released from their merge commit. The release version
+advances the latest tag's minor version while `package.json` remains unchanged;
+set its version to a newer version in a pull request to choose a new baseline.
+The packaged app receives the resolved version during the release build.
+
 ## Security model
 
 The renderer has `nodeIntegration: false` and `contextIsolation: true`. All cluster access goes through the typed IPC API in `src/preload/index.ts`.
