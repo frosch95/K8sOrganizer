@@ -319,12 +319,7 @@ export function Sidebar({ contexts }: { contexts: KubeContextInfo[] }) {
   return (
     <aside className="flex h-full w-60 flex-col border-r border-line bg-panel">
       <div className="flex items-center gap-2.5 px-4 py-3">
-        <img
-          src="/icon.png"
-          alt=""
-          className="h-7 w-7 shrink-0 rounded-md"
-          aria-hidden="true"
-        />
+        <img src="./icon.png" alt="" className="h-7 w-7 shrink-0 rounded-md" aria-hidden="true" />
         <h1 className="text-sm font-semibold tracking-tight text-ink">k8sorganizer</h1>
       </div>
       <Separator />

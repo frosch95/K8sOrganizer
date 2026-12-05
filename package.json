@@ -89,6 +89,7 @@
       "package.json"
     ],
     "win": {
+      "icon": "build/icon.ico",
       "target": [
         "nsis"
       ]
@@ -97,12 +98,14 @@
       "artifactName": "${productName}.Setup.${version}.${ext}"
     },
     "mac": {
+      "icon": "build/icon.icns",
       "target": [
         "dmg",
         "zip"
       ]
     },
     "linux": {
+      "icon": "build",
       "target": [
         "AppImage",
         "deb"
