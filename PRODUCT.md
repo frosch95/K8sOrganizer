@@ -22,7 +22,7 @@ A leaner, faster, and more focused desktop application for Kubernetes administra
 
 - Runs as a native desktop application (Electron) on Windows, macOS, and Linux.
 - Users connect to one cluster at a time via kubeconfig contexts.
-- Typical workflows: browse resources by type and namespace, inspect YAML, view logs and events, manage Helm releases, edit and apply manifests.
+- Typical workflows: browse resources by type and namespace, inspect YAML, view logs and events, manage Helm releases, edit and apply manifests, and install application updates.
 - Security model is a hard constraint: the renderer has `nodeIntegration: false` and `contextIsolation: true`; all cluster access goes through the typed `window.k8sorganizer` IPC API.
 
 ## Capabilities and Constraints
@@ -33,6 +33,7 @@ A leaner, faster, and more focused desktop application for Kubernetes administra
 - **Logs & events** — streaming log viewer (xterm.js) and event list per resource.
 - **Helm** — list, inspect, and install Helm releases.
 - **Command palette** — keyboard-driven navigation and actions (cmdk).
+- **Application updates** — packaged builds check GitHub releases, show download progress, and can install and restart from an in-app dialog.
 - **Constraint: security boundary** — no Node.js in the renderer; all cluster operations are typed IPC channels declared in `src/shared/ipc.ts`.
 - **Constraint: single connection** — exactly one active cluster connection at a time in the MVP.
 

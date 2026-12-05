@@ -10,6 +10,7 @@ A modern, Electron-based desktop IDE for administering Kubernetes resources, wit
 - **Tailwind CSS v4** — styling
 - **@kubernetes/client-node** — typed cluster access with real watch streams
 - **electron-vite** — dev server and build
+- **electron-updater** — GitHub release checks and in-place updates for packaged apps
 - **Biome** — linting and formatting (single tool, TS-version independent)
 - **Vitest** — unit tests
 
@@ -17,7 +18,7 @@ A modern, Electron-based desktop IDE for administering Kubernetes resources, wit
 
 ```
 src/
-├── main/       Electron main process: window lifecycle, k8s client manager, IPC handlers
+├── main/       Electron main process: window lifecycle, k8s client manager, updates, IPC
 │   └── k8s/    K8sClientManager (kubeconfig, connect, list, watch, logs)
 ├── preload/    contextBridge API exposed as window.k8sorganizer
 ├── renderer/   React app (sidebar, resource table, YAML detail)
@@ -57,6 +58,26 @@ Merged pull requests are released from their merge commit. The release version
 advances the latest tag's minor version while `package.json` remains unchanged;
 set its version to a newer version in a pull request to choose a new baseline.
 The packaged app receives the resolved version during the release build.
+
+### Application updates
+
+Packaged builds check the `frosch95/k8sorganizer` GitHub releases after startup.
+An available release opens an in-app dialog where the user can download it,
+review progress, and install it. Installation closes the current instance,
+applies the update, and starts the updated application again. A manual check is
+also available from **Help → Check for Updates...**.
+
+Development builds intentionally do not contact the release feed. Updating
+requires the platform-specific artifacts produced by electron-builder:
+
+- Windows: NSIS installer plus update metadata
+- macOS: ZIP for updating and DMG for distribution
+- Linux: AppImage for updating; the Debian package is distributed separately
+
+GitHub releases must retain the generated update metadata (`latest*.yml`) and
+blockmaps alongside their installer artifacts. `electron-updater` uses that
+metadata to verify the current version, locate the correct asset, and download
+only the required content.
 
 ## Security model
 
