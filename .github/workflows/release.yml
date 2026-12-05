@@ -82,6 +82,9 @@ jobs:
       - name: Package application
         run: pnpm exec electron-builder --${{ matrix.target }} ${{ matrix.target == 'mac' && '--universal' || '' }} --publish never
 
+      - name: Verify update artifacts
+        run: pnpm run check:update-artifacts
+
       - name: Upload pull request artifact
         uses: actions/upload-artifact@v4
         with:
@@ -155,6 +158,9 @@ jobs:
         run: pnpm exec electron-builder --${{ matrix.target }} ${{ matrix.target == 'mac' && '--universal' || '' }} --publish never
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Verify update artifacts
+        run: pnpm run check:update-artifacts
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
