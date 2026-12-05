@@ -11,6 +11,18 @@ export const en = {
   app: {
     paletteHint: 'Tip: press Ctrl+K to open the command palette',
   },
+  update: {
+    title: 'Application update',
+    idle: 'Check whether a newer release is available.',
+    checking: 'Checking GitHub for a new release...',
+    available: 'Version {version} is available. Download it now?',
+    downloading: 'Downloading update... {percent}%',
+    downloaded: 'Version {version} is ready to install.',
+    upToDate: 'You are using the latest version.',
+    error: 'The update could not be completed.',
+    download: 'Download',
+    installRestart: 'Install and restart',
+  },
   errors: {
     forbidden: 'Permission denied — your RBAC role does not allow this action.',
     forbiddenReason: 'Permission denied: {reason}',

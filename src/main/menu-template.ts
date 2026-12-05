@@ -1,6 +1,5 @@
-import type { MenuItemConstructorOptions } from 'electron'
-
 import type { MenuAction } from '@shared/ipc'
+import type { MenuItemConstructorOptions } from 'electron'
 
 /**
  * Pure menu template (no Electron runtime imports, so it is unit-testable).
@@ -56,7 +55,11 @@ export function buildMenuTemplate(
   template.push({
     label: 'View',
     submenu: [
-      { label: 'Command Palette', accelerator: 'CmdOrCtrl+K', click: () => send('command-palette') },
+      {
+        label: 'Command Palette',
+        accelerator: 'CmdOrCtrl+K',
+        click: () => send('command-palette'),
+      },
       { label: 'Toggle Theme', accelerator: 'CmdOrCtrl+T', click: () => send('toggle-theme') },
       { label: 'Toggle Language', accelerator: 'CmdOrCtrl+L', click: () => send('toggle-locale') },
       { type: 'separator' },
@@ -78,6 +81,11 @@ export function buildMenuTemplate(
       { role: 'zoom' },
       ...(isMac ? [{ role: 'front' as const }] : [{ role: 'close' as const }]),
     ],
+  })
+
+  template.push({
+    label: 'Help',
+    submenu: [{ label: 'Check for Updates...', click: () => send('check-for-updates') }],
   })
 
   return template

@@ -32,6 +32,10 @@ export const IpcChannel = {
   HelmInstall: 'k8s:helm-install',
   HelmUpgrade: 'k8s:helm-upgrade',
   HelmUninstall: 'k8s:helm-uninstall',
+  CheckForUpdates: 'k8s:check-for-updates',
+  DownloadUpdate: 'k8s:download-update',
+  InstallUpdate: 'k8s:install-update',
+  GetUpdateStatus: 'k8s:get-update-status',
 } as const
 
 /** Events pushed from main to renderer (watch streams, log streams). */
@@ -46,10 +50,36 @@ export const IpcEvent = {
   PortForwardsChanged: 'k8s:portforwards-changed',
   HelmReleasesChanged: 'k8s:helm-releases-changed',
   MenuAction: 'k8s:menu-action',
+  UpdateStatus: 'k8s:update-status',
 } as const
 
 /** Actions the application menu can trigger in the renderer. */
-export type MenuAction = 'toggle-theme' | 'toggle-locale' | 'command-palette' | 'disconnect'
+export type MenuAction =
+  | 'toggle-theme'
+  | 'toggle-locale'
+  | 'command-palette'
+  | 'disconnect'
+  | 'check-for-updates'
+
+export type UpdateStatusState =
+  | 'idle'
+  | 'checking'
+  | 'available'
+  | 'not-available'
+  | 'downloading'
+  | 'downloaded'
+  | 'error'
+
+export interface UpdateStatusPayload {
+  state: UpdateStatusState
+  currentVersion: string
+  version?: string
+  percent?: number
+  bytesPerSecond?: number
+  transferred?: number
+  total?: number
+  message?: string
+}
 
 export interface KubeContextInfo {
   name: string
