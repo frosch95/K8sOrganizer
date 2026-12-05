@@ -13,6 +13,18 @@ export const de: Messages = {
   app: {
     paletteHint: 'Tipp: Strg+K öffnet die Befehlspalette',
   },
+  update: {
+    title: 'Anwendungsaktualisierung',
+    idle: 'Prüfe, ob eine neuere Version verfügbar ist.',
+    checking: 'GitHub wird auf eine neue Veröffentlichung geprüft...',
+    available: 'Version {version} ist verfügbar. Jetzt herunterladen?',
+    downloading: 'Aktualisierung wird heruntergeladen... {percent}%',
+    downloaded: 'Version {version} ist bereit zur Installation.',
+    upToDate: 'Du verwendest die neueste Version.',
+    error: 'Die Aktualisierung konnte nicht abgeschlossen werden.',
+    download: 'Herunterladen',
+    installRestart: 'Installieren und neu starten',
+  },
   errors: {
     forbidden: 'Zugriff verweigert — deine RBAC-Rolle erlaubt diese Aktion nicht.',
     forbiddenReason: 'Zugriff verweigert: {reason}',
