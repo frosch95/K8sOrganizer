@@ -4,6 +4,7 @@ import {
   type AnalysisInput,
   frequentRestarts,
   ingressesWithoutService,
+  jobsWithoutTtl,
   latestImageTag,
   missingHealthProbes,
   missingPdb,
@@ -122,5 +123,9 @@ export const ANALYSIS_PLUGINS: AnalysisPlugin[] = [
         ],
         poddisruptionbudgets,
       ),
+  },
+  {
+    id: 'jobs-without-ttl',
+    analyze: ({ jobs }) => jobsWithoutTtl(jobs),
   },
 ]

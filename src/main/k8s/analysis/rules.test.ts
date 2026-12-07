@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import {
   frequentRestarts,
   ingressesWithoutService,
+  jobsWithoutTtl,
   latestImageTag,
   missingPdb,
   nodesNotReady,
@@ -482,6 +483,17 @@ describe('missingPdb', () => {
     expect(findings.map((f) => f.name)).toEqual(['api'])
     expect(findings[0].message).toContain('no PodDisruptionBudget')
     expect(findings[0].ref).toEqual({ resourceType: 'deployments', namespace: 'shop', name: 'api' })
+  })
+})
+
+describe('jobsWithoutTtl', () => {
+  it('flags jobs without ttlSecondsAfterFinished', () => {
+    const findings = jobsWithoutTtl([
+      { metadata: { namespace: 'shop', name: 'migrate' }, spec: {} },
+      { metadata: { namespace: 'shop', name: 'cleanup' }, spec: { ttlSecondsAfterFinished: 3600 } },
+    ])
+    expect(findings.map((f) => f.name)).toEqual(['migrate'])
+    expect(findings[0].ref).toEqual({ resourceType: 'jobs', namespace: 'shop', name: 'migrate' })
   })
 })
 

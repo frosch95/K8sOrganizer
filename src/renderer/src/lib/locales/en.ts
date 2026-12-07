@@ -290,6 +290,10 @@ export const en = {
         title: 'Missing PodDisruptionBudgets',
         desc: 'Multi-replica workloads without a PDB covering their pod template labels (drain risk).',
       },
+      'jobs-without-ttl': {
+        title: 'Jobs without TTL',
+        desc: 'Jobs without ttlSecondsAfterFinished — finished job objects accumulate in the cluster.',
+      },
     },
   },
   actions: {

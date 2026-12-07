@@ -21,6 +21,7 @@ export interface AnalysisInput {
   persistentvolumes: unknown[]
   nodes: unknown[]
   poddisruptionbudgets: unknown[]
+  jobs: unknown[]
 }
 
 interface Meta {
@@ -429,6 +430,27 @@ export function missingPdb(
           ref: ref(resourceType, meta),
         })
       }
+    }
+  }
+  return findings
+}
+
+/**
+ * Jobs without spec.ttlSecondsAfterFinished — finished job objects and their
+ * pods accumulate in the cluster forever (kube-linter: job-ttl-seconds-after-finished).
+ */
+export function jobsWithoutTtl(jobs: unknown[]): AnalysisFinding[] {
+  const findings: AnalysisFinding[] = []
+  for (const job of jobs) {
+    const meta = metaOf(job)
+    if (!meta.name || !meta.namespace) continue
+    if (specOf(job).ttlSecondsAfterFinished === undefined) {
+      findings.push({
+        namespace: meta.namespace,
+        name: meta.name,
+        message: 'No ttlSecondsAfterFinished — finished job objects accumulate',
+        ref: ref('jobs', meta),
+      })
     }
   }
   return findings

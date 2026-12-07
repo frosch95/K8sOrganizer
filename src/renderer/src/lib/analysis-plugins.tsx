@@ -90,6 +90,7 @@ const PLUGIN_ORDER: AnalysisPluginId[] = [
   'nodes-not-ready',
   'single-replica',
   'missing-pdb',
+  'jobs-without-ttl',
 ]
 
 export const ANALYSIS_DISPLAY_PLUGINS: AnalysisDisplayPlugin[] = PLUGIN_ORDER.map((id) => ({
