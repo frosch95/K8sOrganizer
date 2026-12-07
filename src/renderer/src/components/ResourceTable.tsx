@@ -118,6 +118,15 @@ export function ResourceTable() {
     enabled: !!connection,
   })
 
+  // Only the namespaces table shows the Objects/Pods columns, so the stats
+  // are fetched only for that view.
+  const isNamespaceView = selectedResourceType === 'namespaces'
+  const { data: namespaceStats } = useQuery({
+    queryKey: ['namespace-stats', connection?.contextName ?? null],
+    queryFn: () => window.k8sorganizer.listNamespaceStats(),
+    enabled: !!connection && isNamespaceView,
+  })
+
   // Switching cluster or resource type loads that combination's remembered
   // filters, sort and columns (state adjustment during render, per React's
   // recommended pattern, so the persist effects below never see a mix).
@@ -162,6 +171,7 @@ export function ResourceTable() {
       window.dispatchEvent(new CustomEvent('k8s:refresh'))
       if (payload.resourceType === 'namespaces') {
         queryClient.invalidateQueries({ queryKey: ['namespaces'] })
+        queryClient.invalidateQueries({ queryKey: ['namespace-stats'] })
       }
       // The watch payload carries the full fresh snapshot: close tabs whose
       // resource no longer exists in the cluster (e.g. deleted externally).
@@ -198,8 +208,8 @@ export function ResourceTable() {
   )
 
   const allColumns: Column[] = useMemo(
-    () => columnsFor(selectedResourceType),
-    [selectedResourceType],
+    () => columnsFor(selectedResourceType, isNamespaceView ? namespaceStats : undefined),
+    [selectedResourceType, isNamespaceView, namespaceStats],
   )
   const visibleCols = useMemo(
     () => allColumns.filter((c) => colOverride[c.id] ?? !c.optional),
@@ -269,7 +279,6 @@ export function ResourceTable() {
   // Bulk delete of namespaces: object counts per kind for each selected
   // namespace, shown in the confirmation dialog (kinds without objects are
   // omitted server-side).
-  const isNamespaceView = selectedResourceType === 'namespaces'
   const bulkNamespaces = useMemo(
     () =>
       [

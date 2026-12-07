@@ -23,6 +23,7 @@ import type {
   ConnectionInfo,
   KubeContextInfo,
   NamespaceContentCount,
+  NamespaceStats,
   PortForwardInfo,
   ResourcePatch,
   ResourceQuery,
@@ -468,6 +469,68 @@ export class K8sClientManager {
       customResources,
     ])
     return counts.sort((a, b) => a.kind.localeCompare(b.kind))
+  }
+
+  /**
+   * Object and pod totals per namespace, for the namespaces table columns.
+   * One cluster-wide list per namespaced type (instead of one list per
+   * namespace and type, as countNamespaceContents does); types the user may
+   * not list (RBAC) are skipped. Namespaces without any objects are absent
+   * from the result and count as zero in the table.
+   */
+  async listNamespaceStats(): Promise<Record<string, NamespaceStats>> {
+    const stats: Record<string, NamespaceStats> = {}
+    const bump = (namespace: string, field: keyof NamespaceStats) => {
+      let entry = stats[namespace]
+      if (!entry) {
+        entry = { objects: 0, pods: 0 }
+        stats[namespace] = entry
+      }
+      entry[field] += 1
+    }
+    const collect = async (resourceType: string) => {
+      try {
+        const list = await this.fetchList({ resourceType: resourceType as ResourceType })
+        for (const item of list.items) {
+          const ns = (item as { metadata?: { namespace?: string } }).metadata?.namespace
+          if (!ns) continue
+          bump(ns, 'objects')
+          if (resourceType === 'pods') bump(ns, 'pods')
+        }
+      } catch (err) {
+        if (!isAccessDenied(err)) throw err
+      }
+    }
+    const customResources = (async () => {
+      let crds: unknown[]
+      try {
+        crds = await this.listResources({ resourceType: 'customresourcedefinitions' })
+      } catch (err) {
+        if (isAccessDenied(err)) return
+        throw err
+      }
+      interface CrdSpec {
+        scope?: string
+        group?: string
+        names?: { plural?: string }
+        versions?: { name?: string; storage?: boolean }[]
+      }
+      await Promise.all(
+        crds.map(async (crd) => {
+          const spec = (crd as { spec?: CrdSpec }).spec
+          if (spec?.scope !== 'Namespaced') return
+          const version =
+            spec.versions?.find((v) => v.storage)?.name ?? spec.versions?.[0]?.name
+          if (!version || !spec.group || !spec.names?.plural) return
+          await collect(formatCrKey(spec.group, version, spec.names.plural))
+        }),
+      )
+    })()
+    await Promise.all([
+      ...NAMESPACED_RESOURCE_TYPES.map((resourceType) => collect(resourceType)),
+      customResources,
+    ])
+    return stats
   }
 
   async listResources(query: ResourceQuery): Promise<unknown[]> {

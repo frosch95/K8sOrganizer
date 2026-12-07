@@ -1,3 +1,5 @@
+import type { NamespaceStats } from '@shared/ipc'
+
 import type { ReactNode } from 'react'
 
 import { Badge } from '../components/ui/badge'
@@ -242,8 +244,15 @@ function nodeAddresses(item: K8sObject, type: string): string {
   return found ?? '-'
 }
 
-/** All columns for a resource type. Optional ones start hidden. */
-export function columnsFor(resourceType: string): Column[] {
+/**
+ * All columns for a resource type. Optional ones start hidden.
+ * `namespaceStats` is only used by the namespaces table (object/pod counts);
+ * every other view ignores it.
+ */
+export function columnsFor(
+  resourceType: string,
+  namespaceStats?: Record<string, NamespaceStats>,
+): Column[] {
   const name = text('name', 'Name', nameOf)
   const ns = text('namespace', 'Namespace', nsOf)
   const age = ageCol()
@@ -616,8 +625,31 @@ export function columnsFor(resourceType: string): Column[] {
         text('externalIP', 'External IP', (i) => nodeAddresses(i, 'ExternalIP'), undefined, true),
         age,
       ]
-    case 'namespaces':
-      return [name, status, age]
+    case 'namespaces': {
+      // While the stats are still loading (undefined map), show '-' instead
+      // of 0 so rows don't look empty before the counts arrive. Once loaded,
+      // a namespace missing from the map has no objects and counts as 0;
+      // that 0 is rendered muted so empty namespaces stand out at a glance.
+      const countOf = (i: K8sObject, field: keyof NamespaceStats): number | undefined =>
+        namespaceStats ? (namespaceStats[i.metadata?.name ?? '']?.[field] ?? 0) : undefined
+      const countCol = (id: string, label: string, field: keyof NamespaceStats): Column => ({
+        id,
+        label,
+        cell: (i) => {
+          const n = countOf(i, field)
+          if (n === undefined) return '-'
+          return <span className={`tabular-nums ${n === 0 ? 'text-ink-3' : ''}`}>{n}</span>
+        },
+        sort: (i) => countOf(i, field) ?? -1,
+      })
+      return [
+        name,
+        countCol('objects', 'Objects', 'objects'),
+        countCol('pods', 'Pods', 'pods'),
+        status,
+        age,
+      ]
+    }
     default:
       return [name, ns, status, age]
   }
