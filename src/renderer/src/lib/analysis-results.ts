@@ -9,6 +9,7 @@ import type { AnalysisPluginResult, AnalysisSeverity } from '@shared/ipc'
 export interface SplitResults {
   withFindings: AnalysisPluginResult[]
   withoutFindings: AnalysisPluginResult[]
+  unavailable: AnalysisPluginResult[]
 }
 
 /** Clamps an untrusted severity (from persisted runs) into the 1..5 range. */
@@ -22,7 +23,12 @@ export function splitResultsByFindings(results: AnalysisPluginResult[]): SplitRe
   const bySeverityDesc = (a: AnalysisPluginResult, b: AnalysisPluginResult): number =>
     clampSeverity(b.severity) - clampSeverity(a.severity) || a.pluginId.localeCompare(b.pluginId)
   return {
-    withFindings: results.filter((r) => r.findings.length > 0).sort(bySeverityDesc),
-    withoutFindings: results.filter((r) => r.findings.length === 0).sort(bySeverityDesc),
+    withFindings: results
+      .filter((r) => !r.unavailableReason && r.findings.length > 0)
+      .sort(bySeverityDesc),
+    withoutFindings: results
+      .filter((r) => !r.unavailableReason && r.findings.length === 0)
+      .sort(bySeverityDesc),
+    unavailable: results.filter((r) => r.unavailableReason).sort(bySeverityDesc),
   }
 }

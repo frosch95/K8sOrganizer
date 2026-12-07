@@ -116,7 +116,8 @@ function isAnalysisRun(v: unknown): v is AnalysisRun {
       typeof o.severity === 'number' &&
       o.severity >= 1 &&
       o.severity <= 5 &&
-      Array.isArray(o.findings)
+      Array.isArray(o.findings) &&
+      (o.unavailableReason === undefined || typeof o.unavailableReason === 'string')
     )
   })
 }

@@ -35,6 +35,7 @@ interface Meta {
   name: string
   namespace?: string
   labels: Record<string, string>
+  annotations: Record<string, string>
   type?: string
 }
 
@@ -45,14 +46,20 @@ const metaOf = (v: unknown): Meta => {
   const o = asObject(v)
   const meta = asObject(o.metadata)
   const labels = asObject(meta.labels)
+  const annotations = asObject(meta.annotations)
   const stringLabels: Record<string, string> = {}
+  const stringAnnotations: Record<string, string> = {}
   for (const [k, val] of Object.entries(labels)) {
     if (typeof val === 'string') stringLabels[k] = val
+  }
+  for (const [k, val] of Object.entries(annotations)) {
+    if (typeof val === 'string') stringAnnotations[k] = val
   }
   return {
     name: typeof meta.name === 'string' ? meta.name : '',
     namespace: typeof meta.namespace === 'string' ? meta.namespace : undefined,
     labels: stringLabels,
+    annotations: stringAnnotations,
     type: typeof o.type === 'string' ? o.type : undefined,
   }
 }
@@ -259,7 +266,10 @@ export function nodesNotReady(nodes: unknown[]): AnalysisFinding[] {
       const type = typeof c.type === 'string' ? c.type : ''
       const status = typeof c.status === 'string' ? c.status : ''
       if (type === 'Ready' && status !== 'True') problems.push('NotReady')
-      if ((type === 'MemoryPressure' || type === 'DiskPressure' || type === 'PIDPressure') && status === 'True') {
+      if (
+        (type === 'MemoryPressure' || type === 'DiskPressure' || type === 'PIDPressure') &&
+        status === 'True'
+      ) {
         problems.push(type)
       }
     }
@@ -312,14 +322,11 @@ export function unusedServiceAccounts(
 }
 
 /**
- * Services whose targetPort (numeric or named) matches no containerPort of
- * any pod selected by the service. Services without matching pods are
- * skipped (covered by services-without-pods).
+ * Services with named targetPorts that do not resolve on every selected pod.
+ * Numeric targetPorts are intentionally not checked because container port
+ * declarations are optional. Services without matching pods are skipped.
  */
-export function serviceTargetPortMismatch(
-  services: unknown[],
-  pods: unknown[],
-): AnalysisFinding[] {
+export function serviceTargetPortMismatch(services: unknown[], pods: unknown[]): AnalysisFinding[] {
   const podsByNamespace = new Map<string, { labels: Record<string, string>; pod: unknown }[]>()
   for (const pod of pods) {
     const meta = metaOf(pod)
@@ -339,27 +346,31 @@ export function serviceTargetPortMismatch(
       selectorMatches(p.labels, selector),
     )
     if (candidates.length === 0) continue
-    const portNumbers = new Set<number>()
-    const portNames = new Set<string>()
-    for (const c of candidates) {
-      for (const container of allContainersOf(c.pod)) {
+    const namedPortsByPod = candidates.map(({ pod }) => {
+      const names = new Set<string>()
+      const containers = specOf(pod).containers
+      for (const container of Array.isArray(containers) ? containers.map(asObject) : []) {
         const ports = Array.isArray(container.ports) ? container.ports : []
-        for (const p of ports) {
-          const po = asObject(p)
-          if (typeof po.containerPort === 'number') portNumbers.add(po.containerPort)
-          if (typeof po.name === 'string' && po.name) portNames.add(po.name)
+        for (const port of ports) {
+          const po = asObject(port)
+          if (typeof po.name !== 'string' || !po.name) continue
+          const protocol = typeof po.protocol === 'string' ? po.protocol : 'TCP'
+          names.add(`${protocol}/${po.name}`)
         }
       }
-    }
+      return names
+    })
     const bad: string[] = []
     const ports = Array.isArray(spec.ports) ? spec.ports : []
     for (const p of ports) {
       const po = asObject(p)
       const target = po.targetPort === undefined ? po.port : po.targetPort
-      if (typeof target === 'number' && !portNumbers.has(target)) {
-        bad.push(`port ${po.port} -> targetPort ${target} (no such containerPort)`)
-      } else if (typeof target === 'string' && !portNames.has(target)) {
-        bad.push(`port ${po.port} -> targetPort "${target}" (no container port with that name)`)
+      const protocol = typeof po.protocol === 'string' ? po.protocol : 'TCP'
+      if (
+        typeof target === 'string' &&
+        namedPortsByPod.some((names) => !names.has(`${protocol}/${target}`))
+      ) {
+        bad.push(`port ${po.port} -> targetPort "${target}" (not resolved by every selected pod)`)
       }
     }
     if (bad.length > 0) {
@@ -428,12 +439,21 @@ export function missingPdb(
         if (typeof v === 'string') stringLabels[k] = v
       }
       const selectors = pdbsByNamespace.get(meta.namespace) ?? []
-      const covered = selectors.some((sel) => Object.keys(sel).length > 0 && labelSelectorCovers(sel, stringLabels))
+      const covered = selectors.some(
+        (sel) => Object.keys(sel).length > 0 && labelSelectorCovers(sel, stringLabels),
+      )
       if (!covered) {
+        const unsupported = [
+          ...new Set(selectors.flatMap(unsupportedLabelSelectorOperators)),
+        ].sort()
         findings.push({
           namespace: meta.namespace,
           name: meta.name,
-          message: `${replicas} replicas but no PodDisruptionBudget covers the pod template labels`,
+          message: `${replicas} replicas but no PodDisruptionBudget covers the pod template labels${
+            unsupported.length > 0
+              ? ` (unsupported selector operator(s): ${unsupported.join(', ')})`
+              : ''
+          }`,
           ref: ref(resourceType, meta),
         })
       }
@@ -575,7 +595,13 @@ const KIND_TO_RESOURCE_TYPE: Record<string, ResourceType> = {
 }
 
 /** Warning event reasons beyond the "Failed*" prefix worth reporting. */
-const WARNING_EVENT_REASONS = new Set(['BackOff', 'Unhealthy', 'Evicted', 'NodeNotReady', 'InspectFailed'])
+const WARNING_EVENT_REASONS = new Set([
+  'BackOff',
+  'Unhealthy',
+  'Evicted',
+  'NodeNotReady',
+  'InspectFailed',
+])
 
 /**
  * Warning events with a failure reason (Failed*, BackOff, Unhealthy, ...).
@@ -685,9 +711,7 @@ export function jobsWithoutTtl(jobs: unknown[]): AnalysisFinding[] {
 }
 
 /**
- * Whether a label set satisfies a LabelSelector (matchLabels subset plus
- * In/Exists matchExpressions; NotIn/DoesNotExist are not supported by
- * workload selectors anyway).
+ * Whether a label set satisfies all parts of a Kubernetes LabelSelector.
  */
 export function labelSelectorCovers(selector: unknown, labels: Record<string, string>): boolean {
   const sel = asObject(selector)
@@ -700,11 +724,40 @@ export function labelSelectorCovers(selector: unknown, labels: Record<string, st
     const expr = asObject(e)
     const key = typeof expr.key === 'string' ? expr.key : ''
     const op = typeof expr.operator === 'string' ? expr.operator : ''
-    const values = Array.isArray(expr.values) ? expr.values.filter((v) => typeof v === 'string') : []
-    if (op === 'In' && !values.includes(labels[key])) return false
-    if (op === 'Exists' && !(key in labels)) return false
+    const values = Array.isArray(expr.values)
+      ? expr.values.filter((v) => typeof v === 'string')
+      : []
+    const exists = Object.hasOwn(labels, key)
+    switch (op) {
+      case 'In':
+        if (!exists || !values.includes(labels[key])) return false
+        break
+      case 'NotIn':
+        if (exists && values.includes(labels[key])) return false
+        break
+      case 'Exists':
+        if (!exists) return false
+        break
+      case 'DoesNotExist':
+        if (exists) return false
+        break
+      default:
+        return false
+    }
   }
   return true
+}
+
+/** Invalid operators are reported in findings instead of being silently ignored. */
+function unsupportedLabelSelectorOperators(selector: unknown): string[] {
+  const expressions = asObject(selector).matchExpressions
+  if (!Array.isArray(expressions)) return []
+  const supported = new Set(['In', 'NotIn', 'Exists', 'DoesNotExist'])
+  return expressions
+    .map((expression) => asObject(expression).operator)
+    .filter(
+      (operator): operator is string => typeof operator === 'string' && !supported.has(operator),
+    )
 }
 
 /**
@@ -728,10 +781,15 @@ export function selectorMismatch(workloads: WorkloadList[]): AnalysisFinding[] {
         if (typeof v === 'string') stringLabels[k] = v
       }
       if (!labelSelectorCovers(selector, stringLabels)) {
+        const unsupported = [...new Set(unsupportedLabelSelectorOperators(selector))].sort()
         findings.push({
           namespace: meta.namespace,
           name: meta.name,
-          message: `Selector ${JSON.stringify(selector)} does not match template labels ${JSON.stringify(stringLabels)}`,
+          message: `Selector ${JSON.stringify(selector)} does not match template labels ${JSON.stringify(stringLabels)}${
+            unsupported.length > 0
+              ? ` (unsupported selector operator(s): ${unsupported.join(', ')})`
+              : ''
+          }`,
           ref: ref(resourceType, meta),
         })
       }
@@ -1022,6 +1080,11 @@ export function podConfigReferences(pods: unknown[]): {
     const meta = metaOf(pod)
     if (!meta.name || !meta.namespace) continue
     const spec = specOf(pod)
+    const imagePullSecrets = Array.isArray(spec.imagePullSecrets) ? spec.imagePullSecrets : []
+    for (const imagePullSecret of imagePullSecrets) {
+      const name = asObject(imagePullSecret).name
+      if (typeof name === 'string') secrets.add(`${meta.namespace}/${name}`)
+    }
     const volumes = Array.isArray(spec.volumes) ? spec.volumes : []
     for (const v of volumes) addRefs(meta.namespace, asObject(v))
     const containers = [
@@ -1061,19 +1124,49 @@ export function unusedConfigMaps(configmaps: unknown[], pods: unknown[]): Analys
  * Secrets not referenced by any pod. Service-account tokens and Helm release
  * secrets are managed by the cluster/Helm, not by pods, and are skipped.
  */
-export function unusedSecrets(secrets: unknown[], pods: unknown[]): AnalysisFinding[] {
+export function unusedSecrets(
+  secrets: unknown[],
+  pods: unknown[],
+  serviceaccounts: unknown[] = [],
+  ingresses: unknown[] = [],
+): AnalysisFinding[] {
   const used = podConfigReferences(pods).secrets
+  for (const serviceaccount of serviceaccounts) {
+    const meta = metaOf(serviceaccount)
+    if (!meta.name || !meta.namespace) continue
+    const addReferences = (value: unknown) => {
+      if (!Array.isArray(value)) return
+      for (const item of value) {
+        const name = asObject(item).name
+        if (typeof name === 'string') used.add(`${meta.namespace}/${name}`)
+      }
+    }
+    addReferences(asObject(serviceaccount).secrets)
+    addReferences(asObject(serviceaccount).imagePullSecrets)
+  }
+  for (const ingress of ingresses) {
+    const meta = metaOf(ingress)
+    if (!meta.namespace) continue
+    const tlsEntries = specOf(ingress).tls
+    if (!Array.isArray(tlsEntries)) continue
+    for (const entry of tlsEntries) {
+      const secretName = asObject(entry).secretName
+      if (typeof secretName === 'string') used.add(`${meta.namespace}/${secretName}`)
+    }
+  }
   const findings: AnalysisFinding[] = []
   for (const secret of secrets) {
     const meta = metaOf(secret)
     if (!meta.name || !meta.namespace) continue
     if (meta.type === 'kubernetes.io/service-account-token') continue
+    if (meta.annotations['kubernetes.io/service-account.name']) continue
     if (meta.labels.owner === 'helm') continue
     if (!used.has(`${meta.namespace}/${meta.name}`)) {
       findings.push({
         namespace: meta.namespace,
         name: meta.name,
-        message: 'Not referenced by any pod (volume, envFrom or env valueFrom)',
+        message:
+          'Not referenced by a pod, ServiceAccount, or Ingress (including image pull references)',
         ref: ref('secrets', meta),
       })
     }

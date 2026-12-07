@@ -33,78 +33,88 @@ export class AnalysisRunner {
     const connection = this.cluster.getConnection()
     if (!connection) throw new Error('Not connected to a cluster')
 
-    // One cluster-wide list per input type; ConfigMaps/Secrets come back
-    // metadata-only, which is all the rules need.
-    const [
-      pods,
-      services,
-      ingresses,
-      configmaps,
-      secrets,
-      deployments,
-      statefulsets,
-      daemonsets,
-      replicasets,
-      serviceaccounts,
-      persistentvolumeclaims,
-      persistentvolumes,
-      nodes,
-      poddisruptionbudgets,
-      jobs,
-      roles,
-      clusterroles,
-      tlsSecrets,
-      events,
-    ] = await Promise.all([
-      this.cluster.listResources({ resourceType: 'pods' }),
-      this.cluster.listResources({ resourceType: 'services' }),
-      this.cluster.listResources({ resourceType: 'ingresses' }),
-      this.cluster.listResources({ resourceType: 'configmaps' }),
-      this.cluster.listResources({ resourceType: 'secrets' }),
-      this.cluster.listResources({ resourceType: 'deployments' }),
-      this.cluster.listResources({ resourceType: 'statefulsets' }),
-      this.cluster.listResources({ resourceType: 'daemonsets' }),
-      this.cluster.listResources({ resourceType: 'replicasets' }),
-      this.cluster.listResources({ resourceType: 'serviceaccounts' }),
-      this.cluster.listResources({ resourceType: 'persistentvolumeclaims' }),
-      this.cluster.listResources({ resourceType: 'persistentvolumes' }),
-      this.cluster.listResources({ resourceType: 'nodes' }),
-      this.cluster.listResources({ resourceType: 'poddisruptionbudgets' }),
-      this.cluster.listResources({ resourceType: 'jobs' }),
-      this.cluster.listResources({ resourceType: 'roles' }),
-      this.cluster.listResources({ resourceType: 'clusterroles' }),
-      this.cluster.listTlsSecrets(),
-      this.cluster.listAllEvents(),
-    ])
-    const input: AnalysisInput = {
-      pods,
-      services,
-      ingresses,
-      configmaps,
-      secrets,
-      deployments,
-      statefulsets,
-      daemonsets,
-      replicasets,
-      serviceaccounts,
-      persistentvolumeclaims,
-      persistentvolumes,
-      nodes,
-      poddisruptionbudgets,
-      jobs,
-      roles,
-      clusterroles,
-      tlsSecrets,
-      events,
-    }
-
     const startedAt = new Date().toISOString()
     const start = Date.now()
-    const results = ANALYSIS_PLUGINS.map((plugin) => ({
-      pluginId: plugin.id,
-      severity: plugin.severity,
-      findings: plugin.analyze(input),
-    }))
+    const loaders: Record<keyof AnalysisInput, () => Promise<unknown[]>> = {
+      pods: () => this.cluster.listResources({ resourceType: 'pods' }),
+      services: () => this.cluster.listResources({ resourceType: 'services' }),
+      ingresses: () => this.cluster.listResources({ resourceType: 'ingresses' }),
+      configmaps: () => this.cluster.listResources({ resourceType: 'configmaps' }),
+      secrets: () => this.cluster.listResources({ resourceType: 'secrets' }),
+      deployments: () => this.cluster.listResources({ resourceType: 'deployments' }),
+      statefulsets: () => this.cluster.listResources({ resourceType: 'statefulsets' }),
+      daemonsets: () => this.cluster.listResources({ resourceType: 'daemonsets' }),
+      replicasets: () => this.cluster.listResources({ resourceType: 'replicasets' }),
+      serviceaccounts: () => this.cluster.listResources({ resourceType: 'serviceaccounts' }),
+      persistentvolumeclaims: () =>
+        this.cluster.listResources({ resourceType: 'persistentvolumeclaims' }),
+      persistentvolumes: () => this.cluster.listResources({ resourceType: 'persistentvolumes' }),
+      nodes: () => this.cluster.listResources({ resourceType: 'nodes' }),
+      poddisruptionbudgets: () =>
+        this.cluster.listResources({ resourceType: 'poddisruptionbudgets' }),
+      jobs: () => this.cluster.listResources({ resourceType: 'jobs' }),
+      roles: () => this.cluster.listResources({ resourceType: 'roles' }),
+      clusterroles: () => this.cluster.listResources({ resourceType: 'clusterroles' }),
+      tlsSecrets: () => this.cluster.listTlsSecrets(),
+      events: () => this.cluster.listAllEvents(),
+    }
+    const inputKeys = Object.keys(loaders) as (keyof AnalysisInput)[]
+    const settled = await Promise.allSettled(inputKeys.map((key) => loaders[key]()))
+    const input: AnalysisInput = {
+      pods: [],
+      services: [],
+      ingresses: [],
+      configmaps: [],
+      secrets: [],
+      deployments: [],
+      statefulsets: [],
+      daemonsets: [],
+      replicasets: [],
+      serviceaccounts: [],
+      persistentvolumeclaims: [],
+      persistentvolumes: [],
+      nodes: [],
+      poddisruptionbudgets: [],
+      jobs: [],
+      roles: [],
+      clusterroles: [],
+      tlsSecrets: [],
+      events: [],
+    }
+    const inputErrors = new Map<keyof AnalysisInput, string>()
+    settled.forEach((result, index) => {
+      const key = inputKeys[index]
+      if (result.status === 'fulfilled') input[key] = result.value
+      else inputErrors.set(key, errorMessage(result.reason))
+    })
+
+    const results = ANALYSIS_PLUGINS.map((plugin) => {
+      const unavailableInputs = plugin.inputs.filter((key) => inputErrors.has(key))
+      if (unavailableInputs.length > 0) {
+        return {
+          pluginId: plugin.id,
+          severity: plugin.severity,
+          findings: [],
+          unavailableReason: unavailableInputs
+            .map((key) => `${key}: ${inputErrors.get(key)}`)
+            .join('; '),
+        }
+      }
+      try {
+        return {
+          pluginId: plugin.id,
+          severity: plugin.severity,
+          findings: plugin.analyze(input),
+        }
+      } catch (error) {
+        return {
+          pluginId: plugin.id,
+          severity: plugin.severity,
+          findings: [],
+          unavailableReason: `Check failed: ${errorMessage(error)}`,
+        }
+      }
+    })
     const run: AnalysisRun = {
       id: randomUUID(),
       context: connection.contextName,
@@ -115,4 +125,8 @@ export class AnalysisRunner {
     this.store.save(run)
     return run
   }
+}
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error)
 }

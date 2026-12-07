@@ -6,26 +6,27 @@ import {
   ingressWithoutTls,
   insecurePodSpec,
   jobsWithoutTtl,
+  labelSelectorCovers,
   latestImageTag,
-  missingPdb,
-  nodesNotReady,
   missingHealthProbes,
+  missingPdb,
   missingResourceLimits,
+  nodesNotReady,
   podConfigReferences,
   podsInErrorState,
   pvcNotBound,
   rbacWildcard,
   selectorMatches,
   selectorMismatch,
-  serviceTargetPortMismatch,
   servicesWithoutPods,
+  serviceTargetPortMismatch,
   singleReplica,
   tlsCertsExpiring,
-  warningEvents,
   unusedConfigMaps,
   unusedPvcs,
   unusedSecrets,
   unusedServiceAccounts,
+  warningEvents,
 } from './rules'
 
 const pod = (namespace: string, name: string, labels: Record<string, string>, spec = {}) => ({
@@ -325,7 +326,10 @@ describe('selectorMismatch', () => {
         items: [
           deployment({ matchLabels: { app: 'web' } }, { app: 'web', tier: 'fe' }),
           deployment({ matchLabels: { app: 'web' } }, { app: 'api' }),
-          deployment({ matchExpressions: [{ key: 'app', operator: 'In', values: ['web'] }] }, { app: 'web' }),
+          deployment(
+            { matchExpressions: [{ key: 'app', operator: 'In', values: ['web'] }] },
+            { app: 'web' },
+          ),
         ],
       },
     ])
@@ -333,10 +337,63 @@ describe('selectorMismatch', () => {
     expect(findings[0].name).toBe('web')
     expect(findings[0].message).toContain('does not match template labels')
   })
+
+  it('supports all Kubernetes label selector operators', () => {
+    expect(
+      labelSelectorCovers(
+        { matchExpressions: [{ key: 'app', operator: 'NotIn', values: ['api'] }] },
+        { app: 'web' },
+      ),
+    ).toBe(true)
+    expect(
+      labelSelectorCovers(
+        { matchExpressions: [{ key: 'app', operator: 'NotIn', values: ['web'] }] },
+        { app: 'web' },
+      ),
+    ).toBe(false)
+    expect(
+      labelSelectorCovers(
+        { matchExpressions: [{ key: 'tier', operator: 'NotIn', values: ['backend'] }] },
+        {},
+      ),
+    ).toBe(true)
+    expect(
+      labelSelectorCovers({ matchExpressions: [{ key: 'tier', operator: 'DoesNotExist' }] }, {}),
+    ).toBe(true)
+    expect(
+      labelSelectorCovers(
+        { matchExpressions: [{ key: 'tier', operator: 'DoesNotExist' }] },
+        { tier: 'frontend' },
+      ),
+    ).toBe(false)
+    expect(
+      labelSelectorCovers({ matchExpressions: [{ key: 'app', operator: 'Unknown' }] }, {}),
+    ).toBe(false)
+  })
+
+  it('reports unsupported operators instead of ignoring them', () => {
+    const findings = selectorMismatch([
+      {
+        resourceType: 'deployments',
+        items: [
+          {
+            metadata: { namespace: 'shop', name: 'web' },
+            spec: {
+              selector: { matchExpressions: [{ key: 'app', operator: 'Unknown' }] },
+              template: { metadata: { labels: { app: 'web' } } },
+            },
+          },
+        ],
+      },
+    ])
+    expect(findings).toHaveLength(1)
+    expect(findings[0].message).toContain('unsupported selector operator')
+    expect(findings[0].message).toContain('Unknown')
+  })
 })
 
 describe('serviceTargetPortMismatch', () => {
-  it('flags targetPorts that no selected pod exposes, numeric and named', () => {
+  it('does not validate numeric targetPorts against optional container port declarations', () => {
     const svc = {
       metadata: { namespace: 'shop', name: 'web' },
       spec: {
@@ -351,15 +408,13 @@ describe('serviceTargetPortMismatch', () => {
     const webPod = {
       metadata: { namespace: 'shop', name: 'web-1', labels: { app: 'web' } },
       spec: {
-        containers: [
-          { name: 'c', ports: [{ containerPort: 8081, name: 'http' }] },
-        ],
+        containers: [{ name: 'c', ports: [{ containerPort: 8081, name: 'http' }] }],
       },
     }
     const findings = serviceTargetPortMismatch([svc], [webPod])
     expect(findings).toHaveLength(1)
-    expect(findings[0].message).toContain('targetPort 8080')
     expect(findings[0].message).toContain('targetPort "https"')
+    expect(findings[0].message).not.toContain('targetPort 8080')
     expect(findings[0].message).not.toContain('8081 (')
     expect(findings[0].ref).toEqual({ resourceType: 'services', namespace: 'shop', name: 'web' })
   })
@@ -371,6 +426,62 @@ describe('serviceTargetPortMismatch', () => {
     }
     expect(serviceTargetPortMismatch([svc], [])).toEqual([])
   })
+
+  it('requires named targetPorts to resolve on every selected pod', () => {
+    const svc = {
+      metadata: { namespace: 'shop', name: 'web' },
+      spec: {
+        selector: { app: 'web' },
+        ports: [{ port: 80, targetPort: 'http' }],
+      },
+    }
+    const findings = serviceTargetPortMismatch(
+      [svc],
+      [
+        pod(
+          'shop',
+          'web-1',
+          { app: 'web' },
+          {
+            containers: [{ ports: [{ name: 'http', containerPort: 8080 }] }],
+          },
+        ),
+        pod(
+          'shop',
+          'web-2',
+          { app: 'web' },
+          {
+            containers: [{ ports: [{ name: 'web', containerPort: 8080 }] }],
+          },
+        ),
+      ],
+    )
+    expect(findings).toHaveLength(1)
+    expect(findings[0].message).toContain('every selected pod')
+  })
+
+  it('requires a named targetPort to resolve with the service protocol', () => {
+    const findings = serviceTargetPortMismatch(
+      [
+        {
+          metadata: { namespace: 'shop', name: 'dns' },
+          spec: {
+            selector: { app: 'dns' },
+            ports: [{ port: 53, protocol: 'UDP', targetPort: 'dns' }],
+          },
+        },
+      ],
+      [
+        pod(
+          'shop',
+          'dns-1',
+          { app: 'dns' },
+          { containers: [{ ports: [{ name: 'dns', containerPort: 53, protocol: 'TCP' }] }] },
+        ),
+      ],
+    )
+    expect(findings).toHaveLength(1)
+  })
 })
 
 describe('unusedServiceAccounts', () => {
@@ -381,10 +492,7 @@ describe('unusedServiceAccounts', () => {
         { metadata: { namespace: 'shop', name: 'builder' } },
         { metadata: { namespace: 'shop', name: 'used-sa' } },
       ],
-      [
-        pod('shop', 'p1', {}),
-        pod('shop', 'p2', {}, { serviceAccountName: 'used-sa' }),
-      ],
+      [pod('shop', 'p1', {}), pod('shop', 'p2', {}, { serviceAccountName: 'used-sa' })],
     )
     expect(findings.map((f) => f.name)).toEqual(['builder'])
     expect(findings[0].ref).toEqual({
@@ -424,7 +532,14 @@ describe('unusedPvcs', () => {
         { metadata: { namespace: 'shop', name: 'used-data' } },
         { metadata: { namespace: 'shop', name: 'orphan-data' } },
       ],
-      [pod('shop', 'p1', {}, { volumes: [{ name: 'v', persistentVolumeClaim: { claimName: 'used-data' } }] })],
+      [
+        pod(
+          'shop',
+          'p1',
+          {},
+          { volumes: [{ name: 'v', persistentVolumeClaim: { claimName: 'used-data' } }] },
+        ),
+      ],
     )
     expect(findings.map((f) => f.name)).toEqual(['orphan-data'])
     expect(findings[0].ref?.resourceType).toBe('persistentvolumeclaims')
@@ -475,7 +590,10 @@ describe('missingPdb', () => {
   it('flags multi-replica workloads without a covering PDB only', () => {
     const w = (name: string, replicas: number) => ({
       metadata: { namespace: 'shop', name },
-      spec: { replicas, template: { metadata: { labels: { app: name } }, spec: { containers: [] } } },
+      spec: {
+        replicas,
+        template: { metadata: { labels: { app: name } }, spec: { containers: [] } },
+      },
     })
     const pdb = {
       metadata: { namespace: 'shop', name: 'web-pdb' },
@@ -506,7 +624,10 @@ describe('ingressWithoutTls', () => {
   it('flags ingresses without spec.tls', () => {
     const findings = ingressWithoutTls([
       { metadata: { namespace: 'shop', name: 'web' }, spec: { rules: [] } },
-      { metadata: { namespace: 'shop', name: 'secure' }, spec: { tls: [{ hosts: ['a.example'] }] } },
+      {
+        metadata: { namespace: 'shop', name: 'secure' },
+        spec: { tls: [{ hosts: ['a.example'] }] },
+      },
     ])
     expect(findings.map((f) => f.name)).toEqual(['web'])
     expect(findings[0].ref).toEqual({ resourceType: 'ingresses', namespace: 'shop', name: 'web' })
@@ -551,8 +672,14 @@ describe('rbacWildcard', () => {
       {
         resourceType: 'clusterroles',
         items: [
-          { metadata: { name: 'admin' }, rules: [{ apiGroups: ['*'], resources: ['*'], verbs: ['*'] }] },
-          { metadata: { name: 'reader' }, rules: [{ apiGroups: [''], resources: ['pods'], verbs: ['get'] }] },
+          {
+            metadata: { name: 'admin' },
+            rules: [{ apiGroups: ['*'], resources: ['*'], verbs: ['*'] }],
+          },
+          {
+            metadata: { name: 'reader' },
+            rules: [{ apiGroups: [''], resources: ['pods'], verbs: ['get'] }],
+          },
         ],
       },
       {
@@ -628,7 +755,10 @@ XVmnh092IU5FO7pprPl+
       [
         tlsSecret('soon', CERT_SOON),
         tlsSecret('ok', CERT_OK),
-        { metadata: { namespace: 'shop', name: 'broken' }, data: { 'tls.crt': Buffer.from('junk').toString('base64') } },
+        {
+          metadata: { namespace: 'shop', name: 'broken' },
+          data: { 'tls.crt': Buffer.from('junk').toString('base64') },
+        },
       ],
       now,
     )
@@ -682,18 +812,22 @@ describe('warningEvents', () => {
 })
 
 describe('unusedSecrets', () => {
-  it('flags unreferenced secrets but not SA tokens or helm releases', () => {
+  it('flags unreferenced secrets but recognizes managed and referenced secrets', () => {
     const findings = unusedSecrets(
       [
         { metadata: { namespace: 'shop', name: 'used-sec' } },
         { metadata: { namespace: 'shop', name: 'orphan-sec' } },
+        { metadata: { namespace: 'shop', name: 'pull-secret' } },
+        { metadata: { namespace: 'shop', name: 'sa-pull-secret' } },
+        { metadata: { namespace: 'shop', name: 'sa-secret' } },
+        { metadata: { namespace: 'shop', name: 'ingress-secret' } },
         {
           metadata: {
             namespace: 'shop',
             name: 'default-token-abc',
             labels: {},
+            annotations: { 'kubernetes.io/service-account.name': 'default' },
           },
-          type: 'kubernetes.io/service-account-token',
         },
         {
           metadata: {
@@ -710,11 +844,25 @@ describe('unusedSecrets', () => {
           'p1',
           {},
           {
+            imagePullSecrets: [{ name: 'pull-secret' }],
             containers: [
               { name: 'c', env: [{ valueFrom: { secretKeyRef: { name: 'used-sec' } } }] },
             ],
           },
         ),
+      ],
+      [
+        {
+          metadata: { namespace: 'shop', name: 'builder' },
+          imagePullSecrets: [{ name: 'sa-pull-secret' }],
+          secrets: [{ name: 'sa-secret' }],
+        },
+      ],
+      [
+        {
+          metadata: { namespace: 'shop', name: 'web' },
+          spec: { tls: [{ secretName: 'ingress-secret' }] },
+        },
       ],
     )
     expect(findings.map((f) => f.name)).toEqual(['orphan-sec'])
