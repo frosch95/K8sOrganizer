@@ -285,6 +285,7 @@ export type AnalysisPluginId =
   | 'pvc-not-bound'
   | 'unused-pvcs'
   | 'nodes-not-ready'
+  | 'single-replica'
 
 /** One problem found by an analysis plugin. */
 

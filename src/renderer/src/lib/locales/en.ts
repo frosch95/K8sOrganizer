@@ -282,6 +282,10 @@ export const en = {
         title: 'Nodes NotReady / under pressure',
         desc: 'Nodes whose Ready condition is not True or that report MemoryPressure, DiskPressure or PIDPressure.',
       },
+      'single-replica': {
+        title: 'Single-replica workloads',
+        desc: 'Deployments/StatefulSets with one replica (or the default of one) — no redundancy.',
+      },
     },
   },
   actions: {

@@ -289,6 +289,10 @@ export const de: Messages = {
         title: 'Nodes NotReady / unter Druck',
         desc: 'Nodes, deren Ready-Condition nicht True ist oder die MemoryPressure, DiskPressure oder PIDPressure melden.',
       },
+      'single-replica': {
+        title: 'Workloads mit einzelner Replik',
+        desc: 'Deployments/StatefulSets mit einer Replik (oder dem Default von einer) — keine Redundanz.',
+      },
     },
   },
   actions: {
