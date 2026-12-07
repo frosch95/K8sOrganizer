@@ -280,6 +280,7 @@ export type AnalysisPluginId =
   | 'latest-image-tag'
   | 'missing-health-probes'
   | 'selector-mismatch'
+  | 'service-targetport-mismatch'
 
 /** One problem found by an analysis plugin. */
 

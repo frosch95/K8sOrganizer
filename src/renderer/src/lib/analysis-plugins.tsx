@@ -83,6 +83,7 @@ const PLUGIN_ORDER: AnalysisPluginId[] = [
   'latest-image-tag',
   'missing-health-probes',
   'selector-mismatch',
+  'service-targetport-mismatch',
 ]
 
 export const ANALYSIS_DISPLAY_PLUGINS: AnalysisDisplayPlugin[] = PLUGIN_ORDER.map((id) => ({

@@ -10,6 +10,7 @@ import {
   podsInErrorState,
   selectorMatches,
   selectorMismatch,
+  serviceTargetPortMismatch,
   servicesWithoutPods,
   unusedConfigMaps,
   unusedSecrets,
@@ -319,6 +320,44 @@ describe('selectorMismatch', () => {
     expect(findings).toHaveLength(1)
     expect(findings[0].name).toBe('web')
     expect(findings[0].message).toContain('does not match template labels')
+  })
+})
+
+describe('serviceTargetPortMismatch', () => {
+  it('flags targetPorts that no selected pod exposes, numeric and named', () => {
+    const svc = {
+      metadata: { namespace: 'shop', name: 'web' },
+      spec: {
+        selector: { app: 'web' },
+        ports: [
+          { port: 80, targetPort: 8080 },
+          { port: 443, targetPort: 'https' },
+          { port: 8081, targetPort: 8081 },
+        ],
+      },
+    }
+    const webPod = {
+      metadata: { namespace: 'shop', name: 'web-1', labels: { app: 'web' } },
+      spec: {
+        containers: [
+          { name: 'c', ports: [{ containerPort: 8081, name: 'http' }] },
+        ],
+      },
+    }
+    const findings = serviceTargetPortMismatch([svc], [webPod])
+    expect(findings).toHaveLength(1)
+    expect(findings[0].message).toContain('targetPort 8080')
+    expect(findings[0].message).toContain('targetPort "https"')
+    expect(findings[0].message).not.toContain('8081 (')
+    expect(findings[0].ref).toEqual({ resourceType: 'services', namespace: 'shop', name: 'web' })
+  })
+
+  it('skips services without matching pods', () => {
+    const svc = {
+      metadata: { namespace: 'shop', name: 'ghost' },
+      spec: { selector: { app: 'ghost' }, ports: [{ port: 80, targetPort: 9999 }] },
+    }
+    expect(serviceTargetPortMismatch([svc], [])).toEqual([])
   })
 })
 

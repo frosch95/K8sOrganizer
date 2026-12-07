@@ -269,6 +269,10 @@ export const de: Messages = {
         title: 'Selector-Mismatch',
         desc: 'Workloads, deren spec.selector nicht zu den Labels des eigenen Pod-Templates passt (kann nie ausrollen).',
       },
+      'service-targetport-mismatch': {
+        title: 'Service-targetPort ohne containerPort',
+        desc: 'Service-Ports, deren targetPort (numerisch oder Name) kein ausgewählter Pod anbietet.',
+      },
     },
   },
   actions: {

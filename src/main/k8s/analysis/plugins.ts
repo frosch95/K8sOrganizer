@@ -9,6 +9,7 @@ import {
   missingResourceLimits,
   podsInErrorState,
   selectorMismatch,
+  serviceTargetPortMismatch,
   servicesWithoutPods,
   unusedConfigMaps,
   unusedSecrets,
@@ -76,5 +77,9 @@ export const ANALYSIS_PLUGINS: AnalysisPlugin[] = [
         { resourceType: 'daemonsets', items: daemonsets },
         { resourceType: 'replicasets', items: replicasets },
       ]),
+  },
+  {
+    id: 'service-targetport-mismatch',
+    analyze: ({ services, pods }) => serviceTargetPortMismatch(services, pods),
   },
 ]
