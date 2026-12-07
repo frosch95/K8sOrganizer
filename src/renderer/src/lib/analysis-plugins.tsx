@@ -81,6 +81,7 @@ const PLUGIN_ORDER: AnalysisPluginId[] = [
   'frequent-restarts',
   'missing-resource-limits',
   'latest-image-tag',
+  'missing-health-probes',
 ]
 
 export const ANALYSIS_DISPLAY_PLUGINS: AnalysisDisplayPlugin[] = PLUGIN_ORDER.map((id) => ({

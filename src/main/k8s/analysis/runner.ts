@@ -31,14 +31,29 @@ export class AnalysisRunner {
 
     // One cluster-wide list per input type; ConfigMaps/Secrets come back
     // metadata-only, which is all the rules need.
-    const [pods, services, ingresses, configmaps, secrets] = await Promise.all([
-      this.cluster.listResources({ resourceType: 'pods' }),
-      this.cluster.listResources({ resourceType: 'services' }),
-      this.cluster.listResources({ resourceType: 'ingresses' }),
-      this.cluster.listResources({ resourceType: 'configmaps' }),
-      this.cluster.listResources({ resourceType: 'secrets' }),
-    ])
-    const input: AnalysisInput = { pods, services, ingresses, configmaps, secrets }
+    const [pods, services, ingresses, configmaps, secrets, deployments, statefulsets, daemonsets, replicasets] =
+      await Promise.all([
+        this.cluster.listResources({ resourceType: 'pods' }),
+        this.cluster.listResources({ resourceType: 'services' }),
+        this.cluster.listResources({ resourceType: 'ingresses' }),
+        this.cluster.listResources({ resourceType: 'configmaps' }),
+        this.cluster.listResources({ resourceType: 'secrets' }),
+        this.cluster.listResources({ resourceType: 'deployments' }),
+        this.cluster.listResources({ resourceType: 'statefulsets' }),
+        this.cluster.listResources({ resourceType: 'daemonsets' }),
+        this.cluster.listResources({ resourceType: 'replicasets' }),
+      ])
+    const input: AnalysisInput = {
+      pods,
+      services,
+      ingresses,
+      configmaps,
+      secrets,
+      deployments,
+      statefulsets,
+      daemonsets,
+      replicasets,
+    }
 
     const startedAt = new Date().toISOString()
     const start = Date.now()
