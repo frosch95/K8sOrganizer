@@ -293,6 +293,10 @@ export const de: Messages = {
         title: 'Workloads mit einzelner Replik',
         desc: 'Deployments/StatefulSets mit einer Replik (oder dem Default von einer) — keine Redundanz.',
       },
+      'missing-pdb': {
+        title: 'Fehlende PodDisruptionBudgets',
+        desc: 'Multi-Replica-Workloads ohne PDB, die die Pod-Template-Labels abdeckt (Drain-Risiko).',
+      },
     },
   },
   actions: {
