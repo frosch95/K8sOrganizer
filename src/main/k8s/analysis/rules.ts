@@ -194,6 +194,45 @@ export function pvcNotBound(
   return findings
 }
 
+/** "namespace/claim" keys of every PVC mounted by any pod. */
+export function podPvcReferences(pods: unknown[]): Set<string> {
+  const used = new Set<string>()
+  for (const pod of pods) {
+    const meta = metaOf(pod)
+    if (!meta.name || !meta.namespace) continue
+    const spec = specOf(pod)
+    const volumes = Array.isArray(spec.volumes) ? spec.volumes : []
+    for (const v of volumes) {
+      const claim = asObject(asObject(v).persistentVolumeClaim)
+      if (typeof claim.claimName === 'string' && claim.claimName) {
+        used.add(`${meta.namespace}/${claim.claimName}`)
+      }
+    }
+  }
+  return used
+}
+
+/**
+ * PVCs not mounted by any pod (spec.volumes[].persistentVolumeClaim).
+ */
+export function unusedPvcs(persistentvolumeclaims: unknown[], pods: unknown[]): AnalysisFinding[] {
+  const used = podPvcReferences(pods)
+  const findings: AnalysisFinding[] = []
+  for (const pvc of persistentvolumeclaims) {
+    const meta = metaOf(pvc)
+    if (!meta.name || !meta.namespace) continue
+    if (!used.has(`${meta.namespace}/${meta.name}`)) {
+      findings.push({
+        namespace: meta.namespace,
+        name: meta.name,
+        message: 'Not mounted by any pod (spec.volumes[].persistentVolumeClaim)',
+        ref: ref('persistentvolumeclaims', meta),
+      })
+    }
+  }
+  return findings
+}
+
 /**
  * ServiceAccounts not referenced by any pod in the same namespace. Pods
  * without an explicit serviceAccountName implicitly use "default".

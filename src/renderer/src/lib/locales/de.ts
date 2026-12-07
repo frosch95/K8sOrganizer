@@ -281,6 +281,10 @@ export const de: Messages = {
         title: 'PVCs nicht gebunden / PVs fehlgeschlagen',
         desc: 'PersistentVolumeClaims mit Phase nicht Bound (Pending/Lost) und PersistentVolumes mit Phase Failed.',
       },
+      'unused-pvcs': {
+        title: 'Ungenutzte PVCs',
+        desc: 'PersistentVolumeClaims, die kein Pod mountet.',
+      },
     },
   },
   actions: {
