@@ -12,6 +12,10 @@ export interface AnalysisInput {
   ingresses: unknown[]
   configmaps: unknown[]
   secrets: unknown[]
+  deployments: unknown[]
+  statefulsets: unknown[]
+  daemonsets: unknown[]
+  replicasets: unknown[]
 }
 
 interface Meta {
@@ -103,6 +107,51 @@ const POD_ERROR_WAITING_REASONS = new Set([
   'CreateContainerError',
   'RunContainerError',
 ])
+
+/** One workload list together with its resource type (for finding refs). */
+export interface WorkloadList {
+  resourceType: Extract<ResourceType, 'deployments' | 'statefulsets' | 'daemonsets' | 'replicasets'>
+  items: unknown[]
+}
+
+/** Pod template of a workload (spec.template). */
+function templateOf(workload: unknown): Record<string, unknown> {
+  return asObject(specOf(workload).template)
+}
+
+/**
+ * Workloads whose pod template containers have no liveness and/or readiness
+ * probe. One finding per workload, listing container:probe pairs.
+ */
+export function missingHealthProbes(workloads: WorkloadList[]): AnalysisFinding[] {
+  const findings: AnalysisFinding[] = []
+  for (const { resourceType, items } of workloads) {
+    for (const workload of items) {
+      const meta = metaOf(workload)
+      if (!meta.name || !meta.namespace) continue
+      const template = templateOf(workload)
+      const templateSpec = asObject(template.spec)
+      const containers = Array.isArray(templateSpec.containers)
+        ? templateSpec.containers.map(asObject)
+        : []
+      const missing: string[] = []
+      for (const c of containers) {
+        const name = typeof c.name === 'string' ? c.name : 'container'
+        if (!c.livenessProbe) missing.push(`${name}: liveness`)
+        if (!c.readinessProbe) missing.push(`${name}: readiness`)
+      }
+      if (missing.length > 0) {
+        findings.push({
+          namespace: meta.namespace,
+          name: meta.name,
+          message: `No health probes on: ${missing.join(', ')}`,
+          ref: ref(resourceType, meta),
+        })
+      }
+    }
+  }
+  return findings
+}
 
 /**
  * Pods using an unpinned image: no tag at all (implicitly latest) or the

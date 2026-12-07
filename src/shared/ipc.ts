@@ -278,6 +278,7 @@ export type AnalysisPluginId =
   | 'frequent-restarts'
   | 'missing-resource-limits'
   | 'latest-image-tag'
+  | 'missing-health-probes'
 
 /** One problem found by an analysis plugin. */
 

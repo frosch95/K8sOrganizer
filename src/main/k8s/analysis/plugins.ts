@@ -5,6 +5,7 @@ import {
   frequentRestarts,
   ingressesWithoutService,
   latestImageTag,
+  missingHealthProbes,
   missingResourceLimits,
   podsInErrorState,
   servicesWithoutPods,
@@ -54,5 +55,15 @@ export const ANALYSIS_PLUGINS: AnalysisPlugin[] = [
   {
     id: 'latest-image-tag',
     analyze: ({ pods }) => latestImageTag(pods),
+  },
+  {
+    id: 'missing-health-probes',
+    analyze: ({ deployments, statefulsets, daemonsets, replicasets }) =>
+      missingHealthProbes([
+        { resourceType: 'deployments', items: deployments },
+        { resourceType: 'statefulsets', items: statefulsets },
+        { resourceType: 'daemonsets', items: daemonsets },
+        { resourceType: 'replicasets', items: replicasets },
+      ]),
   },
 ]

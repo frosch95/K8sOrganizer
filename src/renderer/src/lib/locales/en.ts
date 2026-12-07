@@ -254,6 +254,10 @@ export const en = {
         title: 'Unpinned images (latest tag)',
         desc: 'Containers using an image without a tag or with the mutable latest tag.',
       },
+      'missing-health-probes': {
+        title: 'Missing health probes',
+        desc: 'Workloads whose pod template containers have no liveness and/or readiness probe.',
+      },
     },
   },
   actions: {

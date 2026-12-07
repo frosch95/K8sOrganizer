@@ -261,6 +261,10 @@ export const de: Messages = {
         title: 'Ungepinnte Images (latest-Tag)',
         desc: 'Container mit Image ohne Tag oder mit dem veränderlichen latest-Tag.',
       },
+      'missing-health-probes': {
+        title: 'Fehlende Health-Probes',
+        desc: 'Workloads, deren Pod-Template-Container keine Liveness- und/oder Readiness-Probe haben.',
+      },
     },
   },
   actions: {

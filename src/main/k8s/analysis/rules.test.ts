@@ -4,6 +4,7 @@ import {
   frequentRestarts,
   ingressesWithoutService,
   latestImageTag,
+  missingHealthProbes,
   missingResourceLimits,
   podConfigReferences,
   podsInErrorState,
@@ -273,6 +274,28 @@ describe('latestImageTag', () => {
     expect(findings.map((f) => f.message).join(' ')).toContain('nginx:latest')
     expect(findings.map((f) => f.message).join(' ')).toContain('registry:5000/team/app')
     expect(findings.map((f) => f.message).join(' ')).not.toContain('1.2.3')
+  })
+})
+
+describe('missingHealthProbes', () => {
+  it('flags workloads whose template containers lack liveness or readiness probes', () => {
+    const deployment = (name: string, containers: unknown[]) => ({
+      metadata: { namespace: 'shop', name },
+      spec: { template: { spec: { containers } } },
+    })
+    const findings = missingHealthProbes([
+      {
+        resourceType: 'deployments',
+        items: [
+          deployment('web', [{ name: 'app', livenessProbe: {}, readinessProbe: {} }]),
+          deployment('api', [{ name: 'app', readinessProbe: {} }]),
+        ],
+      },
+    ])
+    expect(findings).toHaveLength(1)
+    expect(findings[0].name).toBe('api')
+    expect(findings[0].message).toBe('No health probes on: app: liveness')
+    expect(findings[0].ref).toEqual({ resourceType: 'deployments', namespace: 'shop', name: 'api' })
   })
 })
 

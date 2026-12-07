@@ -38,6 +38,10 @@ const lists: Record<string, unknown[]> = {
     { metadata: { namespace: 'shop', name: 'orphan-cm' } },
   ],
   secrets: [{ metadata: { namespace: 'shop', name: 'orphan-sec' } }],
+  deployments: [],
+  statefulsets: [],
+  daemonsets: [],
+  replicasets: [],
 }
 
 const fakeCluster = (connected = true): AnalysisClusterAccess => ({
