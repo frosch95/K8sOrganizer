@@ -14,6 +14,7 @@ import {
   podConfigReferences,
   podsInErrorState,
   pvcNotBound,
+  rbacWildcard,
   selectorMatches,
   selectorMismatch,
   serviceTargetPortMismatch,
@@ -539,6 +540,36 @@ describe('insecurePodSpec', () => {
     expect(findings[0].message).toContain('SYS_ADMIN')
     expect(findings[0].message).not.toContain('CHOWN')
     expect(findings[0].message).toContain('runAsNonRoot not enforced')
+  })
+})
+
+describe('rbacWildcard', () => {
+  it('flags roles/clusterroles with wildcard rule fields', () => {
+    const findings = rbacWildcard([
+      {
+        resourceType: 'clusterroles',
+        items: [
+          { metadata: { name: 'admin' }, rules: [{ apiGroups: ['*'], resources: ['*'], verbs: ['*'] }] },
+          { metadata: { name: 'reader' }, rules: [{ apiGroups: [''], resources: ['pods'], verbs: ['get'] }] },
+        ],
+      },
+      {
+        resourceType: 'roles',
+        items: [
+          {
+            metadata: { namespace: 'shop', name: 'wild' },
+            rules: [{ resources: ['secrets'], verbs: ['*'] }],
+          },
+        ],
+      },
+    ])
+    expect(findings.map((f) => f.name).sort()).toEqual(['admin', 'wild'])
+    expect(findings[0].message).toContain('apiGroups')
+    expect(findings.find((f) => f.name === 'wild')?.ref).toEqual({
+      resourceType: 'roles',
+      namespace: 'shop',
+      name: 'wild',
+    })
   })
 })
 

@@ -290,6 +290,7 @@ export type AnalysisPluginId =
   | 'jobs-without-ttl'
   | 'ingress-without-tls'
   | 'insecure-pod-spec'
+  | 'rbac-wildcard'
 
 /** One problem found by an analysis plugin. */
 

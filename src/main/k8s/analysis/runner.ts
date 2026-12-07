@@ -47,6 +47,8 @@ export class AnalysisRunner {
       nodes,
       poddisruptionbudgets,
       jobs,
+      roles,
+      clusterroles,
     ] = await Promise.all([
       this.cluster.listResources({ resourceType: 'pods' }),
       this.cluster.listResources({ resourceType: 'services' }),
@@ -63,6 +65,8 @@ export class AnalysisRunner {
       this.cluster.listResources({ resourceType: 'nodes' }),
       this.cluster.listResources({ resourceType: 'poddisruptionbudgets' }),
       this.cluster.listResources({ resourceType: 'jobs' }),
+      this.cluster.listResources({ resourceType: 'roles' }),
+      this.cluster.listResources({ resourceType: 'clusterroles' }),
     ])
     const input: AnalysisInput = {
       pods,
@@ -80,6 +84,8 @@ export class AnalysisRunner {
       nodes,
       poddisruptionbudgets,
       jobs,
+      roles,
+      clusterroles,
     }
 
     const startedAt = new Date().toISOString()
