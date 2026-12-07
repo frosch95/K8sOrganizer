@@ -2,6 +2,7 @@ import type { AnalysisFinding, AnalysisPluginId } from '@shared/ipc'
 
 import {
   type AnalysisInput,
+  frequentRestarts,
   ingressesWithoutService,
   podsInErrorState,
   servicesWithoutPods,
@@ -39,5 +40,9 @@ export const ANALYSIS_PLUGINS: AnalysisPlugin[] = [
   {
     id: 'pods-error-state',
     analyze: ({ pods }) => podsInErrorState(pods),
+  },
+  {
+    id: 'frequent-restarts',
+    analyze: ({ pods }) => frequentRestarts(pods),
   },
 ]

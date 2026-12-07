@@ -275,6 +275,7 @@ export type AnalysisPluginId =
   | 'unused-configmaps'
   | 'unused-secrets'
   | 'pods-error-state'
+  | 'frequent-restarts'
 
 /** One problem found by an analysis plugin. */
 

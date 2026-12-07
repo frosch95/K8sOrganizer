@@ -104,6 +104,46 @@ const POD_ERROR_WAITING_REASONS = new Set([
   'RunContainerError',
 ])
 
+/** Restart count from which a container is considered unstable. */
+const RESTART_COUNT_THRESHOLD = 5
+
+/**
+ * Pods whose containers restart frequently (>= threshold) or were last
+ * terminated by OOMKilled — usually a too-tight memory limit.
+ */
+export function frequentRestarts(pods: unknown[]): AnalysisFinding[] {
+  const findings: AnalysisFinding[] = []
+  for (const pod of pods) {
+    const meta = metaOf(pod)
+    if (!meta.name || !meta.namespace) continue
+    for (const cs of containerStatusesOf(pod)) {
+      const name = typeof cs.name === 'string' ? cs.name : 'container'
+      const restartCount = typeof cs.restartCount === 'number' ? cs.restartCount : 0
+      const terminated = asObject(asObject(cs.lastState).terminated)
+      const termReason = typeof terminated.reason === 'string' ? terminated.reason : ''
+      if (termReason === 'OOMKilled') {
+        findings.push({
+          namespace: meta.namespace,
+          name: meta.name,
+          message: `Container "${name}" was OOMKilled (memory limit too low?)`,
+          ref: ref('pods', meta),
+        })
+        break
+      }
+      if (restartCount >= RESTART_COUNT_THRESHOLD) {
+        findings.push({
+          namespace: meta.namespace,
+          name: meta.name,
+          message: `Container "${name}" restarted ${restartCount} times`,
+          ref: ref('pods', meta),
+        })
+        break
+      }
+    }
+  }
+  return findings
+}
+
 /**
  * Pods in a broken state: phase Failed or Pending, or a container stuck in a
  * known error waiting reason (CrashLoopBackOff, ImagePullBackOff, ...).
