@@ -246,6 +246,10 @@ export const en = {
         title: 'Frequent container restarts',
         desc: 'Containers with many restarts or last terminated by OOMKilled (often a too-low memory limit).',
       },
+      'missing-resource-limits': {
+        title: 'Missing resource requests/limits',
+        desc: 'Containers without CPU/memory requests or limits (noisy-neighbor and scheduling risk).',
+      },
     },
   },
   actions: {

@@ -253,6 +253,10 @@ export const de: Messages = {
         title: 'Häufige Container-Neustarts',
         desc: 'Container mit vielen Neustarts oder zuletzt OOMKilled beendet (oft zu niedriges Memory-Limit).',
       },
+      'missing-resource-limits': {
+        title: 'Fehlende Resource-Requests/-Limits',
+        desc: 'Container ohne CPU/Memory-Requests oder -Limits (Noisy-Neighbor- und Scheduling-Risiko).',
+      },
     },
   },
   actions: {

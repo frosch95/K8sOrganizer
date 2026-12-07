@@ -104,6 +104,42 @@ const POD_ERROR_WAITING_REASONS = new Set([
   'RunContainerError',
 ])
 
+/**
+ * Pods whose containers miss resource requests or limits (noisy-neighbor and
+ * scheduling risk). One finding per pod, listing the missing fields.
+ */
+export function missingResourceLimits(pods: unknown[]): AnalysisFinding[] {
+  const fields = [
+    ['requests', 'cpu'],
+    ['requests', 'memory'],
+    ['limits', 'cpu'],
+    ['limits', 'memory'],
+  ] as const
+  const findings: AnalysisFinding[] = []
+  for (const pod of pods) {
+    const meta = metaOf(pod)
+    if (!meta.name || !meta.namespace) continue
+    const missing: string[] = []
+    for (const c of allContainersOf(pod)) {
+      const name = typeof c.name === 'string' ? c.name : 'container'
+      const resources = asObject(c.resources)
+      for (const [group, field] of fields) {
+        const g = asObject(resources[group])
+        if (!g[field]) missing.push(`${name}: ${group}.${field}`)
+      }
+    }
+    if (missing.length > 0) {
+      findings.push({
+        namespace: meta.namespace,
+        name: meta.name,
+        message: `Missing resource settings: ${missing.join(', ')}`,
+        ref: ref('pods', meta),
+      })
+    }
+  }
+  return findings
+}
+
 /** Restart count from which a container is considered unstable. */
 const RESTART_COUNT_THRESHOLD = 5
 

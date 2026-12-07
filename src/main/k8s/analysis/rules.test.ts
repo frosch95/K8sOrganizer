@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import {
   frequentRestarts,
   ingressesWithoutService,
+  missingResourceLimits,
   podConfigReferences,
   podsInErrorState,
   selectorMatches,
@@ -234,6 +235,23 @@ describe('frequentRestarts', () => {
     expect(findings).toHaveLength(2)
     expect(findings[0].message).toContain('OOMKilled')
     expect(findings[1].message).toContain('7 times')
+  })
+})
+
+describe('missingResourceLimits', () => {
+  it('flags containers with missing requests/limits and skips fully configured pods', () => {
+    const p = (resources: unknown) => ({
+      metadata: { namespace: 'shop', name: 'p1', labels: {} },
+      spec: { containers: [{ name: 'c', image: 'img', resources }] },
+    })
+    const findings = missingResourceLimits([
+      p({ requests: { cpu: '100m' } }),
+      p({ requests: { cpu: '100m', memory: '128Mi' }, limits: { cpu: '500m', memory: '256Mi' } }),
+    ])
+    expect(findings).toHaveLength(1)
+    expect(findings[0].message).toContain('c: requests.memory')
+    expect(findings[0].message).toContain('c: limits.cpu')
+    expect(findings[0].message).not.toContain('requests.cpu')
   })
 })
 

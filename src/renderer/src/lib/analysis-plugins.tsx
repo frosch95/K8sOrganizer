@@ -79,6 +79,7 @@ const PLUGIN_ORDER: AnalysisPluginId[] = [
   'unused-secrets',
   'pods-error-state',
   'frequent-restarts',
+  'missing-resource-limits',
 ]
 
 export const ANALYSIS_DISPLAY_PLUGINS: AnalysisDisplayPlugin[] = PLUGIN_ORDER.map((id) => ({
