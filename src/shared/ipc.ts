@@ -292,6 +292,7 @@ export type AnalysisPluginId =
   | 'insecure-pod-spec'
   | 'rbac-wildcard'
   | 'tls-cert-expiring'
+  | 'warning-events'
 
 /** One problem found by an analysis plugin. */
 
@@ -300,8 +301,8 @@ export interface AnalysisFinding {
   name: string
   /** Human-readable description of the problem (locale-independent, from the plugin). */
   message: string
-  /** The affected resource; the UI can open it from the finding. */
-  ref: ResourceRef
+  /** The affected resource; the UI can open it from the finding. Absent for events on kinds the app cannot open. */
+  ref?: ResourceRef
 }
 
 /** Findings of one plugin within one analysis run. */

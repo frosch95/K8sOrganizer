@@ -14,6 +14,8 @@ export interface AnalysisClusterAccess {
   listResources: (query: ResourceQuery) => Promise<unknown[]>
   /** Full objects of all TLS secrets (type kubernetes.io/tls), for cert expiry. */
   listTlsSecrets: () => Promise<unknown[]>
+  /** All cluster events, newest first. */
+  listAllEvents: () => Promise<unknown[]>
 }
 
 /**
@@ -52,6 +54,7 @@ export class AnalysisRunner {
       roles,
       clusterroles,
       tlsSecrets,
+      events,
     ] = await Promise.all([
       this.cluster.listResources({ resourceType: 'pods' }),
       this.cluster.listResources({ resourceType: 'services' }),
@@ -71,6 +74,7 @@ export class AnalysisRunner {
       this.cluster.listResources({ resourceType: 'roles' }),
       this.cluster.listResources({ resourceType: 'clusterroles' }),
       this.cluster.listTlsSecrets(),
+      this.cluster.listAllEvents(),
     ])
     const input: AnalysisInput = {
       pods,
@@ -91,6 +95,7 @@ export class AnalysisRunner {
       roles,
       clusterroles,
       tlsSecrets,
+      events,
     }
 
     const startedAt = new Date().toISOString()

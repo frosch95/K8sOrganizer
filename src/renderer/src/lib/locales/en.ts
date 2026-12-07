@@ -310,6 +310,10 @@ export const en = {
         title: 'TLS certificates expiring',
         desc: 'Secrets of type kubernetes.io/tls whose certificate is expired or expires within 30 days.',
       },
+      'warning-events': {
+        title: 'Warning events',
+        desc: 'Warning events with failure reasons (FailedScheduling, BackOff, ...) — they explain why resources are stuck.',
+      },
     },
   },
   actions: {

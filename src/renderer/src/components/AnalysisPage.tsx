@@ -89,6 +89,8 @@ export function AnalysisPage() {
   })
 
   const openFinding = (finding: AnalysisFinding) => {
+    // Events on kinds the app cannot open have no ref; those rows are not clickable.
+    if (!finding.ref) return
     setSelectedResourceType(finding.ref.resourceType)
     openResource({ namespace: finding.ref.namespace, name: finding.ref.name })
     setView('resources')

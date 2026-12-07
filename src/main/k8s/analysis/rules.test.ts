@@ -21,6 +21,7 @@ import {
   servicesWithoutPods,
   singleReplica,
   tlsCertsExpiring,
+  warningEvents,
   unusedConfigMaps,
   unusedPvcs,
   unusedSecrets,
@@ -113,7 +114,7 @@ describe('ingressesWithoutService', () => {
     expect(findings[0].message).toContain('api')
     expect(findings[0].message).toContain('default-svc')
     expect(findings[0].message).not.toContain('web')
-    expect(findings[0].ref.resourceType).toBe('ingresses')
+    expect(findings[0].ref?.resourceType).toBe('ingresses')
   })
 
   it('does not flag ingresses whose backends all exist', () => {
@@ -426,7 +427,7 @@ describe('unusedPvcs', () => {
       [pod('shop', 'p1', {}, { volumes: [{ name: 'v', persistentVolumeClaim: { claimName: 'used-data' } }] })],
     )
     expect(findings.map((f) => f.name)).toEqual(['orphan-data'])
-    expect(findings[0].ref.resourceType).toBe('persistentvolumeclaims')
+    expect(findings[0].ref?.resourceType).toBe('persistentvolumeclaims')
   })
 })
 
@@ -634,7 +635,49 @@ XVmnh092IU5FO7pprPl+
     expect(findings.map((f) => f.name).sort()).toEqual(['broken', 'soon'])
     expect(findings.find((f) => f.name === 'soon')?.message).toContain('expires on')
     expect(findings.find((f) => f.name === 'broken')?.message).toContain('could not be parsed')
-    expect(findings[0].ref.resourceType).toBe('secrets')
+    expect(findings[0].ref?.resourceType).toBe('secrets')
+  })
+})
+
+describe('warningEvents', () => {
+  it('keeps only warning events with failure reasons and maps the involved object', () => {
+    const findings = warningEvents([
+      {
+        type: 'Warning',
+        reason: 'FailedScheduling',
+        message: '0/3 nodes are available: insufficient cpu.',
+        involvedObject: { kind: 'Pod', name: 'web-1', namespace: 'shop' },
+      },
+      {
+        type: 'Normal',
+        reason: 'Scheduled',
+        involvedObject: { kind: 'Pod', name: 'web-1', namespace: 'shop' },
+      },
+      {
+        type: 'Warning',
+        reason: 'BackOff',
+        message: 'Back-off restarting failed container',
+        involvedObject: { kind: 'Pod', name: 'api-1', namespace: 'shop' },
+      },
+      {
+        type: 'Warning',
+        reason: 'SomethingCustom',
+        involvedObject: { kind: 'Widget', name: 'w1', namespace: 'shop' },
+      },
+      {
+        type: 'Warning',
+        reason: 'NodeNotReady',
+        message: 'Node node1 status is now: NodeNotReady',
+        involvedObject: { kind: 'Node', name: 'node1' },
+      },
+    ])
+    expect(findings.map((f) => f.name).sort()).toEqual(['api-1', 'node1', 'web-1'])
+    const podFinding = findings.find((f) => f.name === 'web-1')
+    expect(podFinding?.message).toContain('FailedScheduling')
+    expect(podFinding?.message).toContain('insufficient cpu')
+    expect(podFinding?.ref).toEqual({ resourceType: 'pods', namespace: 'shop', name: 'web-1' })
+    const nodeFinding = findings.find((f) => f.name === 'node1')
+    expect(nodeFinding?.ref).toEqual({ resourceType: 'nodes', name: 'node1' })
   })
 })
 
@@ -675,6 +718,6 @@ describe('unusedSecrets', () => {
       ],
     )
     expect(findings.map((f) => f.name)).toEqual(['orphan-sec'])
-    expect(findings[0].ref.resourceType).toBe('secrets')
+    expect(findings[0].ref?.resourceType).toBe('secrets')
   })
 })

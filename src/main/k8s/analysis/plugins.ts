@@ -24,6 +24,7 @@ import {
   unusedPvcs,
   unusedSecrets,
   unusedServiceAccounts,
+  warningEvents,
 } from './rules'
 
 /**
@@ -151,5 +152,9 @@ export const ANALYSIS_PLUGINS: AnalysisPlugin[] = [
   {
     id: 'tls-cert-expiring',
     analyze: ({ tlsSecrets }) => tlsCertsExpiring(tlsSecrets),
+  },
+  {
+    id: 'warning-events',
+    analyze: ({ events }) => warningEvents(events),
   },
 ]
