@@ -190,6 +190,7 @@ export function AnalysisPage() {
               {ANALYSIS_DISPLAY_PLUGINS.map((plugin) => {
                 const result = run.results.find((r) => r.pluginId === plugin.id) ?? {
                   pluginId: plugin.id,
+                  severity: 3,
                   findings: [],
                 }
                 return (

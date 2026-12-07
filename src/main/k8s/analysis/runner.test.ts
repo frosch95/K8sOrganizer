@@ -84,6 +84,8 @@ describe('AnalysisRunner', () => {
     expect(run.context).toBe('ctx')
     expect(run.id).toBeTruthy()
     expect(run.results.map((r) => r.pluginId)).toEqual(ANALYSIS_PLUGINS.map((p) => p.id))
+    // Every result carries the severity of its plugin.
+    expect(run.results.map((r) => r.severity)).toEqual(ANALYSIS_PLUGINS.map((p) => p.severity))
 
     const byId = Object.fromEntries(run.results.map((r) => [r.pluginId, r.findings]))
     expect(byId['services-without-pods'].map((f) => f.name)).toEqual(['ghost'])

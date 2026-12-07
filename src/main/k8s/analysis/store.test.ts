@@ -19,6 +19,7 @@ const run = (id: string, context: string, startedAt: string, findings = 0): Anal
   results: [
     {
       pluginId: 'unused-secrets',
+      severity: 2,
       findings: Array.from({ length: findings }, (_, i) => ({
         namespace: 'shop',
         name: `s${i}`,
@@ -97,6 +98,7 @@ describe('summarizeRun', () => {
       results: [
         {
           pluginId: 'unused-configmaps',
+          severity: 1,
           findings: [
             {
               namespace: 'a',
@@ -106,7 +108,7 @@ describe('summarizeRun', () => {
             },
           ],
         },
-        { pluginId: 'unused-secrets', findings: [] },
+        { pluginId: 'unused-secrets', severity: 2, findings: [] },
       ],
     })
     expect(summary.totalFindings).toBe(1)

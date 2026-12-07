@@ -111,6 +111,12 @@ function isAnalysisRun(v: unknown): v is AnalysisRun {
   return r.results.every((res) => {
     if (typeof res !== 'object' || res === null) return false
     const o = res as Record<string, unknown>
-    return typeof o.pluginId === 'string' && Array.isArray(o.findings)
+    return (
+      typeof o.pluginId === 'string' &&
+      typeof o.severity === 'number' &&
+      o.severity >= 1 &&
+      o.severity <= 5 &&
+      Array.isArray(o.findings)
+    )
   })
 }
