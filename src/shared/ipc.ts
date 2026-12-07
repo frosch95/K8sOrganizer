@@ -276,6 +276,7 @@ export type AnalysisPluginId =
   | 'unused-secrets'
   | 'pods-error-state'
   | 'frequent-restarts'
+  | 'missing-resource-limits'
 
 /** One problem found by an analysis plugin. */
 

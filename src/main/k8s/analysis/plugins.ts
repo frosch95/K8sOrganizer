@@ -4,6 +4,7 @@ import {
   type AnalysisInput,
   frequentRestarts,
   ingressesWithoutService,
+  missingResourceLimits,
   podsInErrorState,
   servicesWithoutPods,
   unusedConfigMaps,
@@ -44,5 +45,9 @@ export const ANALYSIS_PLUGINS: AnalysisPlugin[] = [
   {
     id: 'frequent-restarts',
     analyze: ({ pods }) => frequentRestarts(pods),
+  },
+  {
+    id: 'missing-resource-limits',
+    analyze: ({ pods }) => missingResourceLimits(pods),
   },
 ]
