@@ -19,6 +19,7 @@ export interface AnalysisInput {
   serviceaccounts: unknown[]
   persistentvolumeclaims: unknown[]
   persistentvolumes: unknown[]
+  nodes: unknown[]
 }
 
 interface Meta {
@@ -227,6 +228,37 @@ export function unusedPvcs(persistentvolumeclaims: unknown[], pods: unknown[]): 
         name: meta.name,
         message: 'Not mounted by any pod (spec.volumes[].persistentVolumeClaim)',
         ref: ref('persistentvolumeclaims', meta),
+      })
+    }
+  }
+  return findings
+}
+
+/**
+ * Nodes that are NotReady or under resource pressure (MemoryPressure,
+ * DiskPressure, PIDPressure) — workloads on them are at risk.
+ */
+export function nodesNotReady(nodes: unknown[]): AnalysisFinding[] {
+  const findings: AnalysisFinding[] = []
+  for (const node of nodes) {
+    const meta = metaOf(node)
+    if (!meta.name) continue
+    const rawConditions = statusOf(node).conditions
+    const conditions = Array.isArray(rawConditions) ? rawConditions.map(asObject) : []
+    const problems: string[] = []
+    for (const c of conditions) {
+      const type = typeof c.type === 'string' ? c.type : ''
+      const status = typeof c.status === 'string' ? c.status : ''
+      if (type === 'Ready' && status !== 'True') problems.push('NotReady')
+      if ((type === 'MemoryPressure' || type === 'DiskPressure' || type === 'PIDPressure') && status === 'True') {
+        problems.push(type)
+      }
+    }
+    if (problems.length > 0) {
+      findings.push({
+        name: meta.name,
+        message: problems.join(', '),
+        ref: ref('nodes', meta),
       })
     }
   }

@@ -87,6 +87,7 @@ const PLUGIN_ORDER: AnalysisPluginId[] = [
   'unused-serviceaccounts',
   'pvc-not-bound',
   'unused-pvcs',
+  'nodes-not-ready',
 ]
 
 export const ANALYSIS_DISPLAY_PLUGINS: AnalysisDisplayPlugin[] = PLUGIN_ORDER.map((id) => ({

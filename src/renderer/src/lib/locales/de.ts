@@ -285,6 +285,10 @@ export const de: Messages = {
         title: 'Ungenutzte PVCs',
         desc: 'PersistentVolumeClaims, die kein Pod mountet.',
       },
+      'nodes-not-ready': {
+        title: 'Nodes NotReady / unter Druck',
+        desc: 'Nodes, deren Ready-Condition nicht True ist oder die MemoryPressure, DiskPressure oder PIDPressure melden.',
+      },
     },
   },
   actions: {

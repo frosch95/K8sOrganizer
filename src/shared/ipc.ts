@@ -284,6 +284,7 @@ export type AnalysisPluginId =
   | 'unused-serviceaccounts'
   | 'pvc-not-bound'
   | 'unused-pvcs'
+  | 'nodes-not-ready'
 
 /** One problem found by an analysis plugin. */
 
