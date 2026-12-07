@@ -3,6 +3,7 @@ import type { AnalysisFinding, AnalysisPluginId } from '@shared/ipc'
 import {
   type AnalysisInput,
   ingressesWithoutService,
+  podsInErrorState,
   servicesWithoutPods,
   unusedConfigMaps,
   unusedSecrets,
@@ -34,5 +35,9 @@ export const ANALYSIS_PLUGINS: AnalysisPlugin[] = [
   {
     id: 'unused-secrets',
     analyze: ({ secrets, pods }) => unusedSecrets(secrets, pods),
+  },
+  {
+    id: 'pods-error-state',
+    analyze: ({ pods }) => podsInErrorState(pods),
   },
 ]

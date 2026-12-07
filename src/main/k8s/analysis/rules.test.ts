@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import {
   ingressesWithoutService,
   podConfigReferences,
+  podsInErrorState,
   selectorMatches,
   servicesWithoutPods,
   unusedConfigMaps,
@@ -187,6 +188,33 @@ describe('unusedConfigMaps', () => {
       namespace: 'shop',
       name: 'orphan-cm',
     })
+  })
+})
+
+describe('podsInErrorState', () => {
+  const podWith = (phase: string, status: Record<string, unknown> = {}) => ({
+    metadata: { namespace: 'shop', name: 'p1', labels: {} },
+    spec: { containers: [{ name: 'c', image: 'img' }] },
+    status: { phase, ...status },
+  })
+
+  it('flags Failed and Pending pods and known waiting reasons, but not healthy pods', () => {
+    const findings = podsInErrorState([
+      podWith('Failed', { reason: 'Evicted' }),
+      podWith('Pending'),
+      podWith('Running', {
+        containerStatuses: [{ name: 'c', state: { waiting: { reason: 'CrashLoopBackOff' } } }],
+      }),
+      podWith('Running', {
+        containerStatuses: [{ name: 'c', state: { running: {} } }],
+      }),
+      podWith('Succeeded'),
+    ])
+    expect(findings.map((f) => f.name)).toEqual(['p1', 'p1', 'p1'])
+    expect(findings[0].message).toBe('Pod phase Failed (Evicted)')
+    expect(findings[1].message).toBe('Pending')
+    expect(findings[2].message).toBe('Container waiting: CrashLoopBackOff')
+    expect(findings[0].ref).toEqual({ resourceType: 'pods', namespace: 'shop', name: 'p1' })
   })
 })
 

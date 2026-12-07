@@ -68,41 +68,26 @@ function FindingsTable({
   )
 }
 
-/** All display plugins, in display order. */
-export const ANALYSIS_DISPLAY_PLUGINS: AnalysisDisplayPlugin[] = [
-  {
-    id: 'services-without-pods',
-    titleKey: 'analysis.plugin.services-without-pods.title',
-    descriptionKey: 'analysis.plugin.services-without-pods.desc',
-    render: (result, ctx) => (
-      <FindingsTable findings={result.findings} t={ctx.t} onOpenFinding={ctx.onOpenFinding} />
-    ),
-  },
-  {
-    id: 'ingresses-without-service',
-    titleKey: 'analysis.plugin.ingresses-without-service.title',
-    descriptionKey: 'analysis.plugin.ingresses-without-service.desc',
-    render: (result, ctx) => (
-      <FindingsTable findings={result.findings} t={ctx.t} onOpenFinding={ctx.onOpenFinding} />
-    ),
-  },
-  {
-    id: 'unused-configmaps',
-    titleKey: 'analysis.plugin.unused-configmaps.title',
-    descriptionKey: 'analysis.plugin.unused-configmaps.desc',
-    render: (result, ctx) => (
-      <FindingsTable findings={result.findings} t={ctx.t} onOpenFinding={ctx.onOpenFinding} />
-    ),
-  },
-  {
-    id: 'unused-secrets',
-    titleKey: 'analysis.plugin.unused-secrets.title',
-    descriptionKey: 'analysis.plugin.unused-secrets.desc',
-    render: (result, ctx) => (
-      <FindingsTable findings={result.findings} t={ctx.t} onOpenFinding={ctx.onOpenFinding} />
-    ),
-  },
+/**
+ * All display plugins, in display order. Every plugin id maps to the shared
+ * findings table; the i18n keys are derived from the id.
+ */
+const PLUGIN_ORDER: AnalysisPluginId[] = [
+  'services-without-pods',
+  'ingresses-without-service',
+  'unused-configmaps',
+  'unused-secrets',
+  'pods-error-state',
 ]
+
+export const ANALYSIS_DISPLAY_PLUGINS: AnalysisDisplayPlugin[] = PLUGIN_ORDER.map((id) => ({
+  id,
+  titleKey: `analysis.plugin.${id}.title` as FlatKey,
+  descriptionKey: `analysis.plugin.${id}.desc` as FlatKey,
+  render: (result, ctx) => (
+    <FindingsTable findings={result.findings} t={ctx.t} onOpenFinding={ctx.onOpenFinding} />
+  ),
+}))
 
 export function displayPluginFor(id: string): AnalysisDisplayPlugin | undefined {
   return ANALYSIS_DISPLAY_PLUGINS.find((p) => p.id === id)

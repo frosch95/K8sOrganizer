@@ -274,6 +274,7 @@ export type AnalysisPluginId =
   | 'ingresses-without-service'
   | 'unused-configmaps'
   | 'unused-secrets'
+  | 'pods-error-state'
 
 /** One problem found by an analysis plugin. */
 
