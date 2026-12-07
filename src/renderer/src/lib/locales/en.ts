@@ -250,6 +250,10 @@ export const en = {
         title: 'Missing resource requests/limits',
         desc: 'Containers without CPU/memory requests or limits (noisy-neighbor and scheduling risk).',
       },
+      'latest-image-tag': {
+        title: 'Unpinned images (latest tag)',
+        desc: 'Containers using an image without a tag or with the mutable latest tag.',
+      },
     },
   },
   actions: {

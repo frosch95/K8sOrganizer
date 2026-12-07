@@ -105,6 +105,32 @@ const POD_ERROR_WAITING_REASONS = new Set([
 ])
 
 /**
+ * Pods using an unpinned image: no tag at all (implicitly latest) or the
+ * mutable `latest` tag. One finding per pod, listing the images.
+ */
+export function latestImageTag(pods: unknown[]): AnalysisFinding[] {
+  const findings: AnalysisFinding[] = []
+  for (const pod of pods) {
+    const meta = metaOf(pod)
+    if (!meta.name || !meta.namespace) continue
+    const unpinned = containerImagesOf(pod).filter((image) => {
+      const lastSegment = image.split('/').pop() ?? image
+      const tag = lastSegment.includes(':') ? lastSegment.split(':')[1] : undefined
+      return tag === undefined || tag === 'latest'
+    })
+    if (unpinned.length > 0) {
+      findings.push({
+        namespace: meta.namespace,
+        name: meta.name,
+        message: `Unpinned image (no tag or latest): ${unpinned.join(', ')}`,
+        ref: ref('pods', meta),
+      })
+    }
+  }
+  return findings
+}
+
+/**
  * Pods whose containers miss resource requests or limits (noisy-neighbor and
  * scheduling risk). One finding per pod, listing the missing fields.
  */

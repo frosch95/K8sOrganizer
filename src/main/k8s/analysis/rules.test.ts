@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import {
   frequentRestarts,
   ingressesWithoutService,
+  latestImageTag,
   missingResourceLimits,
   podConfigReferences,
   podsInErrorState,
@@ -252,6 +253,26 @@ describe('missingResourceLimits', () => {
     expect(findings[0].message).toContain('c: requests.memory')
     expect(findings[0].message).toContain('c: limits.cpu')
     expect(findings[0].message).not.toContain('requests.cpu')
+  })
+})
+
+describe('latestImageTag', () => {
+  it('flags missing tags and latest, but not pinned tags (registry ports included)', () => {
+    const p = (image: string) => ({
+      metadata: { namespace: 'shop', name: 'p1', labels: {} },
+      spec: { containers: [{ name: 'c', image }] },
+    })
+    const findings = latestImageTag([
+      p('nginx'),
+      p('nginx:latest'),
+      p('registry:5000/team/app'),
+      p('registry:5000/team/app:1.2.3'),
+    ])
+    // All but the pinned image are flagged; the registry port is not a tag.
+    expect(findings).toHaveLength(3)
+    expect(findings.map((f) => f.message).join(' ')).toContain('nginx:latest')
+    expect(findings.map((f) => f.message).join(' ')).toContain('registry:5000/team/app')
+    expect(findings.map((f) => f.message).join(' ')).not.toContain('1.2.3')
   })
 })
 
