@@ -285,6 +285,7 @@ export function HelmReleases() {
             <DropdownMenuCheckboxItem
               checked={namespaceFilter.length === 0}
               onCheckedChange={() => setNamespaceFilter([])}
+              onSelect={(event) => event.preventDefault()}
             >
               {t('table.allNamespaces')}
             </DropdownMenuCheckboxItem>
@@ -294,6 +295,7 @@ export function HelmReleases() {
                 key={ns}
                 checked={namespaceFilter.includes(ns)}
                 onCheckedChange={() => toggleNamespace(ns)}
+                onSelect={(event) => event.preventDefault()}
               >
                 {ns}
               </DropdownMenuCheckboxItem>
