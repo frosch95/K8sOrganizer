@@ -9,6 +9,7 @@ import {
   podConfigReferences,
   podsInErrorState,
   selectorMatches,
+  selectorMismatch,
   servicesWithoutPods,
   unusedConfigMaps,
   unusedSecrets,
@@ -296,6 +297,28 @@ describe('missingHealthProbes', () => {
     expect(findings[0].name).toBe('api')
     expect(findings[0].message).toBe('No health probes on: app: liveness')
     expect(findings[0].ref).toEqual({ resourceType: 'deployments', namespace: 'shop', name: 'api' })
+  })
+})
+
+describe('selectorMismatch', () => {
+  it('flags workloads whose selector does not cover the template labels', () => {
+    const deployment = (selector: unknown, labels: Record<string, string>) => ({
+      metadata: { namespace: 'shop', name: 'web' },
+      spec: { selector, template: { metadata: { labels }, spec: { containers: [] } } },
+    })
+    const findings = selectorMismatch([
+      {
+        resourceType: 'deployments',
+        items: [
+          deployment({ matchLabels: { app: 'web' } }, { app: 'web', tier: 'fe' }),
+          deployment({ matchLabels: { app: 'web' } }, { app: 'api' }),
+          deployment({ matchExpressions: [{ key: 'app', operator: 'In', values: ['web'] }] }, { app: 'web' }),
+        ],
+      },
+    ])
+    expect(findings).toHaveLength(1)
+    expect(findings[0].name).toBe('web')
+    expect(findings[0].message).toContain('does not match template labels')
   })
 })
 

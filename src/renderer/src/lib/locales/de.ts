@@ -265,6 +265,10 @@ export const de: Messages = {
         title: 'Fehlende Health-Probes',
         desc: 'Workloads, deren Pod-Template-Container keine Liveness- und/oder Readiness-Probe haben.',
       },
+      'selector-mismatch': {
+        title: 'Selector-Mismatch',
+        desc: 'Workloads, deren spec.selector nicht zu den Labels des eigenen Pod-Templates passt (kann nie ausrollen).',
+      },
     },
   },
   actions: {

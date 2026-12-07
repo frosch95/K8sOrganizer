@@ -279,6 +279,7 @@ export type AnalysisPluginId =
   | 'missing-resource-limits'
   | 'latest-image-tag'
   | 'missing-health-probes'
+  | 'selector-mismatch'
 
 /** One problem found by an analysis plugin. */
 

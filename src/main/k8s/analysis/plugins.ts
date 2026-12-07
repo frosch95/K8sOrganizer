@@ -8,6 +8,7 @@ import {
   missingHealthProbes,
   missingResourceLimits,
   podsInErrorState,
+  selectorMismatch,
   servicesWithoutPods,
   unusedConfigMaps,
   unusedSecrets,
@@ -60,6 +61,16 @@ export const ANALYSIS_PLUGINS: AnalysisPlugin[] = [
     id: 'missing-health-probes',
     analyze: ({ deployments, statefulsets, daemonsets, replicasets }) =>
       missingHealthProbes([
+        { resourceType: 'deployments', items: deployments },
+        { resourceType: 'statefulsets', items: statefulsets },
+        { resourceType: 'daemonsets', items: daemonsets },
+        { resourceType: 'replicasets', items: replicasets },
+      ]),
+  },
+  {
+    id: 'selector-mismatch',
+    analyze: ({ deployments, statefulsets, daemonsets, replicasets }) =>
+      selectorMismatch([
         { resourceType: 'deployments', items: deployments },
         { resourceType: 'statefulsets', items: statefulsets },
         { resourceType: 'daemonsets', items: daemonsets },
