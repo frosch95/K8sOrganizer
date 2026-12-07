@@ -154,6 +154,62 @@ export function missingHealthProbes(workloads: WorkloadList[]): AnalysisFinding[
 }
 
 /**
+ * Whether a label set satisfies a LabelSelector (matchLabels subset plus
+ * In/Exists matchExpressions; NotIn/DoesNotExist are not supported by
+ * workload selectors anyway).
+ */
+export function labelSelectorCovers(selector: unknown, labels: Record<string, string>): boolean {
+  const sel = asObject(selector)
+  const matchLabels = asObject(sel.matchLabels)
+  for (const [k, v] of Object.entries(matchLabels)) {
+    if (typeof v === 'string' && labels[k] !== v) return false
+  }
+  const exprs = Array.isArray(sel.matchExpressions) ? sel.matchExpressions : []
+  for (const e of exprs) {
+    const expr = asObject(e)
+    const key = typeof expr.key === 'string' ? expr.key : ''
+    const op = typeof expr.operator === 'string' ? expr.operator : ''
+    const values = Array.isArray(expr.values) ? expr.values.filter((v) => typeof v === 'string') : []
+    if (op === 'In' && !values.includes(labels[key])) return false
+    if (op === 'Exists' && !(key in labels)) return false
+  }
+  return true
+}
+
+/**
+ * Workloads whose spec.selector does not match the labels of their own pod
+ * template — such a workload can never roll out its pods (kube-linter:
+ * mismatching-selector).
+ */
+export function selectorMismatch(workloads: WorkloadList[]): AnalysisFinding[] {
+  const findings: AnalysisFinding[] = []
+  for (const { resourceType, items } of workloads) {
+    for (const workload of items) {
+      const meta = metaOf(workload)
+      if (!meta.name || !meta.namespace) continue
+      const spec = specOf(workload)
+      const selector = spec.selector
+      if (!selector || typeof selector !== 'object' || Array.isArray(selector)) continue
+      const templateMeta = asObject(templateOf(workload).metadata)
+      const templateLabels = asObject(templateMeta.labels)
+      const stringLabels: Record<string, string> = {}
+      for (const [k, v] of Object.entries(templateLabels)) {
+        if (typeof v === 'string') stringLabels[k] = v
+      }
+      if (!labelSelectorCovers(selector, stringLabels)) {
+        findings.push({
+          namespace: meta.namespace,
+          name: meta.name,
+          message: `Selector ${JSON.stringify(selector)} does not match template labels ${JSON.stringify(stringLabels)}`,
+          ref: ref(resourceType, meta),
+        })
+      }
+    }
+  }
+  return findings
+}
+
+/**
  * Pods using an unpinned image: no tag at all (implicitly latest) or the
  * mutable `latest` tag. One finding per pod, listing the images.
  */

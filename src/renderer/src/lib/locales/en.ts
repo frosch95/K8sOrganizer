@@ -258,6 +258,10 @@ export const en = {
         title: 'Missing health probes',
         desc: 'Workloads whose pod template containers have no liveness and/or readiness probe.',
       },
+      'selector-mismatch': {
+        title: 'Selector mismatch',
+        desc: 'Workloads whose spec.selector does not match their own pod template labels (can never roll out).',
+      },
     },
   },
   actions: {
