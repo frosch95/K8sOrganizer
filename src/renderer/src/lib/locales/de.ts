@@ -297,6 +297,10 @@ export const de: Messages = {
         title: 'Fehlende PodDisruptionBudgets',
         desc: 'Multi-Replica-Workloads ohne PDB, die die Pod-Template-Labels abdeckt (Drain-Risiko).',
       },
+      'jobs-without-ttl': {
+        title: 'Jobs ohne TTL',
+        desc: 'Jobs ohne ttlSecondsAfterFinished — abgeschlossene Job-Objekte häufen sich im Cluster.',
+      },
     },
   },
   actions: {

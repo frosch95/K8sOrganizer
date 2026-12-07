@@ -287,6 +287,7 @@ export type AnalysisPluginId =
   | 'nodes-not-ready'
   | 'single-replica'
   | 'missing-pdb'
+  | 'jobs-without-ttl'
 
 /** One problem found by an analysis plugin. */
 
