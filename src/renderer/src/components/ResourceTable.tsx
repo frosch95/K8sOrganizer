@@ -1,5 +1,5 @@
 import { isCrKey } from '@shared/cr'
-import type { ResourceQuery } from '@shared/ipc'
+import type { NamespaceContentCount, ResourceQuery } from '@shared/ipc'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   ArrowDown,
@@ -31,6 +31,7 @@ import type { TableViewState } from '../lib/settings'
 import { useT } from '../store/i18n'
 import { tabKey, useUiStore } from '../store/ui'
 import { BulkStatus } from './BulkStatus'
+import { NamespaceContentList } from './NamespaceContentList'
 import { ResourceActions } from './ResourceActions'
 import { Badge } from './ui/badge'
 import { Button } from './ui/button'
@@ -264,6 +265,35 @@ export function ResourceTable() {
     })
 
   const selectedItems = filtered.filter((item) => selected.has(rowKey(item)))
+
+  // Bulk delete of namespaces: object counts per kind for each selected
+  // namespace, shown in the confirmation dialog (kinds without objects are
+  // omitted server-side).
+  const isNamespaceView = selectedResourceType === 'namespaces'
+  const bulkNamespaces = useMemo(
+    () =>
+      [
+        ...new Set(
+          filtered
+            .filter((item) => selected.has(rowKey(item)))
+            .map((item) => item.metadata?.name ?? '')
+            .filter(Boolean),
+        ),
+      ].sort(),
+    [filtered, selected, rowKey],
+  )
+  const { data: bulkNamespaceContents } = useQuery({
+    queryKey: ['namespace-contents-bulk', contextName, bulkNamespaces],
+    queryFn: async (): Promise<Record<string, NamespaceContentCount[]>> => {
+      const entries = await Promise.all(
+        bulkNamespaces.map(
+          async (ns) => [ns, await window.k8sorganizer.listNamespaceContents(ns)] as const,
+        ),
+      )
+      return Object.fromEntries(entries)
+    },
+    enabled: bulkDeleteOpen && isNamespaceView && bulkNamespaces.length > 0,
+  })
 
   const bulk = useBulkOperation<K8sObject>(rowKey, async () => {
     await queryClient.invalidateQueries({ queryKey: ['resources'] })
@@ -641,6 +671,21 @@ export function ResourceTable() {
                 </div>
               ))}
             </div>
+            {isNamespaceView && bulkNamespaceContents && (
+              <div className="mt-3">
+                <p className="text-xs text-ink-2">{t('detail.deleteNamespaceContents')}</p>
+                {bulkNamespaces.map((ns) => {
+                  const counts = bulkNamespaceContents[ns] ?? []
+                  if (counts.length === 0) return null
+                  return (
+                    <div key={ns} className="mt-1">
+                      <p className="text-[11px] font-medium text-ink">{ns}</p>
+                      <NamespaceContentList contents={counts} />
+                    </div>
+                  )
+                })}
+              </div>
+            )}
             <div className="mt-4 flex justify-end gap-2">
               <Button variant="secondary" size="sm" onClick={() => setBulkDeleteOpen(false)}>
                 {t('common.cancel')}

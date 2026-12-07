@@ -138,6 +138,8 @@ export const de: Messages = {
     deleteTitle: '{name} löschen?',
     deleteDesc: 'Dies löscht die Ressource im Cluster und kann nicht rückgängig gemacht werden.',
     deleteConfirm: 'Löschen',
+    deleteNamespaceContents: 'Der Namespace enthält noch folgende Objekte:',
+    deleteNamespaceContentCount: '{count} Objekte',
     eventsEmptyTitle: 'Ereignisse',
     eventsEmptyDesc: 'Wähle eine Ressource, um ihre Ereignisse zu sehen.',
   },

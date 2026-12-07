@@ -18,10 +18,11 @@ import {
   VersionApi,
 } from '@kubernetes/client-node'
 import { PortForward } from '@kubernetes/client-node/dist/portforward.js'
-import { isCrKey, parseCrKey } from '@shared/cr'
+import { formatCrKey, isCrKey, parseCrKey } from '@shared/cr'
 import type {
   ConnectionInfo,
   KubeContextInfo,
+  NamespaceContentCount,
   PortForwardInfo,
   ResourcePatch,
   ResourceQuery,
@@ -418,6 +419,55 @@ export class K8sClientManager {
       .map((ns) => ns.metadata?.name ?? '')
       .filter(Boolean)
       .sort()
+  }
+
+  /**
+   * Object counts per kind inside a namespace, for the delete confirmation.
+   * Kinds without any objects are omitted; types the user may not list
+   * (RBAC) are skipped.
+   */
+  async countNamespaceContents(namespace: string): Promise<NamespaceContentCount[]> {
+    const counts: NamespaceContentCount[] = []
+    const collect = async (resourceType: string, kind: string) => {
+      try {
+        const list = await this.fetchList({ resourceType: resourceType as ResourceType, namespace })
+        if (list.items.length > 0) counts.push({ kind, resourceType, count: list.items.length })
+      } catch (err) {
+        if (!isAccessDenied(err)) throw err
+      }
+    }
+    const customResources = (async () => {
+      let crds: unknown[]
+      try {
+        crds = await this.listResources({ resourceType: 'customresourcedefinitions' })
+      } catch (err) {
+        if (isAccessDenied(err)) return
+        throw err
+      }
+      interface CrdSpec {
+        scope?: string
+        group?: string
+        names?: { plural?: string; kind?: string }
+        versions?: { name?: string; storage?: boolean }[]
+      }
+      await Promise.all(
+        crds.map(async (crd) => {
+          const spec = (crd as { spec?: CrdSpec }).spec
+          if (!spec?.scope || spec.scope !== 'Namespaced') return
+          const version =
+            spec.versions?.find((v) => v.storage)?.name ?? spec.versions?.[0]?.name
+          if (!version || !spec.group || !spec.names?.plural || !spec.names?.kind) return
+          await collect(formatCrKey(spec.group, version, spec.names.plural), spec.names.kind)
+        }),
+      )
+    })()
+    await Promise.all([
+      ...NAMESPACED_RESOURCE_TYPES.map((resourceType) =>
+        collect(resourceType, RESOURCE_TYPE_TO_KIND[resourceType]),
+      ),
+      customResources,
+    ])
+    return counts.sort((a, b) => a.kind.localeCompare(b.kind))
   }
 
   async listResources(query: ResourceQuery): Promise<unknown[]> {
@@ -1582,6 +1632,32 @@ export class K8sClientManager {
     })
   }
 }
+
+/** Built-in resource types that live inside a namespace. */
+const NAMESPACED_RESOURCE_TYPES: ResourceType[] = [
+  'pods',
+  'services',
+  'configmaps',
+  'secrets',
+  'persistentvolumeclaims',
+  'deployments',
+  'replicasets',
+  'daemonsets',
+  'statefulsets',
+  'jobs',
+  'cronjobs',
+  'replicationcontrollers',
+  'ingresses',
+  'networkpolicies',
+  'endpoints',
+  'serviceaccounts',
+  'resourcequotas',
+  'limitranges',
+  'roles',
+  'rolebindings',
+  'horizontalpodautoscalers',
+  'poddisruptionbudgets',
+]
 
 /** Built-in kinds (lowercase) that are not namespaced. */
 const CLUSTER_SCOPED_KINDS = [
