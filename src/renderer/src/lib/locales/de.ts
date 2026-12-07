@@ -317,6 +317,10 @@ export const de: Messages = {
         title: 'Ablaufende TLS-Zertifikate',
         desc: 'Secrets vom Typ kubernetes.io/tls, deren Zertifikat abgelaufen ist oder innerhalb von 30 Tagen abläuft.',
       },
+      'warning-events': {
+        title: 'Warning-Events',
+        desc: 'Warning-Events mit Fehler-Reasons (FailedScheduling, BackOff, ...) — sie erklären, warum Ressourcen hängen.',
+      },
     },
   },
   actions: {

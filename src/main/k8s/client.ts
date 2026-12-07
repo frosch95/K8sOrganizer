@@ -549,6 +549,16 @@ export class K8sClientManager {
     return res.items ?? []
   }
 
+  /** All events in the cluster, newest first (input for the analysis). */
+  async listAllEvents(): Promise<unknown[]> {
+    const res = await this.requireCore().listEventForAllNamespaces()
+    const timeOf = (e: unknown) => {
+      const ev = e as { lastTimestamp?: string; eventTime?: string }
+      return new Date(ev.lastTimestamp ?? ev.eventTime ?? 0).getTime()
+    }
+    return (res.items ?? []).sort((a, b) => timeOf(b) - timeOf(a))
+  }
+
   /**
    * Installed CRDs for the sidebar's custom-resource entries. Listing CRDs
    * needs cluster-wide read access, which many users don't have (e.g. Azure
