@@ -15,6 +15,7 @@ import {
   Search,
   Server,
   Shield,
+  Stethoscope,
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { FlatKey } from '../lib/i18n'
@@ -295,6 +296,7 @@ export function Sidebar({ contexts }: { contexts: KubeContextInfo[] }) {
       if (key !== null) toggleGroup(key)
       else if (entry.kind === 'type') setSelectedResourceType(entry.type)
       else if (entry.kind === 'cr') setSelectedResourceType(entry.key as ResourceType)
+      else if (entry.kind === 'analysis') setView('analysis')
       else setView('helm')
       focusEntry(idx)
     }
@@ -527,6 +529,31 @@ export function Sidebar({ contexts }: { contexts: KubeContextInfo[] }) {
                   </div>
                 )
               })}
+            </div>
+          )}
+          {connection && (
+            <div className="mt-3">
+              <p className="px-2 py-1 text-[11px] font-semibold uppercase tracking-wider text-ink-2">
+                {t('sidebar.maintenance')}
+              </p>
+              <div className="ml-3 border-l border-line pl-1">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  ref={(el) => setEntryRef(entryIndex('analysis'), el)}
+                  tabIndex={cursor === entryIndex('analysis') ? 0 : -1}
+                  onClick={() => {
+                    updateCursor(entryIndex('analysis'))
+                    setView('analysis')
+                  }}
+                  className={`w-full justify-start gap-2 pl-3 ${view === 'analysis' ? 'bg-active text-ink active-bar' : ''} ${cursor === entryIndex('analysis') && view !== 'analysis' ? 'bg-hover cursor-ring' : ''}`}
+                >
+                  <Stethoscope
+                    className={`h-3.5 w-3.5 shrink-0 ${view === 'analysis' ? 'text-accent' : 'text-ink-3'}`}
+                  />
+                  <span className="truncate">{t('sidebar.analysis')}</span>
+                </Button>
+              </div>
             </div>
           )}
           {connection && filtering && filteredGroups.length === 0 && filteredCrs.length === 0 && (
