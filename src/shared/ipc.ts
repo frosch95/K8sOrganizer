@@ -294,6 +294,9 @@ export type AnalysisPluginId =
   | 'tls-cert-expiring'
   | 'warning-events'
 
+/** Severity of an analysis: 1 = harmless, 5 = critical. */
+export type AnalysisSeverity = 1 | 2 | 3 | 4 | 5
+
 /** One problem found by an analysis plugin. */
 
 export interface AnalysisFinding {
@@ -309,6 +312,8 @@ export interface AnalysisFinding {
 
 export interface AnalysisPluginResult {
   pluginId: AnalysisPluginId
+  /** Severity of this analysis (1 = harmless, 5 = critical); set by the plugin. */
+  severity: AnalysisSeverity
   findings: AnalysisFinding[]
 }
 

@@ -102,6 +102,7 @@ export class AnalysisRunner {
     const start = Date.now()
     const results = ANALYSIS_PLUGINS.map((plugin) => ({
       pluginId: plugin.id,
+      severity: plugin.severity,
       findings: plugin.analyze(input),
     }))
     const run: AnalysisRun = {
