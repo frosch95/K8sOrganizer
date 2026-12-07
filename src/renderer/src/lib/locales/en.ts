@@ -266,6 +266,10 @@ export const en = {
         title: 'Service targetPort without containerPort',
         desc: 'Service ports whose targetPort (numeric or named) no selected pod exposes.',
       },
+      'unused-serviceaccounts': {
+        title: 'Unused ServiceAccounts',
+        desc: 'ServiceAccounts not referenced by any pod in the same namespace.',
+      },
     },
   },
   actions: {

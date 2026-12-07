@@ -13,6 +13,7 @@ import {
   servicesWithoutPods,
   unusedConfigMaps,
   unusedSecrets,
+  unusedServiceAccounts,
 } from './rules'
 
 /**
@@ -81,5 +82,9 @@ export const ANALYSIS_PLUGINS: AnalysisPlugin[] = [
   {
     id: 'service-targetport-mismatch',
     analyze: ({ services, pods }) => serviceTargetPortMismatch(services, pods),
+  },
+  {
+    id: 'unused-serviceaccounts',
+    analyze: ({ serviceaccounts, pods }) => unusedServiceAccounts(serviceaccounts, pods),
   },
 ]

@@ -14,6 +14,7 @@ import {
   servicesWithoutPods,
   unusedConfigMaps,
   unusedSecrets,
+  unusedServiceAccounts,
 } from './rules'
 
 const pod = (namespace: string, name: string, labels: Record<string, string>, spec = {}) => ({
@@ -358,6 +359,28 @@ describe('serviceTargetPortMismatch', () => {
       spec: { selector: { app: 'ghost' }, ports: [{ port: 80, targetPort: 9999 }] },
     }
     expect(serviceTargetPortMismatch([svc], [])).toEqual([])
+  })
+})
+
+describe('unusedServiceAccounts', () => {
+  it('flags SAs no pod uses; pods without explicit SA count as using "default"', () => {
+    const findings = unusedServiceAccounts(
+      [
+        { metadata: { namespace: 'shop', name: 'default' } },
+        { metadata: { namespace: 'shop', name: 'builder' } },
+        { metadata: { namespace: 'shop', name: 'used-sa' } },
+      ],
+      [
+        pod('shop', 'p1', {}),
+        pod('shop', 'p2', {}, { serviceAccountName: 'used-sa' }),
+      ],
+    )
+    expect(findings.map((f) => f.name)).toEqual(['builder'])
+    expect(findings[0].ref).toEqual({
+      resourceType: 'serviceaccounts',
+      namespace: 'shop',
+      name: 'builder',
+    })
   })
 })
 
