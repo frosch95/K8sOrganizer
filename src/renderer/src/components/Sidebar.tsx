@@ -33,6 +33,15 @@ export const RESOURCE_GROUPS: {
   types: { type: ResourceType; label: string }[]
 }[] = [
   {
+    label: 'Cluster',
+    icon: Server,
+    types: [
+      { type: 'nodes', label: 'Nodes' },
+      { type: 'namespaces', label: 'Namespaces' },
+      { type: 'certificatesigningrequests', label: 'CSRs' },
+    ],
+  },
+  {
     label: 'Workloads',
     icon: Boxes,
     types: [
@@ -74,15 +83,6 @@ export const RESOURCE_GROUPS: {
       { type: 'storageclasses', label: 'StorageClasses' },
       { type: 'persistentvolumeclaims', label: 'PVCs' },
       { type: 'persistentvolumes', label: 'PersistentVolumes' },
-    ],
-  },
-  {
-    label: 'Cluster',
-    icon: Server,
-    types: [
-      { type: 'nodes', label: 'Nodes' },
-      { type: 'namespaces', label: 'Namespaces' },
-      { type: 'certificatesigningrequests', label: 'CSRs' },
     ],
   },
   {
