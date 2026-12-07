@@ -262,6 +262,10 @@ export const en = {
         title: 'Selector mismatch',
         desc: 'Workloads whose spec.selector does not match their own pod template labels (can never roll out).',
       },
+      'service-targetport-mismatch': {
+        title: 'Service targetPort without containerPort',
+        desc: 'Service ports whose targetPort (numeric or named) no selected pod exposes.',
+      },
     },
   },
   actions: {

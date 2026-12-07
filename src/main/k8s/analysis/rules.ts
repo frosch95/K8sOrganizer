@@ -154,6 +154,69 @@ export function missingHealthProbes(workloads: WorkloadList[]): AnalysisFinding[
 }
 
 /**
+ * Services whose targetPort (numeric or named) matches no containerPort of
+ * any pod selected by the service. Services without matching pods are
+ * skipped (covered by services-without-pods).
+ */
+export function serviceTargetPortMismatch(
+  services: unknown[],
+  pods: unknown[],
+): AnalysisFinding[] {
+  const podsByNamespace = new Map<string, { labels: Record<string, string>; pod: unknown }[]>()
+  for (const pod of pods) {
+    const meta = metaOf(pod)
+    if (!meta.name || !meta.namespace) continue
+    const list = podsByNamespace.get(meta.namespace) ?? []
+    list.push({ labels: meta.labels, pod })
+    podsByNamespace.set(meta.namespace, list)
+  }
+  const findings: AnalysisFinding[] = []
+  for (const service of services) {
+    const meta = metaOf(service)
+    if (!meta.name || !meta.namespace || meta.type === 'ExternalName') continue
+    const spec = specOf(service)
+    const selector = spec.selector
+    if (!selector || typeof selector !== 'object' || Object.keys(selector).length === 0) continue
+    const candidates = (podsByNamespace.get(meta.namespace) ?? []).filter((p) =>
+      selectorMatches(p.labels, selector),
+    )
+    if (candidates.length === 0) continue
+    const portNumbers = new Set<number>()
+    const portNames = new Set<string>()
+    for (const c of candidates) {
+      for (const container of allContainersOf(c.pod)) {
+        const ports = Array.isArray(container.ports) ? container.ports : []
+        for (const p of ports) {
+          const po = asObject(p)
+          if (typeof po.containerPort === 'number') portNumbers.add(po.containerPort)
+          if (typeof po.name === 'string' && po.name) portNames.add(po.name)
+        }
+      }
+    }
+    const bad: string[] = []
+    const ports = Array.isArray(spec.ports) ? spec.ports : []
+    for (const p of ports) {
+      const po = asObject(p)
+      const target = po.targetPort === undefined ? po.port : po.targetPort
+      if (typeof target === 'number' && !portNumbers.has(target)) {
+        bad.push(`port ${po.port} -> targetPort ${target} (no such containerPort)`)
+      } else if (typeof target === 'string' && !portNames.has(target)) {
+        bad.push(`port ${po.port} -> targetPort "${target}" (no container port with that name)`)
+      }
+    }
+    if (bad.length > 0) {
+      findings.push({
+        namespace: meta.namespace,
+        name: meta.name,
+        message: bad.join('; '),
+        ref: ref('services', meta),
+      })
+    }
+  }
+  return findings
+}
+
+/**
  * Whether a label set satisfies a LabelSelector (matchLabels subset plus
  * In/Exists matchExpressions; NotIn/DoesNotExist are not supported by
  * workload selectors anyway).
