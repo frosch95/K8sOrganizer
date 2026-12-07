@@ -1,4 +1,9 @@
-import type { AnalysisFinding, AnalysisRunSummary } from '@shared/ipc'
+import type {
+  AnalysisFinding,
+  AnalysisPluginResult,
+  AnalysisRunSummary,
+  AnalysisSeverity,
+} from '@shared/ipc'
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
@@ -6,7 +11,11 @@ import { History, Inbox, Play, Trash2 } from 'lucide-react'
 
 import { useEffect, useState } from 'react'
 
-import { ANALYSIS_DISPLAY_PLUGINS, displayPluginFor } from '../lib/analysis-plugins'
+import { displayPluginFor } from '../lib/analysis-plugins'
+
+import { clampSeverity, splitResultsByFindings } from '../lib/analysis-results'
+
+import type { FlatKey } from '../lib/i18n'
 
 import { useT } from '../store/i18n'
 
@@ -30,6 +39,81 @@ import { LoadingState } from './ui/loading'
 export function formatDuration(ms: number): string {
   if (ms < 1000) return `${Math.round(ms)} ms`
   return `${(ms / 1000).toFixed(1)} s`
+}
+
+/** Badge color per severity: 5 critical (red) down to 1 harmless (green). */
+const SEVERITY_VARIANT: Record<AnalysisSeverity, 'ok' | 'warn' | 'error' | 'info' | 'neutral'> = {
+  1: 'ok',
+  2: 'neutral',
+  3: 'info',
+  4: 'warn',
+  5: 'error',
+}
+
+/** One plugin's result section: heading with severity label + count, description, findings table. */
+function PluginSection({
+  result,
+  t,
+  onOpenFinding,
+}: {
+  result: AnalysisPluginResult
+  t: ReturnType<typeof useT>
+  onOpenFinding: (finding: AnalysisFinding) => void
+}) {
+  const plugin = displayPluginFor(result.pluginId)
+  const severity = clampSeverity(result.severity)
+  return (
+    <section>
+      <div className="mb-2 flex items-baseline gap-2">
+        <h3 className="text-[13px] font-semibold text-ink">
+          {plugin ? t(plugin.titleKey) : result.pluginId}
+        </h3>
+        <Badge variant={SEVERITY_VARIANT[severity]}>
+          {t(`analysis.severity.${severity}` as FlatKey)}
+        </Badge>
+        <Badge variant={result.findings.length > 0 ? 'warn' : 'ok'}>
+          {t('analysis.findingsCount', { count: result.findings.length })}
+        </Badge>
+      </div>
+      {plugin && <p className="mb-2 text-xs text-ink-2">{t(plugin.descriptionKey)}</p>}
+      {result.findings.length === 0 ? (
+        <p className="rounded-md border border-line px-3 py-2 text-xs text-ink-2">
+          {t('analysis.noFindings')}
+        </p>
+      ) : plugin ? (
+        plugin.render(result, { t, onOpenFinding })
+      ) : (
+        <p className="text-xs text-ink-2">
+          {t('analysis.findingsCount', { count: result.findings.length })}
+        </p>
+      )}
+    </section>
+  )
+}
+
+/** A headed group of plugin sections (findings first, then clean). */
+function ResultSection({
+  title,
+  results,
+  t,
+  onOpenFinding,
+}: {
+  title: string
+  results: AnalysisPluginResult[]
+  t: ReturnType<typeof useT>
+  onOpenFinding: (finding: AnalysisFinding) => void
+}) {
+  if (results.length === 0) return null
+  return (
+    <div className="flex flex-col gap-4">
+      <h3 className="border-b border-line pb-1 text-[11px] font-semibold uppercase tracking-wider text-ink-2">
+        {title}
+      </h3>
+      {results.map((result) => (
+        <PluginSection key={result.pluginId} result={result} t={t} onOpenFinding={onOpenFinding} />
+      ))}
+    </div>
+  )
 }
 
 /**
@@ -187,42 +271,27 @@ export function AnalysisPage() {
             />
           ) : (
             <div className="flex flex-col gap-6 p-4">
-              {ANALYSIS_DISPLAY_PLUGINS.map((plugin) => {
-                const result = run.results.find((r) => r.pluginId === plugin.id) ?? {
-                  pluginId: plugin.id,
-                  severity: 3,
-                  findings: [],
-                }
+              {/* Two sections: analyses with findings first, then without;
+                  each sorted by descending severity (5 critical first). */}
+              {(() => {
+                const { withFindings, withoutFindings } = splitResultsByFindings(run.results)
                 return (
-                  <section key={plugin.id}>
-                    <div className="mb-2 flex items-baseline gap-2">
-                      <h3 className="text-[13px] font-semibold text-ink">{t(plugin.titleKey)}</h3>
-                      <Badge variant={result.findings.length > 0 ? 'warn' : 'ok'}>
-                        {t('analysis.findingsCount', { count: result.findings.length })}
-                      </Badge>
-                    </div>
-                    <p className="mb-2 text-xs text-ink-2">{t(plugin.descriptionKey)}</p>
-                    {result.findings.length === 0 ? (
-                      <p className="rounded-md border border-line px-3 py-2 text-xs text-ink-2">
-                        {t('analysis.noFindings')}
-                      </p>
-                    ) : (
-                      plugin.render(result, { t, onOpenFinding: openFinding })
-                    )}
-                  </section>
+                  <>
+                    <ResultSection
+                      title={t('analysis.sectionWithFindings', { count: withFindings.length })}
+                      results={withFindings}
+                      t={t}
+                      onOpenFinding={openFinding}
+                    />
+                    <ResultSection
+                      title={t('analysis.sectionWithoutFindings', { count: withoutFindings.length })}
+                      results={withoutFindings}
+                      t={t}
+                      onOpenFinding={openFinding}
+                    />
+                  </>
                 )
-              })}
-              {/* Results of plugins without a display component still show up. */}
-              {run.results
-                .filter((r) => !displayPluginFor(r.pluginId))
-                .map((r) => (
-                  <section key={r.pluginId}>
-                    <h3 className="mb-2 text-[13px] font-semibold text-ink">{r.pluginId}</h3>
-                    <p className="text-xs text-ink-2">
-                      {t('analysis.findingsCount', { count: r.findings.length })}
-                    </p>
-                  </section>
-                ))}
+              })()}
             </div>
           )}
         </div>
