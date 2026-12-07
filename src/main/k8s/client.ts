@@ -538,6 +538,18 @@ export class K8sClientManager {
   }
 
   /**
+   * Full objects of all secrets of type kubernetes.io/tls (field selector on
+   * type), used by the analysis to check certificate expiry. Unlike the
+   * metadata-only secret lists, these carry data['tls.crt'].
+   */
+  async listTlsSecrets(): Promise<unknown[]> {
+    const res = await this.requireCore().listSecretForAllNamespaces({
+      fieldSelector: 'type=kubernetes.io/tls',
+    })
+    return res.items ?? []
+  }
+
+  /**
    * Installed CRDs for the sidebar's custom-resource entries. Listing CRDs
    * needs cluster-wide read access, which many users don't have (e.g. Azure
    * RBAC limited to namespaces); then there are simply no entries to show.

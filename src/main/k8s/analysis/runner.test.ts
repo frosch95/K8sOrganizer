@@ -55,6 +55,7 @@ const lists: Record<string, unknown[]> = {
 const fakeCluster = (connected = true): AnalysisClusterAccess => ({
   getConnection: () => (connected ? connection : null),
   listResources: (query: ResourceQuery) => Promise.resolve(lists[query.resourceType] ?? []),
+  listTlsSecrets: () => Promise.resolve([]),
 })
 
 beforeEach(() => {

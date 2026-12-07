@@ -1,3 +1,5 @@
+import { X509Certificate } from 'node:crypto'
+
 import type { AnalysisFinding, ResourceType } from '@shared/ipc'
 
 /**
@@ -24,6 +26,8 @@ export interface AnalysisInput {
   jobs: unknown[]
   roles: unknown[]
   clusterroles: unknown[]
+  /** Full TLS secrets (type kubernetes.io/tls), for certificate expiry. */
+  tlsSecrets: unknown[]
 }
 
 interface Meta {
@@ -490,6 +494,51 @@ export function insecurePodSpec(pods: unknown[]): AnalysisFinding[] {
         name: meta.name,
         message: issues.join('; '),
         ref: ref('pods', meta),
+      })
+    }
+  }
+  return findings
+}
+
+/** Certificates expiring within this window (or already expired) are flagged. */
+const TLS_EXPIRY_WARNING_MS = 30 * 24 * 60 * 60 * 1000
+
+/**
+ * TLS secrets (kubernetes.io/tls) whose certificate is expired or expires
+ * within the warning window. Parses data['tls.crt'] via node:crypto.
+ */
+export function tlsCertsExpiring(tlsSecrets: unknown[], now = Date.now()): AnalysisFinding[] {
+  const findings: AnalysisFinding[] = []
+  for (const secret of tlsSecrets) {
+    const meta = metaOf(secret)
+    if (!meta.name || !meta.namespace) continue
+    const data = asObject(asObject(secret).data)
+    const crt = typeof data['tls.crt'] === 'string' ? data['tls.crt'] : undefined
+    if (!crt) continue
+    let validTo: Date | null = null
+    try {
+      const pem = Buffer.from(crt, 'base64').toString('utf8')
+      validTo = new X509Certificate(pem).validToDate
+    } catch {
+      findings.push({
+        namespace: meta.namespace,
+        name: meta.name,
+        message: 'tls.crt could not be parsed as a certificate',
+        ref: ref('secrets', meta),
+      })
+      continue
+    }
+    if (Number.isNaN(validTo.getTime())) continue
+    const msLeft = validTo.getTime() - now
+    if (msLeft <= TLS_EXPIRY_WARNING_MS) {
+      findings.push({
+        namespace: meta.namespace,
+        name: meta.name,
+        message:
+          msLeft <= 0
+            ? `Certificate expired on ${validTo.toISOString().slice(0, 10)}`
+            : `Certificate expires on ${validTo.toISOString().slice(0, 10)} (in ${Math.ceil(msLeft / 86_400_000)}d)`,
+        ref: ref('secrets', meta),
       })
     }
   }

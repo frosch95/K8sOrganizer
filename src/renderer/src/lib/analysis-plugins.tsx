@@ -94,6 +94,7 @@ const PLUGIN_ORDER: AnalysisPluginId[] = [
   'ingress-without-tls',
   'insecure-pod-spec',
   'rbac-wildcard',
+  'tls-cert-expiring',
 ]
 
 export const ANALYSIS_DISPLAY_PLUGINS: AnalysisDisplayPlugin[] = PLUGIN_ORDER.map((id) => ({

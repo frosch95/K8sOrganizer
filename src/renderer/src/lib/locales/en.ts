@@ -306,6 +306,10 @@ export const en = {
         title: 'RBAC wildcards',
         desc: 'Roles/ClusterRoles with wildcard apiGroups, resources or verbs — over-privileged access.',
       },
+      'tls-cert-expiring': {
+        title: 'TLS certificates expiring',
+        desc: 'Secrets of type kubernetes.io/tls whose certificate is expired or expires within 30 days.',
+      },
     },
   },
   actions: {

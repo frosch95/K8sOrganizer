@@ -12,6 +12,8 @@ import type { AnalysisRunStore } from './store'
 export interface AnalysisClusterAccess {
   getConnection: () => ConnectionInfo | null
   listResources: (query: ResourceQuery) => Promise<unknown[]>
+  /** Full objects of all TLS secrets (type kubernetes.io/tls), for cert expiry. */
+  listTlsSecrets: () => Promise<unknown[]>
 }
 
 /**
@@ -49,6 +51,7 @@ export class AnalysisRunner {
       jobs,
       roles,
       clusterroles,
+      tlsSecrets,
     ] = await Promise.all([
       this.cluster.listResources({ resourceType: 'pods' }),
       this.cluster.listResources({ resourceType: 'services' }),
@@ -67,6 +70,7 @@ export class AnalysisRunner {
       this.cluster.listResources({ resourceType: 'jobs' }),
       this.cluster.listResources({ resourceType: 'roles' }),
       this.cluster.listResources({ resourceType: 'clusterroles' }),
+      this.cluster.listTlsSecrets(),
     ])
     const input: AnalysisInput = {
       pods,
@@ -86,6 +90,7 @@ export class AnalysisRunner {
       jobs,
       roles,
       clusterroles,
+      tlsSecrets,
     }
 
     const startedAt = new Date().toISOString()
