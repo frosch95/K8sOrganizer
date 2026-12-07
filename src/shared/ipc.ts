@@ -283,6 +283,7 @@ export type AnalysisPluginId =
   | 'service-targetport-mismatch'
   | 'unused-serviceaccounts'
   | 'pvc-not-bound'
+  | 'unused-pvcs'
 
 /** One problem found by an analysis plugin. */
 

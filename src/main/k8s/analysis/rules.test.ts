@@ -14,6 +14,7 @@ import {
   serviceTargetPortMismatch,
   servicesWithoutPods,
   unusedConfigMaps,
+  unusedPvcs,
   unusedSecrets,
   unusedServiceAccounts,
 } from './rules'
@@ -404,6 +405,20 @@ describe('pvcNotBound', () => {
       name: 'pv-broken',
       ref: { resourceType: 'persistentvolumes', name: 'pv-broken' },
     })
+  })
+})
+
+describe('unusedPvcs', () => {
+  it('flags PVCs no pod mounts', () => {
+    const findings = unusedPvcs(
+      [
+        { metadata: { namespace: 'shop', name: 'used-data' } },
+        { metadata: { namespace: 'shop', name: 'orphan-data' } },
+      ],
+      [pod('shop', 'p1', {}, { volumes: [{ name: 'v', persistentVolumeClaim: { claimName: 'used-data' } }] })],
+    )
+    expect(findings.map((f) => f.name)).toEqual(['orphan-data'])
+    expect(findings[0].ref.resourceType).toBe('persistentvolumeclaims')
   })
 })
 

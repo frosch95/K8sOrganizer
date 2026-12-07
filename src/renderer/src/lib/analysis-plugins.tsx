@@ -86,6 +86,7 @@ const PLUGIN_ORDER: AnalysisPluginId[] = [
   'service-targetport-mismatch',
   'unused-serviceaccounts',
   'pvc-not-bound',
+  'unused-pvcs',
 ]
 
 export const ANALYSIS_DISPLAY_PLUGINS: AnalysisDisplayPlugin[] = PLUGIN_ORDER.map((id) => ({

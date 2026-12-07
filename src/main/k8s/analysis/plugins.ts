@@ -13,6 +13,7 @@ import {
   serviceTargetPortMismatch,
   servicesWithoutPods,
   unusedConfigMaps,
+  unusedPvcs,
   unusedSecrets,
   unusedServiceAccounts,
 } from './rules'
@@ -92,5 +93,9 @@ export const ANALYSIS_PLUGINS: AnalysisPlugin[] = [
     id: 'pvc-not-bound',
     analyze: ({ persistentvolumeclaims, persistentvolumes }) =>
       pvcNotBound(persistentvolumeclaims, persistentvolumes),
+  },
+  {
+    id: 'unused-pvcs',
+    analyze: ({ persistentvolumeclaims, pods }) => unusedPvcs(persistentvolumeclaims, pods),
   },
 ]
