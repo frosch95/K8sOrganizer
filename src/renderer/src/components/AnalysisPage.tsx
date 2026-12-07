@@ -7,7 +7,7 @@ import type {
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
-import { ExternalLink, History, Inbox, Play, Trash2 } from 'lucide-react'
+import { ChevronDown, ChevronRight, ExternalLink, History, Inbox, Play, Trash2 } from 'lucide-react'
 
 import { useEffect, useState } from 'react'
 
@@ -50,7 +50,11 @@ const SEVERITY_VARIANT: Record<AnalysisSeverity, 'ok' | 'warn' | 'error' | 'info
   5: 'error',
 }
 
-/** One plugin's result section: heading with severity label + count, description, findings table. */
+/**
+ * One plugin's result section: a collapsible header (title, severity label,
+ * count) and the body (description, docs link, findings table). Collapsed by
+ * default so the list of analyses stays scannable.
+ */
 function PluginSection({
   result,
   t,
@@ -60,6 +64,7 @@ function PluginSection({
   t: ReturnType<typeof useT>
   onOpenFinding: (finding: AnalysisFinding) => void
 }) {
+  const [open, setOpen] = useState(false)
   const plugin = displayPluginFor(result.pluginId)
   const severity = clampSeverity(result.severity)
   // Analyses without findings are grayed out to stand apart from the ones with findings.
@@ -68,7 +73,17 @@ function PluginSection({
     <section
       className={`border-b border-line pb-8 last:border-b-0 ${clean ? 'opacity-50' : ''}`}
     >
-      <div className="mb-2 flex items-baseline gap-2">
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        aria-expanded={open}
+        className="flex w-full cursor-pointer items-baseline gap-2 text-left"
+      >
+        {open ? (
+          <ChevronDown className="h-3.5 w-3.5 shrink-0 self-center text-ink-3" />
+        ) : (
+          <ChevronRight className="h-3.5 w-3.5 shrink-0 self-center text-ink-3" />
+        )}
         <h3 className="text-[13px] font-semibold text-ink">
           {plugin ? t(plugin.titleKey) : result.pluginId}
         </h3>
@@ -78,29 +93,33 @@ function PluginSection({
         <Badge variant={clean ? 'neutral' : 'warn'}>
           {t('analysis.findingsCount', { count: result.findings.length })}
         </Badge>
-      </div>
-      {plugin && <p className="mb-2 text-xs text-ink-2">{t(plugin.descriptionKey)}</p>}
-      {plugin && (
-        <a
-          href={plugin.docsUrl}
-          target="_blank"
-          rel="noreferrer"
-          className="mb-2 inline-flex items-center gap-1 text-xs text-accent hover:underline"
-        >
-          <ExternalLink className="h-3 w-3" />
-          {t('analysis.docsLink')}
-        </a>
-      )}
-      {result.findings.length === 0 ? (
-        <p className="rounded-md border border-line px-3 py-2 text-xs text-ink-2">
-          {t('analysis.noFindings')}
-        </p>
-      ) : plugin ? (
-        plugin.render(result, { t, onOpenFinding })
-      ) : (
-        <p className="text-xs text-ink-2">
-          {t('analysis.findingsCount', { count: result.findings.length })}
-        </p>
+      </button>
+      {open && (
+        <div className="mt-2">
+          {plugin && <p className="mb-2 text-xs text-ink-2">{t(plugin.descriptionKey)}</p>}
+          {plugin && (
+            <a
+              href={plugin.docsUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="mb-2 inline-flex items-center gap-1 text-xs text-accent hover:underline"
+            >
+              <ExternalLink className="h-3 w-3" />
+              {t('analysis.docsLink')}
+            </a>
+          )}
+          {result.findings.length === 0 ? (
+            <p className="rounded-md border border-line px-3 py-2 text-xs text-ink-2">
+              {t('analysis.noFindings')}
+            </p>
+          ) : plugin ? (
+            plugin.render(result, { t, onOpenFinding })
+          ) : (
+            <p className="text-xs text-ink-2">
+              {t('analysis.findingsCount', { count: result.findings.length })}
+            </p>
+          )}
+        </div>
       )}
     </section>
   )
@@ -110,11 +129,14 @@ function PluginSection({
 function ResultSection({
   title,
   results,
+  runKey,
   t,
   onOpenFinding,
 }: {
   title: string
   results: AnalysisPluginResult[]
+  /** Run id, part of the section key so collapse state resets per run. */
+  runKey: string
   t: ReturnType<typeof useT>
   onOpenFinding: (finding: AnalysisFinding) => void
 }) {
@@ -125,7 +147,12 @@ function ResultSection({
         {title}
       </h3>
       {results.map((result) => (
-        <PluginSection key={result.pluginId} result={result} t={t} onOpenFinding={onOpenFinding} />
+        <PluginSection
+          key={`${runKey}:${result.pluginId}`}
+          result={result}
+          t={t}
+          onOpenFinding={onOpenFinding}
+        />
       ))}
     </div>
   )
@@ -295,6 +322,7 @@ export function AnalysisPage() {
                     <ResultSection
                       title={t('analysis.sectionWithFindings', { count: withFindings.length })}
                       results={withFindings}
+                      runKey={run.id}
                       t={t}
                       onOpenFinding={openFinding}
                     />
@@ -303,6 +331,7 @@ export function AnalysisPage() {
                         count: withoutFindings.length,
                       })}
                       results={withoutFindings}
+                      runKey={run.id}
                       t={t}
                       onOpenFinding={openFinding}
                     />
