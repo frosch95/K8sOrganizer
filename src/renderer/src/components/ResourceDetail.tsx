@@ -27,6 +27,7 @@ import { DataEditor } from './DataEditor'
 import { EventList } from './EventList'
 import { ExecTerminal } from './ExecTerminal'
 import { LogViewer } from './LogViewer'
+import { NamespaceContentList } from './NamespaceContentList'
 import { PortForwardPanel } from './PortForwardPanel'
 import { ResourceActions } from './ResourceActions'
 import { Badge } from './ui/badge'
@@ -129,6 +130,15 @@ export function ResourceDetail() {
         name: activeTab?.name ?? '',
       }),
     enabled: !!activeTab && !draft,
+  })
+
+  // For the delete confirmation of a namespace: how many objects of each
+  // kind it still contains (kinds without objects are omitted server-side).
+  const isNamespace = selectedResourceType === 'namespaces'
+  const { data: namespaceContents } = useQuery({
+    queryKey: ['namespace-contents', contextName, activeTab?.name],
+    queryFn: () => window.k8sorganizer.listNamespaceContents(activeTab?.name ?? ''),
+    enabled: confirmOpen && isNamespace && !!activeTab && !draft,
   })
 
   const yaml = draft ? draft.yaml : data ? JSON.stringify(data, null, 2) : ''
@@ -694,7 +704,14 @@ export function ResourceDetail() {
                 setDeleting(false)
               })
           }}
-        />
+        >
+          {isNamespace && namespaceContents && namespaceContents.length > 0 && (
+            <div className="mt-3">
+              <p className="text-xs text-ink-2">{t('detail.deleteNamespaceContents')}</p>
+              <NamespaceContentList contents={namespaceContents} />
+            </div>
+          )}
+        </ConfirmDialog>
       )}
     </div>
   )
