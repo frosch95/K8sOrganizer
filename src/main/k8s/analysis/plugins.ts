@@ -8,6 +8,7 @@ import {
   missingHealthProbes,
   missingResourceLimits,
   podsInErrorState,
+  pvcNotBound,
   selectorMismatch,
   serviceTargetPortMismatch,
   servicesWithoutPods,
@@ -86,5 +87,10 @@ export const ANALYSIS_PLUGINS: AnalysisPlugin[] = [
   {
     id: 'unused-serviceaccounts',
     analyze: ({ serviceaccounts, pods }) => unusedServiceAccounts(serviceaccounts, pods),
+  },
+  {
+    id: 'pvc-not-bound',
+    analyze: ({ persistentvolumeclaims, persistentvolumes }) =>
+      pvcNotBound(persistentvolumeclaims, persistentvolumes),
   },
 ]

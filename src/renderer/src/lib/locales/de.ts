@@ -277,6 +277,10 @@ export const de: Messages = {
         title: 'Ungenutzte ServiceAccounts',
         desc: 'ServiceAccounts, auf die kein Pod im selben Namespace verweist.',
       },
+      'pvc-not-bound': {
+        title: 'PVCs nicht gebunden / PVs fehlgeschlagen',
+        desc: 'PersistentVolumeClaims mit Phase nicht Bound (Pending/Lost) und PersistentVolumes mit Phase Failed.',
+      },
     },
   },
   actions: {

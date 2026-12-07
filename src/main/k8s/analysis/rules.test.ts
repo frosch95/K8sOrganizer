@@ -8,6 +8,7 @@ import {
   missingResourceLimits,
   podConfigReferences,
   podsInErrorState,
+  pvcNotBound,
   selectorMatches,
   selectorMismatch,
   serviceTargetPortMismatch,
@@ -380,6 +381,28 @@ describe('unusedServiceAccounts', () => {
       resourceType: 'serviceaccounts',
       namespace: 'shop',
       name: 'builder',
+    })
+  })
+})
+
+describe('pvcNotBound', () => {
+  it('flags PVCs not Bound and PVs in Failed phase', () => {
+    const findings = pvcNotBound(
+      [
+        { metadata: { namespace: 'shop', name: 'data' }, status: { phase: 'Pending' } },
+        { metadata: { namespace: 'shop', name: 'ok' }, status: { phase: 'Bound' } },
+      ],
+      [{ metadata: { name: 'pv-broken' }, status: { phase: 'Failed' } }],
+    )
+    expect(findings).toHaveLength(2)
+    expect(findings[0]).toMatchObject({
+      name: 'data',
+      ref: { resourceType: 'persistentvolumeclaims', namespace: 'shop', name: 'data' },
+    })
+    expect(findings[0].message).toContain('Pending')
+    expect(findings[1]).toMatchObject({
+      name: 'pv-broken',
+      ref: { resourceType: 'persistentvolumes', name: 'pv-broken' },
     })
   })
 })
