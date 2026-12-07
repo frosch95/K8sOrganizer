@@ -22,8 +22,47 @@ export interface AnalysisDisplayPlugin {
   id: AnalysisPluginId
   titleKey: FlatKey
   descriptionKey: FlatKey
+  /** Documentation of the problem this analysis detects (opened in the system browser). */
+  docsUrl: string
   /** Renders the plugin's findings (the section body below the heading). */
   render: (result: AnalysisPluginResult, ctx: AnalysisRenderContext) => ReactNode
+}
+
+/** Documentation link per plugin id (kubernetes.io where possible). */
+const DOCS_URLS: Record<AnalysisPluginId, string> = {
+  'services-without-pods':
+    'https://kubernetes.io/docs/concepts/services-networking/connect-applications-service/',
+  'ingresses-without-service': 'https://kubernetes.io/docs/concepts/services-networking/ingress/',
+  'unused-configmaps': 'https://kubernetes.io/docs/concepts/configuration/configmap/',
+  'unused-secrets': 'https://kubernetes.io/docs/concepts/configuration/secret/',
+  'pods-error-state':
+    'https://kubernetes.io/docs/tasks/debug/debug-application/determine-reason-pod-failure/',
+  'frequent-restarts':
+    'https://kubernetes.io/docs/tasks/debug/debug-application/determine-reason-pod-failure/',
+  'missing-resource-limits':
+    'https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/',
+  'latest-image-tag': 'https://kubernetes.io/docs/concepts/containers/images/',
+  'missing-health-probes':
+    'https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/',
+  'selector-mismatch':
+    'https://kubernetes.io/docs/concepts/workloads/controllers/deployment/#scaling-a-deployment',
+  'service-targetport-mismatch':
+    'https://kubernetes.io/docs/concepts/services-networking/service/#defining-a-service',
+  'unused-serviceaccounts':
+    'https://kubernetes.io/docs/tasks/configure-pod-container/configure-service-account/',
+  'pvc-not-bound': 'https://kubernetes.io/docs/concepts/storage/persistent-volumes/#claims',
+  'unused-pvcs': 'https://kubernetes.io/docs/concepts/storage/persistent-volumes/#claims',
+  'nodes-not-ready': 'https://kubernetes.io/docs/tasks/debug/debug-cluster/',
+  'single-replica':
+    'https://kubernetes.io/docs/concepts/workloads/controllers/deployment/#scaling-a-deployment',
+  'missing-pdb': 'https://kubernetes.io/docs/tasks/run-application/configure-pdb/',
+  'jobs-without-ttl': 'https://kubernetes.io/docs/concepts/workloads/controllers/ttlafterfinished/',
+  'ingress-without-tls': 'https://kubernetes.io/docs/concepts/services-networking/ingress/#tls',
+  'insecure-pod-spec': 'https://kubernetes.io/docs/concepts/security/pod-security-standards/',
+  'rbac-wildcard': 'https://kubernetes.io/docs/reference/access-authn-authz/rbac/',
+  'tls-cert-expiring': 'https://kubernetes.io/docs/concepts/services-networking/ingress/#tls',
+  'warning-events':
+    'https://kubernetes.io/docs/tasks/debug/debug-application/debug-application-introspection/',
 }
 
 export interface AnalysisRenderContext {
@@ -102,6 +141,7 @@ export const ANALYSIS_DISPLAY_PLUGINS: AnalysisDisplayPlugin[] = PLUGIN_ORDER.ma
   id,
   titleKey: `analysis.plugin.${id}.title` as FlatKey,
   descriptionKey: `analysis.plugin.${id}.desc` as FlatKey,
+  docsUrl: DOCS_URLS[id],
   render: (result, ctx) => (
     <FindingsTable findings={result.findings} t={ctx.t} onOpenFinding={ctx.onOpenFinding} />
   ),

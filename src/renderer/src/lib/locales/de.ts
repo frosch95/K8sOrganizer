@@ -227,6 +227,7 @@ export const de: Messages = {
     noFindings: 'Keine Probleme gefunden',
     sectionWithFindings: 'Mit Befunden ({count})',
     sectionWithoutFindings: 'Ohne Befunde ({count})',
+    docsLink: 'Dokumentation',
     severity: {
       1: '1 - Harmlos',
       2: '2 - Gering',

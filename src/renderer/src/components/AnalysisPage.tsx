@@ -7,7 +7,7 @@ import type {
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
-import { History, Inbox, Play, Trash2 } from 'lucide-react'
+import { ExternalLink, History, Inbox, Play, Trash2 } from 'lucide-react'
 
 import { useEffect, useState } from 'react'
 
@@ -78,6 +78,17 @@ function PluginSection({
         </Badge>
       </div>
       {plugin && <p className="mb-2 text-xs text-ink-2">{t(plugin.descriptionKey)}</p>}
+      {plugin && (
+        <a
+          href={plugin.docsUrl}
+          target="_blank"
+          rel="noreferrer"
+          className="mb-2 inline-flex items-center gap-1 text-xs text-accent hover:underline"
+        >
+          <ExternalLink className="h-3 w-3" />
+          {t('analysis.docsLink')}
+        </a>
+      )}
       {result.findings.length === 0 ? (
         <p className="rounded-md border border-line px-3 py-2 text-xs text-ink-2">
           {t('analysis.noFindings')}
@@ -286,7 +297,9 @@ export function AnalysisPage() {
                       onOpenFinding={openFinding}
                     />
                     <ResultSection
-                      title={t('analysis.sectionWithoutFindings', { count: withoutFindings.length })}
+                      title={t('analysis.sectionWithoutFindings', {
+                        count: withoutFindings.length,
+                      })}
                       results={withoutFindings}
                       t={t}
                       onOpenFinding={openFinding}
