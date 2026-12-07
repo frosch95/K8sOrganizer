@@ -80,6 +80,7 @@ const PLUGIN_ORDER: AnalysisPluginId[] = [
   'pods-error-state',
   'frequent-restarts',
   'missing-resource-limits',
+  'latest-image-tag',
 ]
 
 export const ANALYSIS_DISPLAY_PLUGINS: AnalysisDisplayPlugin[] = PLUGIN_ORDER.map((id) => ({

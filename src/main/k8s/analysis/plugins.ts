@@ -4,6 +4,7 @@ import {
   type AnalysisInput,
   frequentRestarts,
   ingressesWithoutService,
+  latestImageTag,
   missingResourceLimits,
   podsInErrorState,
   servicesWithoutPods,
@@ -49,5 +50,9 @@ export const ANALYSIS_PLUGINS: AnalysisPlugin[] = [
   {
     id: 'missing-resource-limits',
     analyze: ({ pods }) => missingResourceLimits(pods),
+  },
+  {
+    id: 'latest-image-tag',
+    analyze: ({ pods }) => latestImageTag(pods),
   },
 ]

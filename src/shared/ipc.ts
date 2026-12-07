@@ -277,6 +277,7 @@ export type AnalysisPluginId =
   | 'pods-error-state'
   | 'frequent-restarts'
   | 'missing-resource-limits'
+  | 'latest-image-tag'
 
 /** One problem found by an analysis plugin. */
 

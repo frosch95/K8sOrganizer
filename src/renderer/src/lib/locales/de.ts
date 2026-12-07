@@ -257,6 +257,10 @@ export const de: Messages = {
         title: 'Fehlende Resource-Requests/-Limits',
         desc: 'Container ohne CPU/Memory-Requests oder -Limits (Noisy-Neighbor- und Scheduling-Risiko).',
       },
+      'latest-image-tag': {
+        title: 'Ungepinnte Images (latest-Tag)',
+        desc: 'Container mit Image ohne Tag oder mit dem veränderlichen latest-Tag.',
+      },
     },
   },
   actions: {
