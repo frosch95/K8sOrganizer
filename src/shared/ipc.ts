@@ -9,6 +9,7 @@ export const IpcChannel = {
   Disconnect: 'k8s:disconnect',
   GetConnection: 'k8s:get-connection',
   ListNamespaces: 'k8s:list-namespaces',
+  ListNamespaceContents: 'k8s:list-namespace-contents',
   ListResources: 'k8s:list-resources',
   ListCrds: 'k8s:list-crds',
   GetResource: 'k8s:get-resource',
@@ -129,6 +130,13 @@ export type ResourceType =
 export interface ResourceQuery {
   resourceType: ResourceType
   namespace?: string
+}
+
+/** Object count of one kind inside a namespace (delete confirmation). */
+export interface NamespaceContentCount {
+  kind: string
+  resourceType: string
+  count: number
 }
 
 export interface ResourceRef {
