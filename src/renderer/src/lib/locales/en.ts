@@ -278,6 +278,10 @@ export const en = {
         title: 'Unused PVCs',
         desc: 'PersistentVolumeClaims not mounted by any pod.',
       },
+      'nodes-not-ready': {
+        title: 'Nodes NotReady / under pressure',
+        desc: 'Nodes whose Ready condition is not True or that report MemoryPressure, DiskPressure or PIDPressure.',
+      },
     },
   },
   actions: {

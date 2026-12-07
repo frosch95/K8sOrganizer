@@ -4,6 +4,7 @@ import {
   frequentRestarts,
   ingressesWithoutService,
   latestImageTag,
+  nodesNotReady,
   missingHealthProbes,
   missingResourceLimits,
   podConfigReferences,
@@ -419,6 +420,29 @@ describe('unusedPvcs', () => {
     )
     expect(findings.map((f) => f.name)).toEqual(['orphan-data'])
     expect(findings[0].ref.resourceType).toBe('persistentvolumeclaims')
+  })
+})
+
+describe('nodesNotReady', () => {
+  it('flags NotReady nodes and pressure conditions', () => {
+    const node = (conditions: unknown[]) => ({
+      metadata: { name: 'node1' },
+      status: { conditions },
+    })
+    const findings = nodesNotReady([
+      node([
+        { type: 'Ready', status: 'True' },
+        { type: 'MemoryPressure', status: 'False' },
+      ]),
+      node([
+        { type: 'Ready', status: 'False' },
+        { type: 'DiskPressure', status: 'True' },
+      ]),
+    ])
+    expect(findings).toHaveLength(1)
+    expect(findings[0].name).toBe('node1')
+    expect(findings[0].message).toBe('NotReady, DiskPressure')
+    expect(findings[0].ref).toEqual({ resourceType: 'nodes', name: 'node1' })
   })
 })
 

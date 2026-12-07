@@ -8,6 +8,7 @@ import {
   missingHealthProbes,
   missingResourceLimits,
   podsInErrorState,
+  nodesNotReady,
   pvcNotBound,
   selectorMismatch,
   serviceTargetPortMismatch,
@@ -97,5 +98,9 @@ export const ANALYSIS_PLUGINS: AnalysisPlugin[] = [
   {
     id: 'unused-pvcs',
     analyze: ({ persistentvolumeclaims, pods }) => unusedPvcs(persistentvolumeclaims, pods),
+  },
+  {
+    id: 'nodes-not-ready',
+    analyze: ({ nodes }) => nodesNotReady(nodes),
   },
 ]
