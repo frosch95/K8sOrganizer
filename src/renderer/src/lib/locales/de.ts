@@ -309,6 +309,10 @@ export const de: Messages = {
         title: 'Unsichere Pod-Specs',
         desc: 'Pods mit privilegierten Containern, hostNetwork/hostPID/hostIPC, nicht erzwungenem runAsNonRoot oder gefährlichen Capabilities.',
       },
+      'rbac-wildcard': {
+        title: 'RBAC-Wildcards',
+        desc: 'Roles/ClusterRoles mit Wildcard in apiGroups, resources oder verbs — überprivilegierter Zugriff.',
+      },
     },
   },
   actions: {

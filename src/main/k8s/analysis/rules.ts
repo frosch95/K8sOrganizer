@@ -22,6 +22,8 @@ export interface AnalysisInput {
   nodes: unknown[]
   poddisruptionbudgets: unknown[]
   jobs: unknown[]
+  roles: unknown[]
+  clusterroles: unknown[]
 }
 
 interface Meta {
@@ -489,6 +491,41 @@ export function insecurePodSpec(pods: unknown[]): AnalysisFinding[] {
         message: issues.join('; '),
         ref: ref('pods', meta),
       })
+    }
+  }
+  return findings
+}
+
+/**
+ * Roles/ClusterRoles with wildcard rules (apiGroups, resources or verbs
+ * containing '*') — over-privileged RBAC.
+ */
+export function rbacWildcard(
+  roles: { resourceType: 'roles' | 'clusterroles'; items: unknown[] }[],
+): AnalysisFinding[] {
+  const findings: AnalysisFinding[] = []
+  for (const { resourceType, items } of roles) {
+    for (const role of items) {
+      const meta = metaOf(role)
+      if (!meta.name) continue
+      const rawRules = asObject(role).rules
+      const rules = Array.isArray(rawRules) ? rawRules : []
+      const wildcards: string[] = []
+      for (const rule of rules) {
+        const r = asObject(rule)
+        for (const field of ['apiGroups', 'resources', 'verbs'] as const) {
+          const values = Array.isArray(r[field]) ? r[field] : []
+          if (values.includes('*')) wildcards.push(field)
+        }
+      }
+      if (wildcards.length > 0) {
+        findings.push({
+          namespace: meta.namespace,
+          name: meta.name,
+          message: `Wildcard in rule fields: ${[...new Set(wildcards)].join(', ')}`,
+          ref: ref(resourceType, meta),
+        })
+      }
     }
   }
   return findings

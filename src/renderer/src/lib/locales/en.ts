@@ -302,6 +302,10 @@ export const en = {
         title: 'Insecure pod specs',
         desc: 'Pods with privileged containers, hostNetwork/hostPID/hostIPC, runAsNonRoot not enforced or dangerous capabilities.',
       },
+      'rbac-wildcard': {
+        title: 'RBAC wildcards',
+        desc: 'Roles/ClusterRoles with wildcard apiGroups, resources or verbs — over-privileged access.',
+      },
     },
   },
   actions: {

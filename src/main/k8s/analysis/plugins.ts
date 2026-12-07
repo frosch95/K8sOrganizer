@@ -14,6 +14,7 @@ import {
   podsInErrorState,
   nodesNotReady,
   pvcNotBound,
+  rbacWildcard,
   selectorMismatch,
   serviceTargetPortMismatch,
   singleReplica,
@@ -137,5 +138,13 @@ export const ANALYSIS_PLUGINS: AnalysisPlugin[] = [
   {
     id: 'insecure-pod-spec',
     analyze: ({ pods }) => insecurePodSpec(pods),
+  },
+  {
+    id: 'rbac-wildcard',
+    analyze: ({ roles, clusterroles }) =>
+      rbacWildcard([
+        { resourceType: 'roles', items: roles },
+        { resourceType: 'clusterroles', items: clusterroles },
+      ]),
   },
 ]

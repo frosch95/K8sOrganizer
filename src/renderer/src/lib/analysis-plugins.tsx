@@ -93,6 +93,7 @@ const PLUGIN_ORDER: AnalysisPluginId[] = [
   'jobs-without-ttl',
   'ingress-without-tls',
   'insecure-pod-spec',
+  'rbac-wildcard',
 ]
 
 export const ANALYSIS_DISPLAY_PLUGINS: AnalysisDisplayPlugin[] = PLUGIN_ORDER.map((id) => ({
