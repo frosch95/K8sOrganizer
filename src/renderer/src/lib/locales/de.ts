@@ -62,6 +62,8 @@ export const de: Messages = {
     browseHint: 'Verbinde dich mit einem Cluster, um seine Ressourcen zu durchsuchen.',
     helm: 'Helm',
     releases: 'Releases',
+    maintenance: 'Wartung',
+    analysis: 'Analyse',
     group: {
       Workloads: 'Workloads',
       Network: 'Netzwerk',
@@ -208,6 +210,128 @@ export const de: Messages = {
     valuesYaml: 'Values-YAML (optional)',
     running: 'Läuft...',
     install: 'Installieren',
+  },
+  analysis: {
+    title: 'Cluster-Analyse',
+    start: 'Analyse starten',
+    running: 'Cluster wird analysiert...',
+    history: 'Historie',
+    noRuns: 'Noch keine Analyseläufe',
+    noRunsDesc: 'Starte eine Analyse, um den Cluster auf häufige Probleme zu prüfen.',
+    noRunSelected: 'Kein Lauf ausgewählt',
+    noRunSelectedDesc: 'Wähle links in der Historie einen Lauf aus.',
+    deleteRun: 'Lauf löschen',
+    deleteRunTitle: 'Analyselauf löschen?',
+    deleteRunDesc: 'Das gespeicherte Ergebnis des Laufs vom {date} wird dauerhaft entfernt.',
+    findingsCount: '{count} Befunde',
+    noFindings: 'Keine Probleme gefunden',
+    sectionWithFindings: 'Mit Befunden ({count})',
+    sectionWithoutFindings: 'Ohne Befunde ({count})',
+    docsLink: 'Dokumentation',
+    severity: {
+      1: '1 - Harmlos',
+      2: '2 - Gering',
+      3: '3 - Mittel',
+      4: '4 - Hoch',
+      5: '5 - Kritisch',
+    },
+    colName: 'Name',
+    colNamespace: 'Namespace',
+    colMessage: 'Meldung',
+    plugin: {
+      'services-without-pods': {
+        title: 'Services ohne Pods',
+        desc: 'Services, deren Selektor auf keinen Pod im selben Namespace passt.',
+      },
+      'ingresses-without-service': {
+        title: 'Ingress-Routen ohne Service',
+        desc: 'Ingress-Backends, die auf einen Service verweisen, der im Namespace nicht existiert.',
+      },
+      'unused-configmaps': {
+        title: 'Ungenutzte ConfigMaps',
+        desc: 'ConfigMaps, auf die kein Pod verweist (Volume, envFrom oder env valueFrom).',
+      },
+      'unused-secrets': {
+        title: 'Ungenutzte Secrets',
+        desc: 'Secrets, auf die kein Pod verweist (ohne Service-Account-Tokens und Helm-Releases).',
+      },
+      'pods-error-state': {
+        title: 'Pods im Fehlerzustand',
+        desc: 'Pods mit Phase Pending oder Failed oder deren Container in einem bekannten Fehlerzustand warten (CrashLoopBackOff, ImagePullBackOff, ...).',
+      },
+      'frequent-restarts': {
+        title: 'Häufige Container-Neustarts',
+        desc: 'Container mit vielen Neustarts oder zuletzt OOMKilled beendet (oft zu niedriges Memory-Limit).',
+      },
+      'missing-resource-limits': {
+        title: 'Fehlende Resource-Requests/-Limits',
+        desc: 'Container ohne CPU/Memory-Requests oder -Limits (Noisy-Neighbor- und Scheduling-Risiko).',
+      },
+      'latest-image-tag': {
+        title: 'Ungepinnte Images (latest-Tag)',
+        desc: 'Container mit Image ohne Tag oder mit dem veränderlichen latest-Tag.',
+      },
+      'missing-health-probes': {
+        title: 'Fehlende Health-Probes',
+        desc: 'Workloads, deren Pod-Template-Container keine Liveness- und/oder Readiness-Probe haben.',
+      },
+      'selector-mismatch': {
+        title: 'Selector-Mismatch',
+        desc: 'Workloads, deren spec.selector nicht zu den Labels des eigenen Pod-Templates passt (kann nie ausrollen).',
+      },
+      'service-targetport-mismatch': {
+        title: 'Service-targetPort ohne containerPort',
+        desc: 'Service-Ports, deren targetPort (numerisch oder Name) kein ausgewählter Pod anbietet.',
+      },
+      'unused-serviceaccounts': {
+        title: 'Ungenutzte ServiceAccounts',
+        desc: 'ServiceAccounts, auf die kein Pod im selben Namespace verweist.',
+      },
+      'pvc-not-bound': {
+        title: 'PVCs nicht gebunden / PVs fehlgeschlagen',
+        desc: 'PersistentVolumeClaims mit Phase nicht Bound (Pending/Lost) und PersistentVolumes mit Phase Failed.',
+      },
+      'unused-pvcs': {
+        title: 'Ungenutzte PVCs',
+        desc: 'PersistentVolumeClaims, die kein Pod mountet.',
+      },
+      'nodes-not-ready': {
+        title: 'Nodes NotReady / unter Druck',
+        desc: 'Nodes, deren Ready-Condition nicht True ist oder die MemoryPressure, DiskPressure oder PIDPressure melden.',
+      },
+      'single-replica': {
+        title: 'Workloads mit einzelner Replik',
+        desc: 'Deployments/StatefulSets mit einer Replik (oder dem Default von einer) — keine Redundanz.',
+      },
+      'missing-pdb': {
+        title: 'Fehlende PodDisruptionBudgets',
+        desc: 'Multi-Replica-Workloads ohne PDB, die die Pod-Template-Labels abdeckt (Drain-Risiko).',
+      },
+      'jobs-without-ttl': {
+        title: 'Jobs ohne TTL',
+        desc: 'Jobs ohne ttlSecondsAfterFinished — abgeschlossene Job-Objekte häufen sich im Cluster.',
+      },
+      'ingress-without-tls': {
+        title: 'Ingresses ohne TLS',
+        desc: 'Ingresses ohne spec.tls — Routen werden ohne Zertifikat exponiert.',
+      },
+      'insecure-pod-spec': {
+        title: 'Unsichere Pod-Specs',
+        desc: 'Pods mit privilegierten Containern, hostNetwork/hostPID/hostIPC, nicht erzwungenem runAsNonRoot oder gefährlichen Capabilities.',
+      },
+      'rbac-wildcard': {
+        title: 'RBAC-Wildcards',
+        desc: 'Roles/ClusterRoles mit Wildcard in apiGroups, resources oder verbs — überprivilegierter Zugriff.',
+      },
+      'tls-cert-expiring': {
+        title: 'Ablaufende TLS-Zertifikate',
+        desc: 'Secrets vom Typ kubernetes.io/tls, deren Zertifikat abgelaufen ist oder innerhalb von 30 Tagen abläuft.',
+      },
+      'warning-events': {
+        title: 'Warning-Events',
+        desc: 'Warning-Events mit Fehler-Reasons (FailedScheduling, BackOff, ...) — sie erklären, warum Ressourcen hängen.',
+      },
+    },
   },
   actions: {
     menu: 'Aktionen',

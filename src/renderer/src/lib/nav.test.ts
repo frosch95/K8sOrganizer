@@ -45,6 +45,7 @@ describe('buildNavEntries', () => {
       'helm',
       'crGroup',
       'crGroup',
+      'analysis',
     ])
   })
 
@@ -58,7 +59,14 @@ describe('buildNavEntries', () => {
 
   it('hides the children of a collapsed resource group but keeps its header', () => {
     const entries = buildNavEntries(groups, { Workloads: true }, [])
-    expect(entries.map((e) => e.kind)).toEqual(['group', 'group', 'type', 'helmGroup', 'helm'])
+    expect(entries.map((e) => e.kind)).toEqual([
+      'group',
+      'group',
+      'type',
+      'helmGroup',
+      'helm',
+      'analysis',
+    ])
     expect(entries[0]).toMatchObject({ kind: 'group', label: 'Workloads' })
   })
 
@@ -77,6 +85,12 @@ describe('buildNavEntries', () => {
     const entries = buildNavEntries(groups, { helm: true }, [])
     expect(entries.map((e) => e.kind)).not.toContain('helm')
     expect(entries.map((e) => e.kind)).toContain('helmGroup')
+  })
+
+  it('always lists the analysis entry (its maintenance header is not collapsible)', () => {
+    const entries = buildNavEntries(groups, { maintenance: true }, [])
+    expect(entries.map((e) => e.kind)).toContain('analysis')
+    expect(entries.map((e) => e.kind)).not.toContain('maintenanceGroup')
   })
 })
 
@@ -102,6 +116,7 @@ describe('collapseKeyFor', () => {
   it('returns null for leaf entries', () => {
     const leaf: NavEntry = { kind: 'helm', key: 'helm' }
     expect(collapseKeyFor(leaf)).toBeNull()
+    expect(collapseKeyFor({ kind: 'analysis', key: 'analysis' })).toBeNull()
     expect(
       collapseKeyFor({ kind: 'type', key: 'type:pods', type: 'pods' }),
     ).toBeNull()

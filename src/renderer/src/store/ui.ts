@@ -50,8 +50,8 @@ interface UiState {
   connectError: ConnectError | null
   /** Timestamp of the last watch-driven refresh, for the status bar. */
   lastUpdated: number | null
-  /** 'resources' shows the resource table, 'helm' the helm releases view. */
-  view: 'resources' | 'helm'
+  /** 'resources' shows the resource table, 'helm' the helm releases view, 'analysis' the analysis page. */
+  view: 'resources' | 'helm' | 'analysis'
   selectedResourceType: ResourceType
   helmRelease: HelmReleaseRef | null
   crds: CrdEntry[]
@@ -64,7 +64,7 @@ interface UiState {
   setConnectingContext: (name: string | null) => void
   setConnectError: (err: ConnectError | null) => void
   setLastUpdated: (ts: number | null) => void
-  setView: (v: 'resources' | 'helm') => void
+  setView: (v: 'resources' | 'helm' | 'analysis') => void
   setSelectedResourceType: (t: ResourceType) => void
   setHelmRelease: (r: HelmReleaseRef | null) => void
   openResource: (tab: ResourceTab) => void

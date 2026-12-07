@@ -56,6 +56,8 @@ export const en = {
     browseHint: 'Connect to a cluster to browse its resources.',
     helm: 'Helm',
     releases: 'Releases',
+    maintenance: 'Maintenance',
+    analysis: 'Analysis',
     group: {
       Workloads: 'Workloads',
       Network: 'Network',
@@ -201,6 +203,128 @@ export const en = {
     valuesYaml: 'Values YAML (optional)',
     running: 'Running...',
     install: 'Install',
+  },
+  analysis: {
+    title: 'Cluster Analysis',
+    start: 'Run analysis',
+    running: 'Analyzing cluster...',
+    history: 'History',
+    noRuns: 'No analysis runs yet',
+    noRunsDesc: 'Run an analysis to check the cluster for common problems.',
+    noRunSelected: 'No run selected',
+    noRunSelectedDesc: 'Select a run from the history on the left.',
+    deleteRun: 'Delete run',
+    deleteRunTitle: 'Delete analysis run?',
+    deleteRunDesc: 'The stored result of the run from {date} will be removed permanently.',
+    findingsCount: '{count} findings',
+    noFindings: 'No problems found',
+    sectionWithFindings: 'With findings ({count})',
+    sectionWithoutFindings: 'Without findings ({count})',
+    docsLink: 'Documentation',
+    severity: {
+      1: '1 - Harmless',
+      2: '2 - Low',
+      3: '3 - Medium',
+      4: '4 - High',
+      5: '5 - Critical',
+    },
+    colName: 'Name',
+    colNamespace: 'Namespace',
+    colMessage: 'Message',
+    plugin: {
+      'services-without-pods': {
+        title: 'Services without Pods',
+        desc: 'Services whose selector matches no pod in the same namespace.',
+      },
+      'ingresses-without-service': {
+        title: 'Ingress routes without service',
+        desc: 'Ingress backends referencing a service that does not exist in the namespace.',
+      },
+      'unused-configmaps': {
+        title: 'Unused ConfigMaps',
+        desc: 'ConfigMaps not referenced by any pod (volume, envFrom or env valueFrom).',
+      },
+      'unused-secrets': {
+        title: 'Unused Secrets',
+        desc: 'Secrets not referenced by any pod (excluding service-account tokens and Helm releases).',
+      },
+      'pods-error-state': {
+        title: 'Pods in error state',
+        desc: 'Pods that are Pending or Failed, or whose containers wait in a known error state (CrashLoopBackOff, ImagePullBackOff, ...).',
+      },
+      'frequent-restarts': {
+        title: 'Frequent container restarts',
+        desc: 'Containers with many restarts or last terminated by OOMKilled (often a too-low memory limit).',
+      },
+      'missing-resource-limits': {
+        title: 'Missing resource requests/limits',
+        desc: 'Containers without CPU/memory requests or limits (noisy-neighbor and scheduling risk).',
+      },
+      'latest-image-tag': {
+        title: 'Unpinned images (latest tag)',
+        desc: 'Containers using an image without a tag or with the mutable latest tag.',
+      },
+      'missing-health-probes': {
+        title: 'Missing health probes',
+        desc: 'Workloads whose pod template containers have no liveness and/or readiness probe.',
+      },
+      'selector-mismatch': {
+        title: 'Selector mismatch',
+        desc: 'Workloads whose spec.selector does not match their own pod template labels (can never roll out).',
+      },
+      'service-targetport-mismatch': {
+        title: 'Service targetPort without containerPort',
+        desc: 'Service ports whose targetPort (numeric or named) no selected pod exposes.',
+      },
+      'unused-serviceaccounts': {
+        title: 'Unused ServiceAccounts',
+        desc: 'ServiceAccounts not referenced by any pod in the same namespace.',
+      },
+      'pvc-not-bound': {
+        title: 'PVCs not bound / PVs failed',
+        desc: 'PersistentVolumeClaims whose phase is not Bound (Pending/Lost) and PersistentVolumes in Failed phase.',
+      },
+      'unused-pvcs': {
+        title: 'Unused PVCs',
+        desc: 'PersistentVolumeClaims not mounted by any pod.',
+      },
+      'nodes-not-ready': {
+        title: 'Nodes NotReady / under pressure',
+        desc: 'Nodes whose Ready condition is not True or that report MemoryPressure, DiskPressure or PIDPressure.',
+      },
+      'single-replica': {
+        title: 'Single-replica workloads',
+        desc: 'Deployments/StatefulSets with one replica (or the default of one) — no redundancy.',
+      },
+      'missing-pdb': {
+        title: 'Missing PodDisruptionBudgets',
+        desc: 'Multi-replica workloads without a PDB covering their pod template labels (drain risk).',
+      },
+      'jobs-without-ttl': {
+        title: 'Jobs without TTL',
+        desc: 'Jobs without ttlSecondsAfterFinished — finished job objects accumulate in the cluster.',
+      },
+      'ingress-without-tls': {
+        title: 'Ingresses without TLS',
+        desc: 'Ingresses without a spec.tls entry — routes are exposed without a certificate.',
+      },
+      'insecure-pod-spec': {
+        title: 'Insecure pod specs',
+        desc: 'Pods with privileged containers, hostNetwork/hostPID/hostIPC, runAsNonRoot not enforced or dangerous capabilities.',
+      },
+      'rbac-wildcard': {
+        title: 'RBAC wildcards',
+        desc: 'Roles/ClusterRoles with wildcard apiGroups, resources or verbs — over-privileged access.',
+      },
+      'tls-cert-expiring': {
+        title: 'TLS certificates expiring',
+        desc: 'Secrets of type kubernetes.io/tls whose certificate is expired or expires within 30 days.',
+      },
+      'warning-events': {
+        title: 'Warning events',
+        desc: 'Warning events with failure reasons (FailedScheduling, BackOff, ...) — they explain why resources are stuck.',
+      },
+    },
   },
   actions: {
     menu: 'Actions',

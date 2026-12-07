@@ -1,0 +1,723 @@
+import { describe, expect, it } from 'vitest'
+
+import {
+  frequentRestarts,
+  ingressesWithoutService,
+  ingressWithoutTls,
+  insecurePodSpec,
+  jobsWithoutTtl,
+  latestImageTag,
+  missingPdb,
+  nodesNotReady,
+  missingHealthProbes,
+  missingResourceLimits,
+  podConfigReferences,
+  podsInErrorState,
+  pvcNotBound,
+  rbacWildcard,
+  selectorMatches,
+  selectorMismatch,
+  serviceTargetPortMismatch,
+  servicesWithoutPods,
+  singleReplica,
+  tlsCertsExpiring,
+  warningEvents,
+  unusedConfigMaps,
+  unusedPvcs,
+  unusedSecrets,
+  unusedServiceAccounts,
+} from './rules'
+
+const pod = (namespace: string, name: string, labels: Record<string, string>, spec = {}) => ({
+  metadata: { namespace, name, labels },
+  spec,
+})
+
+const service = (
+  namespace: string,
+  name: string,
+  { selector, type }: { selector?: Record<string, string>; type?: string } = {},
+) => ({
+  metadata: { namespace, name },
+  spec: { ...(selector ? { selector } : {}), ...(type ? { type } : {}) },
+})
+
+describe('selectorMatches', () => {
+  it('matches only when every selector entry equals the label', () => {
+    expect(selectorMatches({ app: 'web', tier: 'fe' }, { app: 'web', tier: 'fe' })).toBe(true)
+    // Extra labels on the pod do not matter; every selector entry must match.
+    expect(selectorMatches({ app: 'web', tier: 'fe' }, { app: 'web' })).toBe(true)
+    expect(selectorMatches({ app: 'web' }, { app: 'api' })).toBe(false)
+    expect(selectorMatches({ app: 'web' }, {})).toBe(false)
+  })
+})
+
+describe('servicesWithoutPods', () => {
+  it('flags services whose selector matches no pod in the namespace', () => {
+    const findings = servicesWithoutPods(
+      [
+        service('shop', 'web', { selector: { app: 'web' } }),
+        service('shop', 'db', { selector: { app: 'db' } }),
+        service('other', 'web', { selector: { app: 'web' } }),
+      ],
+      [pod('shop', 'web-1', { app: 'web' })],
+    )
+    expect(findings.map((f) => `${f.namespace}/${f.name}`)).toEqual(['shop/db', 'other/web'])
+    expect(findings[0].ref).toEqual({
+      resourceType: 'services',
+      namespace: 'shop',
+      name: 'db',
+    })
+  })
+
+  it('ignores services without selector and ExternalName services', () => {
+    const findings = servicesWithoutPods(
+      [
+        service('shop', 'manual'),
+        service('shop', 'ext', { type: 'ExternalName' }),
+        service('shop', 'empty-sel', { selector: {} }),
+      ],
+      [],
+    )
+    expect(findings).toEqual([])
+  })
+})
+
+describe('ingressesWithoutService', () => {
+  const ingress = (namespace: string, name: string, spec: unknown) => ({
+    metadata: { namespace, name },
+    spec,
+  })
+
+  it('flags rule backends and the default backend when the service is missing', () => {
+    const findings = ingressesWithoutService(
+      [
+        ingress('shop', 'web', {
+          defaultBackend: { service: { name: 'default-svc' } },
+          rules: [
+            {
+              http: {
+                paths: [
+                  { path: '/', backend: { service: { name: 'web' } } },
+                  { path: '/api', backend: { service: { name: 'api' } } },
+                ],
+              },
+            },
+          ],
+        }),
+      ],
+      [service('shop', 'web')],
+    )
+    expect(findings).toHaveLength(1)
+    expect(findings[0].namespace).toBe('shop')
+    expect(findings[0].name).toBe('web')
+    expect(findings[0].message).toContain('api')
+    expect(findings[0].message).toContain('default-svc')
+    expect(findings[0].message).not.toContain('web')
+    expect(findings[0].ref?.resourceType).toBe('ingresses')
+  })
+
+  it('does not flag ingresses whose backends all exist', () => {
+    const findings = ingressesWithoutService(
+      [
+        ingress('shop', 'ok', {
+          rules: [{ http: { paths: [{ backend: { service: { name: 'web' } } }] } }],
+        }),
+      ],
+      [service('shop', 'web')],
+    )
+    expect(findings).toEqual([])
+  })
+})
+
+describe('podConfigReferences', () => {
+  it('collects configmap and secret references from volumes, envFrom and env', () => {
+    const refs = podConfigReferences([
+      pod(
+        'shop',
+        'p1',
+        {},
+        {
+          volumes: [
+            { name: 'cfg', configMap: { name: 'app-config' } },
+            { name: 'sec', secret: { secretName: 'app-secret' } },
+            {
+              name: 'proj',
+              projected: {
+                sources: [{ configMap: { name: 'proj-cm' } }, { secret: { name: 'proj-sec' } }],
+              },
+            },
+          ],
+          containers: [
+            {
+              name: 'c',
+              envFrom: [
+                { configMapRef: { name: 'envfrom-cm' } },
+                { secretRef: { name: 'envfrom-sec' } },
+              ],
+              env: [
+                { name: 'A', valueFrom: { configMapKeyRef: { name: 'env-cm' } } },
+                { name: 'B', valueFrom: { secretKeyRef: { name: 'env-sec' } } },
+              ],
+            },
+          ],
+          initContainers: [{ name: 'init', envFrom: [{ configMapRef: { name: 'init-cm' } }] }],
+        },
+      ),
+    ])
+    expect([...refs.configMaps].sort()).toEqual([
+      'shop/app-config',
+      'shop/env-cm',
+      'shop/envfrom-cm',
+      'shop/init-cm',
+      'shop/proj-cm',
+    ])
+    expect([...refs.secrets].sort()).toEqual([
+      'shop/app-secret',
+      'shop/env-sec',
+      'shop/envfrom-sec',
+      'shop/proj-sec',
+    ])
+  })
+})
+
+describe('unusedConfigMaps', () => {
+  it('flags configmaps no pod references, skipping the injected CA bundle', () => {
+    const findings = unusedConfigMaps(
+      [
+        { metadata: { namespace: 'shop', name: 'used-cm' } },
+        { metadata: { namespace: 'shop', name: 'orphan-cm' } },
+        { metadata: { namespace: 'shop', name: 'kube-root-ca.crt' } },
+      ],
+      [
+        pod(
+          'shop',
+          'p1',
+          {},
+          {
+            volumes: [{ name: 'v', configMap: { name: 'used-cm' } }],
+          },
+        ),
+      ],
+    )
+    expect(findings.map((f) => f.name)).toEqual(['orphan-cm'])
+    expect(findings[0].ref).toEqual({
+      resourceType: 'configmaps',
+      namespace: 'shop',
+      name: 'orphan-cm',
+    })
+  })
+})
+
+describe('podsInErrorState', () => {
+  const podWith = (phase: string, status: Record<string, unknown> = {}) => ({
+    metadata: { namespace: 'shop', name: 'p1', labels: {} },
+    spec: { containers: [{ name: 'c', image: 'img' }] },
+    status: { phase, ...status },
+  })
+
+  it('flags Failed and Pending pods and known waiting reasons, but not healthy pods', () => {
+    const findings = podsInErrorState([
+      podWith('Failed', { reason: 'Evicted' }),
+      podWith('Pending'),
+      podWith('Running', {
+        containerStatuses: [{ name: 'c', state: { waiting: { reason: 'CrashLoopBackOff' } } }],
+      }),
+      podWith('Running', {
+        containerStatuses: [{ name: 'c', state: { running: {} } }],
+      }),
+      podWith('Succeeded'),
+    ])
+    expect(findings.map((f) => f.name)).toEqual(['p1', 'p1', 'p1'])
+    expect(findings[0].message).toBe('Pod phase Failed (Evicted)')
+    expect(findings[1].message).toBe('Pending')
+    expect(findings[2].message).toBe('Container waiting: CrashLoopBackOff')
+    expect(findings[0].ref).toEqual({ resourceType: 'pods', namespace: 'shop', name: 'p1' })
+  })
+})
+
+describe('frequentRestarts', () => {
+  it('flags OOMKilled containers and high restart counts only', () => {
+    const p = (statuses: Record<string, unknown>[]) => ({
+      metadata: { namespace: 'shop', name: 'p1', labels: {} },
+      spec: { containers: [{ name: 'c', image: 'img' }] },
+      status: { phase: 'Running', containerStatuses: statuses },
+    })
+    const findings = frequentRestarts([
+      p([{ name: 'c', restartCount: 2, lastState: { terminated: { reason: 'OOMKilled' } } }]),
+      p([{ name: 'c', restartCount: 7 }]),
+      p([{ name: 'c', restartCount: 1 }]),
+    ])
+    expect(findings).toHaveLength(2)
+    expect(findings[0].message).toContain('OOMKilled')
+    expect(findings[1].message).toContain('7 times')
+  })
+})
+
+describe('missingResourceLimits', () => {
+  it('flags containers with missing requests/limits and skips fully configured pods', () => {
+    const p = (resources: unknown) => ({
+      metadata: { namespace: 'shop', name: 'p1', labels: {} },
+      spec: { containers: [{ name: 'c', image: 'img', resources }] },
+    })
+    const findings = missingResourceLimits([
+      p({ requests: { cpu: '100m' } }),
+      p({ requests: { cpu: '100m', memory: '128Mi' }, limits: { cpu: '500m', memory: '256Mi' } }),
+    ])
+    expect(findings).toHaveLength(1)
+    expect(findings[0].message).toContain('c: requests.memory')
+    expect(findings[0].message).toContain('c: limits.cpu')
+    expect(findings[0].message).not.toContain('requests.cpu')
+  })
+})
+
+describe('latestImageTag', () => {
+  it('flags missing tags and latest, but not pinned tags (registry ports included)', () => {
+    const p = (image: string) => ({
+      metadata: { namespace: 'shop', name: 'p1', labels: {} },
+      spec: { containers: [{ name: 'c', image }] },
+    })
+    const findings = latestImageTag([
+      p('nginx'),
+      p('nginx:latest'),
+      p('registry:5000/team/app'),
+      p('registry:5000/team/app:1.2.3'),
+    ])
+    // All but the pinned image are flagged; the registry port is not a tag.
+    expect(findings).toHaveLength(3)
+    expect(findings.map((f) => f.message).join(' ')).toContain('nginx:latest')
+    expect(findings.map((f) => f.message).join(' ')).toContain('registry:5000/team/app')
+    expect(findings.map((f) => f.message).join(' ')).not.toContain('1.2.3')
+  })
+})
+
+describe('missingHealthProbes', () => {
+  it('flags workloads whose template containers lack liveness or readiness probes', () => {
+    const deployment = (name: string, containers: unknown[]) => ({
+      metadata: { namespace: 'shop', name },
+      spec: { template: { spec: { containers } } },
+    })
+    const findings = missingHealthProbes([
+      {
+        resourceType: 'deployments',
+        items: [
+          deployment('web', [{ name: 'app', livenessProbe: {}, readinessProbe: {} }]),
+          deployment('api', [{ name: 'app', readinessProbe: {} }]),
+        ],
+      },
+    ])
+    expect(findings).toHaveLength(1)
+    expect(findings[0].name).toBe('api')
+    expect(findings[0].message).toBe('No health probes on: app: liveness')
+    expect(findings[0].ref).toEqual({ resourceType: 'deployments', namespace: 'shop', name: 'api' })
+  })
+})
+
+describe('selectorMismatch', () => {
+  it('flags workloads whose selector does not cover the template labels', () => {
+    const deployment = (selector: unknown, labels: Record<string, string>) => ({
+      metadata: { namespace: 'shop', name: 'web' },
+      spec: { selector, template: { metadata: { labels }, spec: { containers: [] } } },
+    })
+    const findings = selectorMismatch([
+      {
+        resourceType: 'deployments',
+        items: [
+          deployment({ matchLabels: { app: 'web' } }, { app: 'web', tier: 'fe' }),
+          deployment({ matchLabels: { app: 'web' } }, { app: 'api' }),
+          deployment({ matchExpressions: [{ key: 'app', operator: 'In', values: ['web'] }] }, { app: 'web' }),
+        ],
+      },
+    ])
+    expect(findings).toHaveLength(1)
+    expect(findings[0].name).toBe('web')
+    expect(findings[0].message).toContain('does not match template labels')
+  })
+})
+
+describe('serviceTargetPortMismatch', () => {
+  it('flags targetPorts that no selected pod exposes, numeric and named', () => {
+    const svc = {
+      metadata: { namespace: 'shop', name: 'web' },
+      spec: {
+        selector: { app: 'web' },
+        ports: [
+          { port: 80, targetPort: 8080 },
+          { port: 443, targetPort: 'https' },
+          { port: 8081, targetPort: 8081 },
+        ],
+      },
+    }
+    const webPod = {
+      metadata: { namespace: 'shop', name: 'web-1', labels: { app: 'web' } },
+      spec: {
+        containers: [
+          { name: 'c', ports: [{ containerPort: 8081, name: 'http' }] },
+        ],
+      },
+    }
+    const findings = serviceTargetPortMismatch([svc], [webPod])
+    expect(findings).toHaveLength(1)
+    expect(findings[0].message).toContain('targetPort 8080')
+    expect(findings[0].message).toContain('targetPort "https"')
+    expect(findings[0].message).not.toContain('8081 (')
+    expect(findings[0].ref).toEqual({ resourceType: 'services', namespace: 'shop', name: 'web' })
+  })
+
+  it('skips services without matching pods', () => {
+    const svc = {
+      metadata: { namespace: 'shop', name: 'ghost' },
+      spec: { selector: { app: 'ghost' }, ports: [{ port: 80, targetPort: 9999 }] },
+    }
+    expect(serviceTargetPortMismatch([svc], [])).toEqual([])
+  })
+})
+
+describe('unusedServiceAccounts', () => {
+  it('flags SAs no pod uses; pods without explicit SA count as using "default"', () => {
+    const findings = unusedServiceAccounts(
+      [
+        { metadata: { namespace: 'shop', name: 'default' } },
+        { metadata: { namespace: 'shop', name: 'builder' } },
+        { metadata: { namespace: 'shop', name: 'used-sa' } },
+      ],
+      [
+        pod('shop', 'p1', {}),
+        pod('shop', 'p2', {}, { serviceAccountName: 'used-sa' }),
+      ],
+    )
+    expect(findings.map((f) => f.name)).toEqual(['builder'])
+    expect(findings[0].ref).toEqual({
+      resourceType: 'serviceaccounts',
+      namespace: 'shop',
+      name: 'builder',
+    })
+  })
+})
+
+describe('pvcNotBound', () => {
+  it('flags PVCs not Bound and PVs in Failed phase', () => {
+    const findings = pvcNotBound(
+      [
+        { metadata: { namespace: 'shop', name: 'data' }, status: { phase: 'Pending' } },
+        { metadata: { namespace: 'shop', name: 'ok' }, status: { phase: 'Bound' } },
+      ],
+      [{ metadata: { name: 'pv-broken' }, status: { phase: 'Failed' } }],
+    )
+    expect(findings).toHaveLength(2)
+    expect(findings[0]).toMatchObject({
+      name: 'data',
+      ref: { resourceType: 'persistentvolumeclaims', namespace: 'shop', name: 'data' },
+    })
+    expect(findings[0].message).toContain('Pending')
+    expect(findings[1]).toMatchObject({
+      name: 'pv-broken',
+      ref: { resourceType: 'persistentvolumes', name: 'pv-broken' },
+    })
+  })
+})
+
+describe('unusedPvcs', () => {
+  it('flags PVCs no pod mounts', () => {
+    const findings = unusedPvcs(
+      [
+        { metadata: { namespace: 'shop', name: 'used-data' } },
+        { metadata: { namespace: 'shop', name: 'orphan-data' } },
+      ],
+      [pod('shop', 'p1', {}, { volumes: [{ name: 'v', persistentVolumeClaim: { claimName: 'used-data' } }] })],
+    )
+    expect(findings.map((f) => f.name)).toEqual(['orphan-data'])
+    expect(findings[0].ref?.resourceType).toBe('persistentvolumeclaims')
+  })
+})
+
+describe('nodesNotReady', () => {
+  it('flags NotReady nodes and pressure conditions', () => {
+    const node = (conditions: unknown[]) => ({
+      metadata: { name: 'node1' },
+      status: { conditions },
+    })
+    const findings = nodesNotReady([
+      node([
+        { type: 'Ready', status: 'True' },
+        { type: 'MemoryPressure', status: 'False' },
+      ]),
+      node([
+        { type: 'Ready', status: 'False' },
+        { type: 'DiskPressure', status: 'True' },
+      ]),
+    ])
+    expect(findings).toHaveLength(1)
+    expect(findings[0].name).toBe('node1')
+    expect(findings[0].message).toBe('NotReady, DiskPressure')
+    expect(findings[0].ref).toEqual({ resourceType: 'nodes', name: 'node1' })
+  })
+})
+
+describe('singleReplica', () => {
+  it('flags deployments/statefulsets with one or default replicas', () => {
+    const w = (name: string, replicas?: number) => ({
+      metadata: { namespace: 'shop', name },
+      spec: replicas === undefined ? {} : { replicas },
+    })
+    const findings = singleReplica({
+      resourceType: 'deployments',
+      items: [w('a', 1), w('b'), w('c', 3)],
+    })
+    expect(findings.map((f) => f.name)).toEqual(['a', 'b'])
+    expect(findings[0].message).toContain('Single replica')
+    expect(findings[1].message).toContain('default')
+    expect(findings[0].ref).toEqual({ resourceType: 'deployments', namespace: 'shop', name: 'a' })
+  })
+})
+
+describe('missingPdb', () => {
+  it('flags multi-replica workloads without a covering PDB only', () => {
+    const w = (name: string, replicas: number) => ({
+      metadata: { namespace: 'shop', name },
+      spec: { replicas, template: { metadata: { labels: { app: name } }, spec: { containers: [] } } },
+    })
+    const pdb = {
+      metadata: { namespace: 'shop', name: 'web-pdb' },
+      spec: { selector: { matchLabels: { app: 'web' } } },
+    }
+    const findings = missingPdb(
+      [{ resourceType: 'deployments', items: [w('web', 3), w('api', 2), w('solo', 1)] }],
+      [pdb],
+    )
+    expect(findings.map((f) => f.name)).toEqual(['api'])
+    expect(findings[0].message).toContain('no PodDisruptionBudget')
+    expect(findings[0].ref).toEqual({ resourceType: 'deployments', namespace: 'shop', name: 'api' })
+  })
+})
+
+describe('jobsWithoutTtl', () => {
+  it('flags jobs without ttlSecondsAfterFinished', () => {
+    const findings = jobsWithoutTtl([
+      { metadata: { namespace: 'shop', name: 'migrate' }, spec: {} },
+      { metadata: { namespace: 'shop', name: 'cleanup' }, spec: { ttlSecondsAfterFinished: 3600 } },
+    ])
+    expect(findings.map((f) => f.name)).toEqual(['migrate'])
+    expect(findings[0].ref).toEqual({ resourceType: 'jobs', namespace: 'shop', name: 'migrate' })
+  })
+})
+
+describe('ingressWithoutTls', () => {
+  it('flags ingresses without spec.tls', () => {
+    const findings = ingressWithoutTls([
+      { metadata: { namespace: 'shop', name: 'web' }, spec: { rules: [] } },
+      { metadata: { namespace: 'shop', name: 'secure' }, spec: { tls: [{ hosts: ['a.example'] }] } },
+    ])
+    expect(findings.map((f) => f.name)).toEqual(['web'])
+    expect(findings[0].ref).toEqual({ resourceType: 'ingresses', namespace: 'shop', name: 'web' })
+  })
+})
+
+describe('insecurePodSpec', () => {
+  it('flags privileged/hostNetwork/non-root/capability issues, skips hardened pods', () => {
+    const findings = insecurePodSpec([
+      {
+        metadata: { namespace: 'shop', name: 'bad', labels: {} },
+        spec: {
+          hostNetwork: true,
+          containers: [
+            {
+              name: 'c',
+              securityContext: { privileged: true, capabilities: { add: ['SYS_ADMIN', 'CHOWN'] } },
+            },
+          ],
+        },
+      },
+      {
+        metadata: { namespace: 'shop', name: 'good', labels: {} },
+        spec: {
+          securityContext: { runAsNonRoot: true },
+          containers: [{ name: 'c', securityContext: { runAsNonRoot: true } }],
+        },
+      },
+    ])
+    expect(findings).toHaveLength(1)
+    expect(findings[0].message).toContain('hostNetwork')
+    expect(findings[0].message).toContain('c: privileged')
+    expect(findings[0].message).toContain('SYS_ADMIN')
+    expect(findings[0].message).not.toContain('CHOWN')
+    expect(findings[0].message).toContain('runAsNonRoot not enforced')
+  })
+})
+
+describe('rbacWildcard', () => {
+  it('flags roles/clusterroles with wildcard rule fields', () => {
+    const findings = rbacWildcard([
+      {
+        resourceType: 'clusterroles',
+        items: [
+          { metadata: { name: 'admin' }, rules: [{ apiGroups: ['*'], resources: ['*'], verbs: ['*'] }] },
+          { metadata: { name: 'reader' }, rules: [{ apiGroups: [''], resources: ['pods'], verbs: ['get'] }] },
+        ],
+      },
+      {
+        resourceType: 'roles',
+        items: [
+          {
+            metadata: { namespace: 'shop', name: 'wild' },
+            rules: [{ resources: ['secrets'], verbs: ['*'] }],
+          },
+        ],
+      },
+    ])
+    expect(findings.map((f) => f.name).sort()).toEqual(['admin', 'wild'])
+    expect(findings[0].message).toContain('apiGroups')
+    expect(findings.find((f) => f.name === 'wild')?.ref).toEqual({
+      resourceType: 'roles',
+      namespace: 'shop',
+      name: 'wild',
+    })
+  })
+})
+
+describe('tlsCertsExpiring', () => {
+  // Self-signed certs generated for this test: "soon" expires in 10 days,
+  // "ok" in 365 days.
+  const CERT_SOON = `-----BEGIN CERTIFICATE-----
+MIIDDzCCAfegAwIBAgIUY9OUrx26hSd1gvwRc9mtVPv1oRAwDQYJKoZIhvcNAQEL
+BQAwFzEVMBMGA1UEAwwMc29vbi5leGFtcGxlMB4XDTI2MTIwNzE4MTYzNloXDTI2
+MTIxNzE4MTYzNlowFzEVMBMGA1UEAwwMc29vbi5leGFtcGxlMIIBIjANBgkqhkiG
+9w0BAQEFAAOCAQ8AMIIBCgKCAQEA5JrL+iTyezePAIFq/4QOeUdM54PXxQaC6TwP
+abEZfUoeEikeGDXBon0r1RGQxAQoayskaETwV2E95rTFl+1lhiR61jm6fwJzWXMV
+HSfJFFBkfgw1m7nT8kFpDw3uV+LSYCruJx9tztRDOKCt+KO4EA2GyNzb7V00SD/v
+TidWVnfwPPRpie2zb5OMxeUWBc0o3Ufa+7ec36HiOZzPVvbVq4GKAMOkv+bokOOG
+h0aefEf0QCs23Z8qwgIjELTtoRAzJBcHNH3vJpO6k+71eZ7B6gaocd8Sgue8olHn
+BrzWUe0eJYjRI5rIC210nblL2eriGX1rSmJY4/P9EYJB3+Rz2wIDAQABo1MwUTAd
+BgNVHQ4EFgQUC+tW18jW4Gv9S8Ewt3gWl/k8YRAwHwYDVR0jBBgwFoAUC+tW18jW
+4Gv9S8Ewt3gWl/k8YRAwDwYDVR0TAQH/BAUwAwEB/zANBgkqhkiG9w0BAQsFAAOC
+AQEATOwnboy/HhUnafXMH66ofnt5Wqd/MfNQePvLSPQOc3lDja2P2CeQRiyH0Rnp
+RCwGFYy2qWL9KBpYwHrAX0t9Z79e/rgvtNbGtEPgFeZWl6sucaMQq8OQQ24fVvHo
+2ucyZduHr9hEmrV5vpyPAurvtGSFMpUCfI7OOR6ceXAUkUaC4f7/zMypkUqHsnEN
+iRmoKY3Z3wZj9RuIsgRFtczCj5m/yqaWa3t0MznIHlABM1bgM3xfcYApAzFRBI0T
+lRavjF+AhtDlJnC6bn0sVDde0X1hB1PH49p+YVBdwrTSXaPkH0GwVbx1XV8nkTtR
+1gePZ2shQsWFG+u4g9ANz/chUg==
+-----END CERTIFICATE-----`
+  const CERT_OK = `-----BEGIN CERTIFICATE-----
+MIIDCzCCAfOgAwIBAgIUW7sAVL46bu0el8fwTGx664xMmlowDQYJKoZIhvcNAQEL
+BQAwFTETMBEGA1UEAwwKb2suZXhhbXBsZTAeFw0yNjEyMDcxODE2MzZaFw0yNzEy
+MDcxODE2MzZaMBUxEzARBgNVBAMMCm9rLmV4YW1wbGUwggEiMA0GCSqGSIb3DQEB
+AQUAA4IBDwAwggEKAoIBAQDam+DATJyf0pcocfPi3aA5NEEitcdo8bB+38Sj/2FD
+QXqmWMouvd6zrGp3JGuttdHNQwMjfTXrbaD8d1K+yVTWlnzJur8YRjooNvq8CmIi
+q86u0kS0etcGJHI3u4qn+7eJCOAf7sjgrqmEsSekzHtW6XUpmOxx8wGa4y+tpIvf
+oN6KiE6J/J8PMaYCCYWs3kdv0bxyvv/zow2DDF3Vosh8iwKZuV3JQj/C1VlZ9rkO
+9rS1NxpRDUwl27xDv8YOaBNKET6teEejnXiIAZovFh41h/Lbe2t1XB2h8wMeNKzz
+IWwJcrCtSIJHuTc+JlieKaKS7d3IsoXOzlIxHeKr7z/JAgMBAAGjUzBRMB0GA1Ud
+DgQWBBRYRo0YIeRY0z5R48Ft61CERUnNjjAfBgNVHSMEGDAWgBRYRo0YIeRY0z5R
+48Ft61CERUnNjjAPBgNVHRMBAf8EBTADAQH/MA0GCSqGSIb3DQEBCwUAA4IBAQAu
+s51yOgKKAipT2zMLqx7Bjsx4XMbqOIWzc4lQVik+nU66vjCuRcMMV0GjJAIRT0wb
+5uVUDIC0nfjbiWtC47tPHDBW4Pb07dab6dqqRz7Dhu81LWZa+xAQxWidj3nHePZ1
+CUgsOrpV6hjcf1MH/HT5HE88Dl0kWiJmKelpeAbtLX3hen7yKKF9lPTyYv87c/ii
+XaExjq7VyEuU1St0viet86X/jiSwWFsIISwsg9CT63keXzcZ9c8HYZuXmhFq+SRN
+yQWtvfzwJ7Wt7+lNZXWS8YCq6zHbra5IJl/nnT40FUv0zdNPOi+qKsOYT2Ek9WC5
+XVmnh092IU5FO7pprPl+
+-----END CERTIFICATE-----`
+
+  const tlsSecret = (name: string, pem: string) => ({
+    metadata: { namespace: 'shop', name },
+    data: { 'tls.crt': Buffer.from(pem).toString('base64') },
+  })
+
+  it('flags certificates expiring within 30 days, skips valid ones and unparseable data', () => {
+    const now = Date.now()
+    const findings = tlsCertsExpiring(
+      [
+        tlsSecret('soon', CERT_SOON),
+        tlsSecret('ok', CERT_OK),
+        { metadata: { namespace: 'shop', name: 'broken' }, data: { 'tls.crt': Buffer.from('junk').toString('base64') } },
+      ],
+      now,
+    )
+    expect(findings.map((f) => f.name).sort()).toEqual(['broken', 'soon'])
+    expect(findings.find((f) => f.name === 'soon')?.message).toContain('expires on')
+    expect(findings.find((f) => f.name === 'broken')?.message).toContain('could not be parsed')
+    expect(findings[0].ref?.resourceType).toBe('secrets')
+  })
+})
+
+describe('warningEvents', () => {
+  it('keeps only warning events with failure reasons and maps the involved object', () => {
+    const findings = warningEvents([
+      {
+        type: 'Warning',
+        reason: 'FailedScheduling',
+        message: '0/3 nodes are available: insufficient cpu.',
+        involvedObject: { kind: 'Pod', name: 'web-1', namespace: 'shop' },
+      },
+      {
+        type: 'Normal',
+        reason: 'Scheduled',
+        involvedObject: { kind: 'Pod', name: 'web-1', namespace: 'shop' },
+      },
+      {
+        type: 'Warning',
+        reason: 'BackOff',
+        message: 'Back-off restarting failed container',
+        involvedObject: { kind: 'Pod', name: 'api-1', namespace: 'shop' },
+      },
+      {
+        type: 'Warning',
+        reason: 'SomethingCustom',
+        involvedObject: { kind: 'Widget', name: 'w1', namespace: 'shop' },
+      },
+      {
+        type: 'Warning',
+        reason: 'NodeNotReady',
+        message: 'Node node1 status is now: NodeNotReady',
+        involvedObject: { kind: 'Node', name: 'node1' },
+      },
+    ])
+    expect(findings.map((f) => f.name).sort()).toEqual(['api-1', 'node1', 'web-1'])
+    const podFinding = findings.find((f) => f.name === 'web-1')
+    expect(podFinding?.message).toContain('FailedScheduling')
+    expect(podFinding?.message).toContain('insufficient cpu')
+    expect(podFinding?.ref).toEqual({ resourceType: 'pods', namespace: 'shop', name: 'web-1' })
+    const nodeFinding = findings.find((f) => f.name === 'node1')
+    expect(nodeFinding?.ref).toEqual({ resourceType: 'nodes', name: 'node1' })
+  })
+})
+
+describe('unusedSecrets', () => {
+  it('flags unreferenced secrets but not SA tokens or helm releases', () => {
+    const findings = unusedSecrets(
+      [
+        { metadata: { namespace: 'shop', name: 'used-sec' } },
+        { metadata: { namespace: 'shop', name: 'orphan-sec' } },
+        {
+          metadata: {
+            namespace: 'shop',
+            name: 'default-token-abc',
+            labels: {},
+          },
+          type: 'kubernetes.io/service-account-token',
+        },
+        {
+          metadata: {
+            namespace: 'shop',
+            name: 'sh.helm.release.v1.web.v1',
+            labels: { owner: 'helm' },
+          },
+          type: 'helm.sh/release.v1',
+        },
+      ],
+      [
+        pod(
+          'shop',
+          'p1',
+          {},
+          {
+            containers: [
+              { name: 'c', env: [{ valueFrom: { secretKeyRef: { name: 'used-sec' } } }] },
+            ],
+          },
+        ),
+      ],
+    )
+    expect(findings.map((f) => f.name)).toEqual(['orphan-sec'])
+    expect(findings[0].ref?.resourceType).toBe('secrets')
+  })
+})

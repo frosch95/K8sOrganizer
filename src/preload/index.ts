@@ -1,4 +1,6 @@
 import type {
+  AnalysisRun,
+  AnalysisRunSummary,
   ConnectionInfo,
   ExecArgs,
   ExecDataPayload,
@@ -135,6 +137,13 @@ const api = {
     ipcRenderer.on(IpcEvent.MenuAction, listener)
     return () => ipcRenderer.removeListener(IpcEvent.MenuAction, listener)
   },
+  runAnalysis: (): Promise<AnalysisRun> => ipcRenderer.invoke(IpcChannel.RunAnalysis),
+  listAnalysisRuns: (): Promise<AnalysisRunSummary[]> =>
+    ipcRenderer.invoke(IpcChannel.ListAnalysisRuns),
+  getAnalysisRun: (id: string): Promise<AnalysisRun | null> =>
+    ipcRenderer.invoke(IpcChannel.GetAnalysisRun, id),
+  deleteAnalysisRun: (id: string): Promise<null> =>
+    ipcRenderer.invoke(IpcChannel.DeleteAnalysisRun, id),
   checkForUpdates: (): Promise<UpdateStatusPayload> =>
     ipcRenderer.invoke(IpcChannel.CheckForUpdates),
   downloadUpdate: (): Promise<UpdateStatusPayload> => ipcRenderer.invoke(IpcChannel.DownloadUpdate),
