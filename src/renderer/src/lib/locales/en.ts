@@ -238,6 +238,10 @@ export const en = {
         title: 'Unused Secrets',
         desc: 'Secrets not referenced by any pod (excluding service-account tokens and Helm releases).',
       },
+      'pods-error-state': {
+        title: 'Pods in error state',
+        desc: 'Pods that are Pending or Failed, or whose containers wait in a known error state (CrashLoopBackOff, ImagePullBackOff, ...).',
+      },
     },
   },
   actions: {

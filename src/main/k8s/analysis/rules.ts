@@ -1,4 +1,4 @@
-import type { AnalysisFinding } from '@shared/ipc'
+import type { AnalysisFinding, ResourceType } from '@shared/ipc'
 
 /**
  * Pure analysis rules. Each rule takes the raw cluster lists (as returned by
@@ -50,14 +50,98 @@ export function selectorMatches(labels: Record<string, string>, selector: unknow
   return entries.every(([k, v]) => typeof v === 'string' && labels[k] === v)
 }
 
-const ref = (
-  resourceType: 'services' | 'ingresses' | 'configmaps' | 'secrets',
-  meta: Meta,
-): AnalysisFinding['ref'] => ({
+const statusOf = (v: unknown): Record<string, unknown> => asObject(asObject(v).status)
+
+const ref = (resourceType: ResourceType, meta: Meta): AnalysisFinding['ref'] => ({
   resourceType,
   namespace: meta.namespace,
   name: meta.name,
 })
+
+/** All containers of a pod spec: regular, init and ephemeral. */
+export function allContainersOf(pod: unknown): Record<string, unknown>[] {
+  const spec = specOf(pod)
+  return [
+    ...(Array.isArray(spec.containers) ? spec.containers : []),
+    ...(Array.isArray(spec.initContainers) ? spec.initContainers : []),
+    ...(Array.isArray(spec.ephemeralContainers) ? spec.ephemeralContainers : []),
+  ].map(asObject)
+}
+
+/** Container statuses of a pod status: regular and init. */
+function containerStatusesOf(pod: unknown): Record<string, unknown>[] {
+  const status = statusOf(pod)
+  return [
+    ...(Array.isArray(status.containerStatuses) ? status.containerStatuses : []),
+    ...(Array.isArray(status.initContainerStatuses) ? status.initContainerStatuses : []),
+  ].map(asObject)
+}
+
+/** Container image of every container in the pod spec. */
+export function containerImagesOf(pod: unknown): string[] {
+  return allContainersOf(pod)
+    .map((c) => (typeof c.image === 'string' ? c.image : ''))
+    .filter(Boolean)
+}
+
+/** Waiting reason of the first container currently waiting, if any. */
+function waitingReasonOf(pod: unknown): string | undefined {
+  for (const cs of containerStatusesOf(pod)) {
+    const waiting = asObject(asObject(cs.state).waiting)
+    if (typeof waiting.reason === 'string' && waiting.reason) return waiting.reason
+  }
+  return undefined
+}
+
+/** Waiting reasons that always indicate a broken pod. */
+const POD_ERROR_WAITING_REASONS = new Set([
+  'CrashLoopBackOff',
+  'ImagePullBackOff',
+  'ErrImagePull',
+  'InvalidImageName',
+  'CreateContainerConfigError',
+  'CreateContainerError',
+  'RunContainerError',
+])
+
+/**
+ * Pods in a broken state: phase Failed or Pending, or a container stuck in a
+ * known error waiting reason (CrashLoopBackOff, ImagePullBackOff, ...).
+ */
+export function podsInErrorState(pods: unknown[]): AnalysisFinding[] {
+  const findings: AnalysisFinding[] = []
+  for (const pod of pods) {
+    const meta = metaOf(pod)
+    if (!meta.name || !meta.namespace) continue
+    const status = statusOf(pod)
+    const phase = typeof status.phase === 'string' ? status.phase : ''
+    const waiting = waitingReasonOf(pod)
+    if (phase === 'Failed') {
+      const reason = typeof status.reason === 'string' ? status.reason : ''
+      findings.push({
+        namespace: meta.namespace,
+        name: meta.name,
+        message: `Pod phase Failed${reason ? ` (${reason})` : ''}`,
+        ref: ref('pods', meta),
+      })
+    } else if (phase === 'Pending') {
+      findings.push({
+        namespace: meta.namespace,
+        name: meta.name,
+        message: waiting ? `Pending (${waiting})` : 'Pending',
+        ref: ref('pods', meta),
+      })
+    } else if (waiting && POD_ERROR_WAITING_REASONS.has(waiting)) {
+      findings.push({
+        namespace: meta.namespace,
+        name: meta.name,
+        message: `Container waiting: ${waiting}`,
+        ref: ref('pods', meta),
+      })
+    }
+  }
+  return findings
+}
 
 /**
  * Services whose selector matches no pod in the same namespace. Services

@@ -245,6 +245,10 @@ export const de: Messages = {
         title: 'Ungenutzte Secrets',
         desc: 'Secrets, auf die kein Pod verweist (ohne Service-Account-Tokens und Helm-Releases).',
       },
+      'pods-error-state': {
+        title: 'Pods im Fehlerzustand',
+        desc: 'Pods mit Phase Pending oder Failed oder deren Container in einem bekannten Fehlerzustand warten (CrashLoopBackOff, ImagePullBackOff, ...).',
+      },
     },
   },
   actions: {
