@@ -220,6 +220,7 @@ export const en = {
     noFindings: 'No problems found',
     sectionWithFindings: 'With findings ({count})',
     sectionWithoutFindings: 'Without findings ({count})',
+    docsLink: 'Documentation',
     severity: {
       1: '1 - Harmless',
       2: '2 - Low',
