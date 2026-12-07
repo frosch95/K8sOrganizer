@@ -4,6 +4,7 @@ import {
   frequentRestarts,
   ingressesWithoutService,
   latestImageTag,
+  missingPdb,
   nodesNotReady,
   missingHealthProbes,
   missingResourceLimits,
@@ -461,6 +462,26 @@ describe('singleReplica', () => {
     expect(findings[0].message).toContain('Single replica')
     expect(findings[1].message).toContain('default')
     expect(findings[0].ref).toEqual({ resourceType: 'deployments', namespace: 'shop', name: 'a' })
+  })
+})
+
+describe('missingPdb', () => {
+  it('flags multi-replica workloads without a covering PDB only', () => {
+    const w = (name: string, replicas: number) => ({
+      metadata: { namespace: 'shop', name },
+      spec: { replicas, template: { metadata: { labels: { app: name } }, spec: { containers: [] } } },
+    })
+    const pdb = {
+      metadata: { namespace: 'shop', name: 'web-pdb' },
+      spec: { selector: { matchLabels: { app: 'web' } } },
+    }
+    const findings = missingPdb(
+      [{ resourceType: 'deployments', items: [w('web', 3), w('api', 2), w('solo', 1)] }],
+      [pdb],
+    )
+    expect(findings.map((f) => f.name)).toEqual(['api'])
+    expect(findings[0].message).toContain('no PodDisruptionBudget')
+    expect(findings[0].ref).toEqual({ resourceType: 'deployments', namespace: 'shop', name: 'api' })
   })
 })
 

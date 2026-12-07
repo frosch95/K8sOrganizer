@@ -20,6 +20,7 @@ export interface AnalysisInput {
   persistentvolumeclaims: unknown[]
   persistentvolumes: unknown[]
   nodes: unknown[]
+  poddisruptionbudgets: unknown[]
 }
 
 interface Meta {
@@ -384,6 +385,50 @@ export function singleReplica(
         message: `Single replica (${replicas === undefined ? 'default' : replicas}) — no redundancy`,
         ref: ref(workloads.resourceType, meta),
       })
+    }
+  }
+  return findings
+}
+
+/**
+ * Multi-replica Deployments/StatefulSets without a PodDisruptionBudget whose
+ * selector covers their pod template labels — a node drain can kill all
+ * replicas at once.
+ */
+export function missingPdb(
+  workloads: (Pick<WorkloadList, 'items'> & { resourceType: 'deployments' | 'statefulsets' })[],
+  poddisruptionbudgets: unknown[],
+): AnalysisFinding[] {
+  const pdbsByNamespace = new Map<string, Record<string, unknown>[]>()
+  for (const pdb of poddisruptionbudgets) {
+    const meta = metaOf(pdb)
+    if (!meta.name || !meta.namespace) continue
+    const list = pdbsByNamespace.get(meta.namespace) ?? []
+    list.push(asObject(specOf(pdb).selector))
+    pdbsByNamespace.set(meta.namespace, list)
+  }
+  const findings: AnalysisFinding[] = []
+  for (const { resourceType, items } of workloads) {
+    for (const workload of items) {
+      const meta = metaOf(workload)
+      if (!meta.name || !meta.namespace) continue
+      const replicas = specOf(workload).replicas
+      if (typeof replicas !== 'number' || replicas <= 1) continue
+      const templateLabels = asObject(asObject(templateOf(workload).metadata).labels)
+      const stringLabels: Record<string, string> = {}
+      for (const [k, v] of Object.entries(templateLabels)) {
+        if (typeof v === 'string') stringLabels[k] = v
+      }
+      const selectors = pdbsByNamespace.get(meta.namespace) ?? []
+      const covered = selectors.some((sel) => Object.keys(sel).length > 0 && labelSelectorCovers(sel, stringLabels))
+      if (!covered) {
+        findings.push({
+          namespace: meta.namespace,
+          name: meta.name,
+          message: `${replicas} replicas but no PodDisruptionBudget covers the pod template labels`,
+          ref: ref(resourceType, meta),
+        })
+      }
     }
   }
   return findings

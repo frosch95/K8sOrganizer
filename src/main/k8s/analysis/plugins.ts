@@ -6,6 +6,7 @@ import {
   ingressesWithoutService,
   latestImageTag,
   missingHealthProbes,
+  missingPdb,
   missingResourceLimits,
   podsInErrorState,
   nodesNotReady,
@@ -110,5 +111,16 @@ export const ANALYSIS_PLUGINS: AnalysisPlugin[] = [
       ...singleReplica({ resourceType: 'deployments', items: deployments }),
       ...singleReplica({ resourceType: 'statefulsets', items: statefulsets }),
     ],
+  },
+  {
+    id: 'missing-pdb',
+    analyze: ({ deployments, statefulsets, poddisruptionbudgets }) =>
+      missingPdb(
+        [
+          { resourceType: 'deployments', items: deployments },
+          { resourceType: 'statefulsets', items: statefulsets },
+        ],
+        poddisruptionbudgets,
+      ),
   },
 ]

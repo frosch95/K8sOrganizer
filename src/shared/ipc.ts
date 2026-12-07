@@ -286,6 +286,7 @@ export type AnalysisPluginId =
   | 'unused-pvcs'
   | 'nodes-not-ready'
   | 'single-replica'
+  | 'missing-pdb'
 
 /** One problem found by an analysis plugin. */
 

@@ -286,6 +286,10 @@ export const en = {
         title: 'Single-replica workloads',
         desc: 'Deployments/StatefulSets with one replica (or the default of one) — no redundancy.',
       },
+      'missing-pdb': {
+        title: 'Missing PodDisruptionBudgets',
+        desc: 'Multi-replica workloads without a PDB covering their pod template labels (drain risk).',
+      },
     },
   },
   actions: {

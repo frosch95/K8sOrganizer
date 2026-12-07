@@ -89,6 +89,7 @@ const PLUGIN_ORDER: AnalysisPluginId[] = [
   'unused-pvcs',
   'nodes-not-ready',
   'single-replica',
+  'missing-pdb',
 ]
 
 export const ANALYSIS_DISPLAY_PLUGINS: AnalysisDisplayPlugin[] = PLUGIN_ORDER.map((id) => ({
