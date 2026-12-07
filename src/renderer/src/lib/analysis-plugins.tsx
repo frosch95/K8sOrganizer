@@ -92,6 +92,7 @@ const PLUGIN_ORDER: AnalysisPluginId[] = [
   'missing-pdb',
   'jobs-without-ttl',
   'ingress-without-tls',
+  'insecure-pod-spec',
 ]
 
 export const ANALYSIS_DISPLAY_PLUGINS: AnalysisDisplayPlugin[] = PLUGIN_ORDER.map((id) => ({

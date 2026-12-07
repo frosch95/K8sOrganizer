@@ -298,6 +298,10 @@ export const en = {
         title: 'Ingresses without TLS',
         desc: 'Ingresses without a spec.tls entry — routes are exposed without a certificate.',
       },
+      'insecure-pod-spec': {
+        title: 'Insecure pod specs',
+        desc: 'Pods with privileged containers, hostNetwork/hostPID/hostIPC, runAsNonRoot not enforced or dangerous capabilities.',
+      },
     },
   },
   actions: {

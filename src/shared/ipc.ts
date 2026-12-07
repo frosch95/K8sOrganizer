@@ -289,6 +289,7 @@ export type AnalysisPluginId =
   | 'missing-pdb'
   | 'jobs-without-ttl'
   | 'ingress-without-tls'
+  | 'insecure-pod-spec'
 
 /** One problem found by an analysis plugin. */
 
