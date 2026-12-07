@@ -67,12 +67,11 @@ function PluginSection({
   const [open, setOpen] = useState(false)
   const plugin = displayPluginFor(result.pluginId)
   const severity = clampSeverity(result.severity)
+  const unavailable = Boolean(result.unavailableReason)
   // Analyses without findings are grayed out to stand apart from the ones with findings.
-  const clean = result.findings.length === 0
+  const clean = !unavailable && result.findings.length === 0
   return (
-    <section
-      className={`border-b border-line pb-8 last:border-b-0 ${clean ? 'opacity-50' : ''}`}
-    >
+    <section className={`border-b border-line pb-8 last:border-b-0 ${clean ? 'opacity-50' : ''}`}>
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
@@ -90,8 +89,10 @@ function PluginSection({
         <Badge variant={SEVERITY_VARIANT[severity]}>
           {t(`analysis.severity.${severity}` as FlatKey)}
         </Badge>
-        <Badge variant={clean ? 'neutral' : 'warn'}>
-          {t('analysis.findingsCount', { count: result.findings.length })}
+        <Badge variant={unavailable ? 'warn' : clean ? 'neutral' : 'warn'}>
+          {unavailable
+            ? t('analysis.unavailable')
+            : t('analysis.findingsCount', { count: result.findings.length })}
         </Badge>
       </button>
       {open && (
@@ -108,7 +109,11 @@ function PluginSection({
               {t('analysis.docsLink')}
             </a>
           )}
-          {result.findings.length === 0 ? (
+          {result.unavailableReason ? (
+            <p className="rounded-md border border-line px-3 py-2 text-xs text-ink-2">
+              {t('analysis.checkUnavailable')}: {result.unavailableReason}
+            </p>
+          ) : result.findings.length === 0 ? (
             <p className="rounded-md border border-line px-3 py-2 text-xs text-ink-2">
               {t('analysis.noFindings')}
             </p>
@@ -313,12 +318,21 @@ export function AnalysisPage() {
             />
           ) : (
             <div className="flex flex-col gap-12 p-6">
-              {/* Two sections: analyses with findings first, then without;
+              {/* Sections for unavailable, with findings, and clean checks;
                   each sorted by descending severity (5 critical first). */}
               {(() => {
-                const { withFindings, withoutFindings } = splitResultsByFindings(run.results)
+                const { withFindings, withoutFindings, unavailable } = splitResultsByFindings(
+                  run.results,
+                )
                 return (
                   <>
+                    <ResultSection
+                      title={t('analysis.sectionUnavailable', { count: unavailable.length })}
+                      results={unavailable}
+                      runKey={run.id}
+                      t={t}
+                      onOpenFinding={openFinding}
+                    />
                     <ResultSection
                       title={t('analysis.sectionWithFindings', { count: withFindings.length })}
                       results={withFindings}

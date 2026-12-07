@@ -455,8 +455,7 @@ export class K8sClientManager {
         crds.map(async (crd) => {
           const spec = (crd as { spec?: CrdSpec }).spec
           if (!spec?.scope || spec.scope !== 'Namespaced') return
-          const version =
-            spec.versions?.find((v) => v.storage)?.name ?? spec.versions?.[0]?.name
+          const version = spec.versions?.find((v) => v.storage)?.name ?? spec.versions?.[0]?.name
           if (!version || !spec.group || !spec.names?.plural || !spec.names?.kind) return
           await collect(formatCrKey(spec.group, version, spec.names.plural), spec.names.kind)
         }),
@@ -519,8 +518,7 @@ export class K8sClientManager {
         crds.map(async (crd) => {
           const spec = (crd as { spec?: CrdSpec }).spec
           if (spec?.scope !== 'Namespaced') return
-          const version =
-            spec.versions?.find((v) => v.storage)?.name ?? spec.versions?.[0]?.name
+          const version = spec.versions?.find((v) => v.storage)?.name ?? spec.versions?.[0]?.name
           if (!version || !spec.group || !spec.names?.plural) return
           await collect(formatCrKey(spec.group, version, spec.names.plural))
         }),
@@ -606,7 +604,9 @@ export class K8sClientManager {
           : paged((p) => this.requireCore().listServiceForAllNamespaces(p))
       // The tables show only metadata for these, while the payloads (Helm
       // release secrets, large configs) can run to many MB: list metadata
-      // only. The detail view reads the full object via getResource.
+      // only. Analysis can identify managed service-account-token Secrets
+      // through the standard metadata annotation without reading payloads.
+      // The detail view reads the full object via getResource.
       case 'configmaps':
       case 'secrets':
         return this.listMetadataOnly(this.watchPath(query))
