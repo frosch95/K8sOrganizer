@@ -315,6 +315,8 @@ export interface AnalysisPluginResult {
   /** Severity of this analysis (1 = harmless, 5 = critical); set by the plugin. */
   severity: AnalysisSeverity
   findings: AnalysisFinding[]
+  /** Why the check could not run (for example, missing Kubernetes permissions). */
+  unavailableReason?: string
 }
 
 /** A persisted analysis run of one cluster (context). */

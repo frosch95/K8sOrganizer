@@ -44,4 +44,12 @@ describe('splitResultsByFindings', () => {
     ])
     expect(withFindings.map((r) => r.pluginId)).toEqual(['a-same', 'b-same'])
   })
+
+  it('separates checks that could not run from clean checks', () => {
+    const unavailable = result('unavailable', 5, 0)
+    unavailable.unavailableReason = 'Forbidden'
+    const split = splitResultsByFindings([unavailable, result('clean', 1, 0)])
+    expect(split.unavailable.map((r) => r.pluginId)).toEqual(['unavailable'])
+    expect(split.withoutFindings.map((r) => r.pluginId)).toEqual(['clean'])
+  })
 })
