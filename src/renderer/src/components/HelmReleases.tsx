@@ -110,6 +110,13 @@ export function HelmReleases() {
     queryFn: () => window.k8sorganizer.listHelmReleases(),
     enabled: !!connection,
   })
+  // The selector always lists all namespaces of the cluster, even if a
+  // namespace has no releases.
+  const { data: namespaces } = useQuery({
+    queryKey: ['namespaces', contextName],
+    queryFn: () => window.k8sorganizer.listNamespaces(),
+    enabled: !!connection,
+  })
   // Keeps the Age column counting (every second for releases under 10 minutes).
   useAgeTicker((data ?? []).map((r) => r.updated))
 
@@ -125,12 +132,7 @@ export function HelmReleases() {
       ),
     [data, search, namespaceFilter],
   )
-  // Namespace choices come from the releases themselves, so the filter works
-  // without permission to list namespaces.
-  const namespaceOptions = useMemo(
-    () => [...new Set([...(data ?? []).map((r) => r.namespace), ...namespaceFilter])].sort(),
-    [data, namespaceFilter],
-  )
+  const namespaceOptions = namespaces ?? []
 
   // Drop selections and uninstall markers of releases that are gone or hidden.
   useEffect(() => {
@@ -285,6 +287,7 @@ export function HelmReleases() {
             <DropdownMenuCheckboxItem
               checked={namespaceFilter.length === 0}
               onCheckedChange={() => setNamespaceFilter([])}
+              onSelect={(event) => event.preventDefault()}
             >
               {t('table.allNamespaces')}
             </DropdownMenuCheckboxItem>
@@ -294,6 +297,7 @@ export function HelmReleases() {
                 key={ns}
                 checked={namespaceFilter.includes(ns)}
                 onCheckedChange={() => toggleNamespace(ns)}
+                onSelect={(event) => event.preventDefault()}
               >
                 {ns}
               </DropdownMenuCheckboxItem>
