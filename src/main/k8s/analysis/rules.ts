@@ -436,6 +436,28 @@ export function missingPdb(
 }
 
 /**
+ * Ingresses without any spec.tls entry — their routes are served over plain
+ * HTTP without a certificate.
+ */
+export function ingressWithoutTls(ingresses: unknown[]): AnalysisFinding[] {
+  const findings: AnalysisFinding[] = []
+  for (const ingress of ingresses) {
+    const meta = metaOf(ingress)
+    if (!meta.name || !meta.namespace) continue
+    const tls = specOf(ingress).tls
+    if (!Array.isArray(tls) || tls.length === 0) {
+      findings.push({
+        namespace: meta.namespace,
+        name: meta.name,
+        message: 'No spec.tls — routes are exposed without TLS certificate',
+        ref: ref('ingresses', meta),
+      })
+    }
+  }
+  return findings
+}
+
+/**
  * Jobs without spec.ttlSecondsAfterFinished — finished job objects and their
  * pods accumulate in the cluster forever (kube-linter: job-ttl-seconds-after-finished).
  */

@@ -4,6 +4,7 @@ import {
   type AnalysisInput,
   frequentRestarts,
   ingressesWithoutService,
+  ingressWithoutTls,
   jobsWithoutTtl,
   latestImageTag,
   missingHealthProbes,
@@ -127,5 +128,9 @@ export const ANALYSIS_PLUGINS: AnalysisPlugin[] = [
   {
     id: 'jobs-without-ttl',
     analyze: ({ jobs }) => jobsWithoutTtl(jobs),
+  },
+  {
+    id: 'ingress-without-tls',
+    analyze: ({ ingresses }) => ingressWithoutTls(ingresses),
   },
 ]

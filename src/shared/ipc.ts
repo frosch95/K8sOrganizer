@@ -288,6 +288,7 @@ export type AnalysisPluginId =
   | 'single-replica'
   | 'missing-pdb'
   | 'jobs-without-ttl'
+  | 'ingress-without-tls'
 
 /** One problem found by an analysis plugin. */
 

@@ -301,6 +301,10 @@ export const de: Messages = {
         title: 'Jobs ohne TTL',
         desc: 'Jobs ohne ttlSecondsAfterFinished — abgeschlossene Job-Objekte häufen sich im Cluster.',
       },
+      'ingress-without-tls': {
+        title: 'Ingresses ohne TLS',
+        desc: 'Ingresses ohne spec.tls — Routen werden ohne Zertifikat exponiert.',
+      },
     },
   },
   actions: {

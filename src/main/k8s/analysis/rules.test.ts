@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import {
   frequentRestarts,
   ingressesWithoutService,
+  ingressWithoutTls,
   jobsWithoutTtl,
   latestImageTag,
   missingPdb,
@@ -494,6 +495,17 @@ describe('jobsWithoutTtl', () => {
     ])
     expect(findings.map((f) => f.name)).toEqual(['migrate'])
     expect(findings[0].ref).toEqual({ resourceType: 'jobs', namespace: 'shop', name: 'migrate' })
+  })
+})
+
+describe('ingressWithoutTls', () => {
+  it('flags ingresses without spec.tls', () => {
+    const findings = ingressWithoutTls([
+      { metadata: { namespace: 'shop', name: 'web' }, spec: { rules: [] } },
+      { metadata: { namespace: 'shop', name: 'secure' }, spec: { tls: [{ hosts: ['a.example'] }] } },
+    ])
+    expect(findings.map((f) => f.name)).toEqual(['web'])
+    expect(findings[0].ref).toEqual({ resourceType: 'ingresses', namespace: 'shop', name: 'web' })
   })
 })
 
