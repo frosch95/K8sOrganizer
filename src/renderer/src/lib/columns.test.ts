@@ -57,6 +57,33 @@ describe('columnsFor', () => {
     )
     expect(ip?.cell(item('p'))).toBe('-')
   })
+
+  it('adds Objects and Pods columns only for namespaces', () => {
+    const nsCols = columnsFor('namespaces').map((c) => c.id)
+    expect(nsCols).toEqual(['name', 'objects', 'pods', 'status', 'age'])
+    for (const type of ['pods', 'services', 'nodes', 'deployments']) {
+      const ids = columnsFor(type).map((c) => c.id)
+      expect(ids).not.toContain('objects')
+      expect(ids).not.toContain('pods')
+    }
+  })
+
+  it('shows - for namespace counts while stats are loading, numbers once loaded', () => {
+    const loading = colOf(columnsFor('namespaces'), 'objects')
+    expect(loading.cell(item('default', ''))).toBe('-')
+    expect(loading.sort(item('default', ''))).toBe(-1)
+
+    const stats = { default: { objects: 5, pods: 2 }, empty: { objects: 0, pods: 0 } }
+    const cols = columnsFor('namespaces', stats)
+    const objects = colOf(cols, 'objects')
+    const pods = colOf(cols, 'pods')
+    expect(objects.sort(item('default', ''))).toBe(5)
+    expect(objects.sort(item('empty', ''))).toBe(0)
+    expect(pods.sort(item('default', ''))).toBe(2)
+    // A namespace missing from the loaded map has no objects: zero, not '-'.
+    expect(objects.sort(item('gone', ''))).toBe(0)
+    expect(pods.sort(item('gone', ''))).toBe(0)
+  })
 })
 
 describe('compareSort', () => {

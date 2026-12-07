@@ -11,6 +11,7 @@ import type {
   LogsEndedPayload,
   MenuAction,
   NamespaceContentCount,
+  NamespaceStats,
   PortForwardArgs,
   PortForwardInfo,
   PortForwardStatusPayload,
@@ -32,6 +33,8 @@ const api = {
   listNamespaces: (): Promise<string[]> => ipcRenderer.invoke(IpcChannel.ListNamespaces),
   listNamespaceContents: (namespace: string): Promise<NamespaceContentCount[]> =>
     ipcRenderer.invoke(IpcChannel.ListNamespaceContents, namespace),
+  listNamespaceStats: (): Promise<Record<string, NamespaceStats>> =>
+    ipcRenderer.invoke(IpcChannel.ListNamespaceStats),
   listResources: (query: ResourceQuery): Promise<unknown[]> =>
     ipcRenderer.invoke(IpcChannel.ListResources, query),
   listCrds: (): Promise<unknown[]> => ipcRenderer.invoke(IpcChannel.ListCrds),
