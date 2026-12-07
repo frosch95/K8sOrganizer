@@ -65,7 +65,9 @@ function PluginSection({
   // Analyses without findings are grayed out to stand apart from the ones with findings.
   const clean = result.findings.length === 0
   return (
-    <section className={clean ? 'opacity-50' : undefined}>
+    <section
+      className={`border-b border-line pb-8 last:border-b-0 ${clean ? 'opacity-50' : ''}`}
+    >
       <div className="mb-2 flex items-baseline gap-2">
         <h3 className="text-[13px] font-semibold text-ink">
           {plugin ? t(plugin.titleKey) : result.pluginId}
@@ -118,8 +120,8 @@ function ResultSection({
 }) {
   if (results.length === 0) return null
   return (
-    <div className="flex flex-col gap-4">
-      <h3 className="border-b border-line pb-1 text-[11px] font-semibold uppercase tracking-wider text-ink-2">
+    <div className="flex flex-col gap-8">
+      <h3 className="border-b border-line pb-2 text-[11px] font-semibold uppercase tracking-wider text-ink-2">
         {title}
       </h3>
       {results.map((result) => (
@@ -283,7 +285,7 @@ export function AnalysisPage() {
               description={t('analysis.noRunSelectedDesc')}
             />
           ) : (
-            <div className="flex flex-col gap-6 p-4">
+            <div className="flex flex-col gap-12 p-6">
               {/* Two sections: analyses with findings first, then without;
                   each sorted by descending severity (5 critical first). */}
               {(() => {
