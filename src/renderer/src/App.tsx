@@ -2,6 +2,7 @@ import type { KubeContextInfo } from '@shared/ipc'
 import { useQueryClient } from '@tanstack/react-query'
 import { Command, X } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { AnalysisPage } from './components/AnalysisPage'
 import { CommandPalette } from './components/CommandPalette'
 import { HelmReleaseDetail } from './components/HelmReleaseDetail'
 import { HelmReleases } from './components/HelmReleases'
@@ -124,10 +125,16 @@ export default function App() {
                 </div>
               )}
               <div className="flex-1 overflow-hidden">
-                {view === 'helm' ? <HelmReleases /> : <ResourceTable />}
+                {view === 'analysis' ? (
+                  <AnalysisPage />
+                ) : view === 'helm' ? (
+                  <HelmReleases />
+                ) : (
+                  <ResourceTable />
+                )}
               </div>
             </main>
-            {connection && (
+            {connection && view !== 'analysis' && (
               <>
                 <ResizeHandle onDragTo={onDragTo} onToggleMaximize={onToggleMaximize} />
                 {/* The ratio is applied as a percentage, so the split keeps its

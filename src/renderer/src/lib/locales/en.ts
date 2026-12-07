@@ -56,6 +56,8 @@ export const en = {
     browseHint: 'Connect to a cluster to browse its resources.',
     helm: 'Helm',
     releases: 'Releases',
+    maintenance: 'Maintenance',
+    analysis: 'Analysis',
     group: {
       Workloads: 'Workloads',
       Network: 'Network',
@@ -201,6 +203,42 @@ export const en = {
     valuesYaml: 'Values YAML (optional)',
     running: 'Running...',
     install: 'Install',
+  },
+  analysis: {
+    title: 'Cluster Analysis',
+    start: 'Run analysis',
+    running: 'Analyzing cluster...',
+    history: 'History',
+    noRuns: 'No analysis runs yet',
+    noRunsDesc: 'Run an analysis to check the cluster for common problems.',
+    noRunSelected: 'No run selected',
+    noRunSelectedDesc: 'Select a run from the history on the left.',
+    deleteRun: 'Delete run',
+    deleteRunTitle: 'Delete analysis run?',
+    deleteRunDesc: 'The stored result of the run from {date} will be removed permanently.',
+    findingsCount: '{count} findings',
+    noFindings: 'No problems found',
+    colName: 'Name',
+    colNamespace: 'Namespace',
+    colMessage: 'Message',
+    plugin: {
+      'services-without-pods': {
+        title: 'Services without Pods',
+        desc: 'Services whose selector matches no pod in the same namespace.',
+      },
+      'ingresses-without-service': {
+        title: 'Ingress routes without service',
+        desc: 'Ingress backends referencing a service that does not exist in the namespace.',
+      },
+      'unused-configmaps': {
+        title: 'Unused ConfigMaps',
+        desc: 'ConfigMaps not referenced by any pod (volume, envFrom or env valueFrom).',
+      },
+      'unused-secrets': {
+        title: 'Unused Secrets',
+        desc: 'Secrets not referenced by any pod (excluding service-account tokens and Helm releases).',
+      },
+    },
   },
   actions: {
     menu: 'Actions',

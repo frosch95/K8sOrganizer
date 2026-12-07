@@ -62,6 +62,8 @@ export const de: Messages = {
     browseHint: 'Verbinde dich mit einem Cluster, um seine Ressourcen zu durchsuchen.',
     helm: 'Helm',
     releases: 'Releases',
+    maintenance: 'Wartung',
+    analysis: 'Analyse',
     group: {
       Workloads: 'Workloads',
       Network: 'Netzwerk',
@@ -208,6 +210,42 @@ export const de: Messages = {
     valuesYaml: 'Values-YAML (optional)',
     running: 'Läuft...',
     install: 'Installieren',
+  },
+  analysis: {
+    title: 'Cluster-Analyse',
+    start: 'Analyse starten',
+    running: 'Cluster wird analysiert...',
+    history: 'Historie',
+    noRuns: 'Noch keine Analyseläufe',
+    noRunsDesc: 'Starte eine Analyse, um den Cluster auf häufige Probleme zu prüfen.',
+    noRunSelected: 'Kein Lauf ausgewählt',
+    noRunSelectedDesc: 'Wähle links in der Historie einen Lauf aus.',
+    deleteRun: 'Lauf löschen',
+    deleteRunTitle: 'Analyselauf löschen?',
+    deleteRunDesc: 'Das gespeicherte Ergebnis des Laufs vom {date} wird dauerhaft entfernt.',
+    findingsCount: '{count} Befunde',
+    noFindings: 'Keine Probleme gefunden',
+    colName: 'Name',
+    colNamespace: 'Namespace',
+    colMessage: 'Meldung',
+    plugin: {
+      'services-without-pods': {
+        title: 'Services ohne Pods',
+        desc: 'Services, deren Selektor auf keinen Pod im selben Namespace passt.',
+      },
+      'ingresses-without-service': {
+        title: 'Ingress-Routen ohne Service',
+        desc: 'Ingress-Backends, die auf einen Service verweisen, der im Namespace nicht existiert.',
+      },
+      'unused-configmaps': {
+        title: 'Ungenutzte ConfigMaps',
+        desc: 'ConfigMaps, auf die kein Pod verweist (Volume, envFrom oder env valueFrom).',
+      },
+      'unused-secrets': {
+        title: 'Ungenutzte Secrets',
+        desc: 'Secrets, auf die kein Pod verweist (ohne Service-Account-Tokens und Helm-Releases).',
+      },
+    },
   },
   actions: {
     menu: 'Aktionen',
