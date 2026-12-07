@@ -110,6 +110,13 @@ export function CommandPalette({ contexts }: { contexts: KubeContextInfo[] }) {
       })
     }
     list.push({
+      id: 'analysis',
+      group: 'view',
+      label: t('analysis.title'),
+      keywords: 'analysis analyse analyze',
+      action: () => useUiStore.getState().setView('analysis'),
+    })
+    list.push({
       id: 'theme',
       group: 'view',
       label: t('palette.toggleTheme'),

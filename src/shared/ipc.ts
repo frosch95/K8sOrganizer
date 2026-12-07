@@ -38,6 +38,10 @@ export const IpcChannel = {
   DownloadUpdate: 'k8s:download-update',
   InstallUpdate: 'k8s:install-update',
   GetUpdateStatus: 'k8s:get-update-status',
+  RunAnalysis: 'k8s:analysis-run',
+  ListAnalysisRuns: 'k8s:analysis-list-runs',
+  GetAnalysisRun: 'k8s:analysis-get-run',
+  DeleteAnalysisRun: 'k8s:analysis-delete-run',
 } as const
 
 /** Events pushed from main to renderer (watch streams, log streams). */
@@ -261,4 +265,77 @@ export interface HelmInstallArgs {
   /** Repo chart (e.g. bitnami/nginx) or path to a local chart directory. */
   chart: string
   valuesYaml?: string
+}
+
+/** Stable id of one analysis plugin; the renderer matches it to its display component. */
+
+export type AnalysisPluginId =
+  | 'services-without-pods'
+  | 'ingresses-without-service'
+  | 'unused-configmaps'
+  | 'unused-secrets'
+  | 'pods-error-state'
+  | 'frequent-restarts'
+  | 'missing-resource-limits'
+  | 'latest-image-tag'
+  | 'missing-health-probes'
+  | 'selector-mismatch'
+  | 'service-targetport-mismatch'
+  | 'unused-serviceaccounts'
+  | 'pvc-not-bound'
+  | 'unused-pvcs'
+  | 'nodes-not-ready'
+  | 'single-replica'
+  | 'missing-pdb'
+  | 'jobs-without-ttl'
+  | 'ingress-without-tls'
+  | 'insecure-pod-spec'
+  | 'rbac-wildcard'
+  | 'tls-cert-expiring'
+  | 'warning-events'
+
+/** Severity of an analysis: 1 = harmless, 5 = critical. */
+export type AnalysisSeverity = 1 | 2 | 3 | 4 | 5
+
+/** One problem found by an analysis plugin. */
+
+export interface AnalysisFinding {
+  namespace?: string
+  name: string
+  /** Human-readable description of the problem (locale-independent, from the plugin). */
+  message: string
+  /** The affected resource; the UI can open it from the finding. Absent for events on kinds the app cannot open. */
+  ref?: ResourceRef
+}
+
+/** Findings of one plugin within one analysis run. */
+
+export interface AnalysisPluginResult {
+  pluginId: AnalysisPluginId
+  /** Severity of this analysis (1 = harmless, 5 = critical); set by the plugin. */
+  severity: AnalysisSeverity
+  findings: AnalysisFinding[]
+}
+
+/** A persisted analysis run of one cluster (context). */
+
+export interface AnalysisRun {
+  id: string
+  context: string
+  /** ISO timestamp of when the run started. */
+  startedAt: string
+  durationMs: number
+  results: AnalysisPluginResult[]
+}
+
+/** Run metadata without the findings, for the history list. */
+
+export interface AnalysisRunSummary {
+  id: string
+  context: string
+  startedAt: string
+  durationMs: number
+  totalFindings: number
+  /** Finding count per plugin id. */
+  perPlugin: Record<string, number>
 }

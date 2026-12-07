@@ -1,0 +1,1082 @@
+import { X509Certificate } from 'node:crypto'
+
+import type { AnalysisFinding, ResourceType } from '@shared/ipc'
+
+/**
+ * Pure analysis rules. Each rule takes the raw cluster lists (as returned by
+ * the API) and returns the findings; no I/O, so every rule is unit-testable.
+ */
+
+/** The cluster lists the analysis plugins work on (all namespaces). */
+export interface AnalysisInput {
+  pods: unknown[]
+  services: unknown[]
+  ingresses: unknown[]
+  configmaps: unknown[]
+  secrets: unknown[]
+  deployments: unknown[]
+  statefulsets: unknown[]
+  daemonsets: unknown[]
+  replicasets: unknown[]
+  serviceaccounts: unknown[]
+  persistentvolumeclaims: unknown[]
+  persistentvolumes: unknown[]
+  nodes: unknown[]
+  poddisruptionbudgets: unknown[]
+  jobs: unknown[]
+  roles: unknown[]
+  clusterroles: unknown[]
+  /** Full TLS secrets (type kubernetes.io/tls), for certificate expiry. */
+  tlsSecrets: unknown[]
+  events: unknown[]
+}
+
+interface Meta {
+  name: string
+  namespace?: string
+  labels: Record<string, string>
+  type?: string
+}
+
+const asObject = (v: unknown): Record<string, unknown> =>
+  typeof v === 'object' && v !== null ? (v as Record<string, unknown>) : {}
+
+const metaOf = (v: unknown): Meta => {
+  const o = asObject(v)
+  const meta = asObject(o.metadata)
+  const labels = asObject(meta.labels)
+  const stringLabels: Record<string, string> = {}
+  for (const [k, val] of Object.entries(labels)) {
+    if (typeof val === 'string') stringLabels[k] = val
+  }
+  return {
+    name: typeof meta.name === 'string' ? meta.name : '',
+    namespace: typeof meta.namespace === 'string' ? meta.namespace : undefined,
+    labels: stringLabels,
+    type: typeof o.type === 'string' ? o.type : undefined,
+  }
+}
+
+const specOf = (v: unknown): Record<string, unknown> => asObject(asObject(v).spec)
+
+/** Whether every selector entry matches the pod's labels (an empty selector matches nothing). */
+export function selectorMatches(labels: Record<string, string>, selector: unknown): boolean {
+  if (!selector || typeof selector !== 'object' || Array.isArray(selector)) return false
+  const entries = Object.entries(selector as Record<string, unknown>)
+  if (entries.length === 0) return false
+  return entries.every(([k, v]) => typeof v === 'string' && labels[k] === v)
+}
+
+const statusOf = (v: unknown): Record<string, unknown> => asObject(asObject(v).status)
+
+const ref = (resourceType: ResourceType, meta: Meta): AnalysisFinding['ref'] => ({
+  resourceType,
+  namespace: meta.namespace,
+  name: meta.name,
+})
+
+/** All containers of a pod spec: regular, init and ephemeral. */
+export function allContainersOf(pod: unknown): Record<string, unknown>[] {
+  const spec = specOf(pod)
+  return [
+    ...(Array.isArray(spec.containers) ? spec.containers : []),
+    ...(Array.isArray(spec.initContainers) ? spec.initContainers : []),
+    ...(Array.isArray(spec.ephemeralContainers) ? spec.ephemeralContainers : []),
+  ].map(asObject)
+}
+
+/** Container statuses of a pod status: regular and init. */
+function containerStatusesOf(pod: unknown): Record<string, unknown>[] {
+  const status = statusOf(pod)
+  return [
+    ...(Array.isArray(status.containerStatuses) ? status.containerStatuses : []),
+    ...(Array.isArray(status.initContainerStatuses) ? status.initContainerStatuses : []),
+  ].map(asObject)
+}
+
+/** Container image of every container in the pod spec. */
+export function containerImagesOf(pod: unknown): string[] {
+  return allContainersOf(pod)
+    .map((c) => (typeof c.image === 'string' ? c.image : ''))
+    .filter(Boolean)
+}
+
+/** Waiting reason of the first container currently waiting, if any. */
+function waitingReasonOf(pod: unknown): string | undefined {
+  for (const cs of containerStatusesOf(pod)) {
+    const waiting = asObject(asObject(cs.state).waiting)
+    if (typeof waiting.reason === 'string' && waiting.reason) return waiting.reason
+  }
+  return undefined
+}
+
+/** Waiting reasons that always indicate a broken pod. */
+const POD_ERROR_WAITING_REASONS = new Set([
+  'CrashLoopBackOff',
+  'ImagePullBackOff',
+  'ErrImagePull',
+  'InvalidImageName',
+  'CreateContainerConfigError',
+  'CreateContainerError',
+  'RunContainerError',
+])
+
+/** One workload list together with its resource type (for finding refs). */
+export interface WorkloadList {
+  resourceType: Extract<ResourceType, 'deployments' | 'statefulsets' | 'daemonsets' | 'replicasets'>
+  items: unknown[]
+}
+
+/** Pod template of a workload (spec.template). */
+function templateOf(workload: unknown): Record<string, unknown> {
+  return asObject(specOf(workload).template)
+}
+
+/**
+ * Workloads whose pod template containers have no liveness and/or readiness
+ * probe. One finding per workload, listing container:probe pairs.
+ */
+export function missingHealthProbes(workloads: WorkloadList[]): AnalysisFinding[] {
+  const findings: AnalysisFinding[] = []
+  for (const { resourceType, items } of workloads) {
+    for (const workload of items) {
+      const meta = metaOf(workload)
+      if (!meta.name || !meta.namespace) continue
+      const template = templateOf(workload)
+      const templateSpec = asObject(template.spec)
+      const containers = Array.isArray(templateSpec.containers)
+        ? templateSpec.containers.map(asObject)
+        : []
+      const missing: string[] = []
+      for (const c of containers) {
+        const name = typeof c.name === 'string' ? c.name : 'container'
+        if (!c.livenessProbe) missing.push(`${name}: liveness`)
+        if (!c.readinessProbe) missing.push(`${name}: readiness`)
+      }
+      if (missing.length > 0) {
+        findings.push({
+          namespace: meta.namespace,
+          name: meta.name,
+          message: `No health probes on: ${missing.join(', ')}`,
+          ref: ref(resourceType, meta),
+        })
+      }
+    }
+  }
+  return findings
+}
+
+/**
+ * PVCs that are not Bound (Pending/Lost) and PVs in Failed phase — classic
+ * storage problems that leave pods unschedulable.
+ */
+export function pvcNotBound(
+  persistentvolumeclaims: unknown[],
+  persistentvolumes: unknown[],
+): AnalysisFinding[] {
+  const findings: AnalysisFinding[] = []
+  for (const pvc of persistentvolumeclaims) {
+    const meta = metaOf(pvc)
+    if (!meta.name || !meta.namespace) continue
+    const phase = typeof statusOf(pvc).phase === 'string' ? (statusOf(pvc).phase as string) : ''
+    if (phase && phase !== 'Bound') {
+      findings.push({
+        namespace: meta.namespace,
+        name: meta.name,
+        message: `PVC phase: ${phase || 'unknown'} (not Bound)`,
+        ref: ref('persistentvolumeclaims', meta),
+      })
+    }
+  }
+  for (const pv of persistentvolumes) {
+    const meta = metaOf(pv)
+    if (!meta.name) continue
+    const phase = typeof statusOf(pv).phase === 'string' ? (statusOf(pv).phase as string) : ''
+    if (phase === 'Failed') {
+      findings.push({
+        namespace: undefined,
+        name: meta.name,
+        message: 'PersistentVolume phase: Failed',
+        ref: ref('persistentvolumes', meta),
+      })
+    }
+  }
+  return findings
+}
+
+/** "namespace/claim" keys of every PVC mounted by any pod. */
+export function podPvcReferences(pods: unknown[]): Set<string> {
+  const used = new Set<string>()
+  for (const pod of pods) {
+    const meta = metaOf(pod)
+    if (!meta.name || !meta.namespace) continue
+    const spec = specOf(pod)
+    const volumes = Array.isArray(spec.volumes) ? spec.volumes : []
+    for (const v of volumes) {
+      const claim = asObject(asObject(v).persistentVolumeClaim)
+      if (typeof claim.claimName === 'string' && claim.claimName) {
+        used.add(`${meta.namespace}/${claim.claimName}`)
+      }
+    }
+  }
+  return used
+}
+
+/**
+ * PVCs not mounted by any pod (spec.volumes[].persistentVolumeClaim).
+ */
+export function unusedPvcs(persistentvolumeclaims: unknown[], pods: unknown[]): AnalysisFinding[] {
+  const used = podPvcReferences(pods)
+  const findings: AnalysisFinding[] = []
+  for (const pvc of persistentvolumeclaims) {
+    const meta = metaOf(pvc)
+    if (!meta.name || !meta.namespace) continue
+    if (!used.has(`${meta.namespace}/${meta.name}`)) {
+      findings.push({
+        namespace: meta.namespace,
+        name: meta.name,
+        message: 'Not mounted by any pod (spec.volumes[].persistentVolumeClaim)',
+        ref: ref('persistentvolumeclaims', meta),
+      })
+    }
+  }
+  return findings
+}
+
+/**
+ * Nodes that are NotReady or under resource pressure (MemoryPressure,
+ * DiskPressure, PIDPressure) — workloads on them are at risk.
+ */
+export function nodesNotReady(nodes: unknown[]): AnalysisFinding[] {
+  const findings: AnalysisFinding[] = []
+  for (const node of nodes) {
+    const meta = metaOf(node)
+    if (!meta.name) continue
+    const rawConditions = statusOf(node).conditions
+    const conditions = Array.isArray(rawConditions) ? rawConditions.map(asObject) : []
+    const problems: string[] = []
+    for (const c of conditions) {
+      const type = typeof c.type === 'string' ? c.type : ''
+      const status = typeof c.status === 'string' ? c.status : ''
+      if (type === 'Ready' && status !== 'True') problems.push('NotReady')
+      if ((type === 'MemoryPressure' || type === 'DiskPressure' || type === 'PIDPressure') && status === 'True') {
+        problems.push(type)
+      }
+    }
+    if (problems.length > 0) {
+      findings.push({
+        name: meta.name,
+        message: problems.join(', '),
+        ref: ref('nodes', meta),
+      })
+    }
+  }
+  return findings
+}
+
+/**
+ * ServiceAccounts not referenced by any pod in the same namespace. Pods
+ * without an explicit serviceAccountName implicitly use "default".
+ */
+export function unusedServiceAccounts(
+  serviceaccounts: unknown[],
+  pods: unknown[],
+): AnalysisFinding[] {
+  const used = new Set<string>()
+  for (const pod of pods) {
+    const meta = metaOf(pod)
+    if (!meta.name || !meta.namespace) continue
+    const spec = specOf(pod)
+    const sa =
+      typeof spec.serviceAccountName === 'string' && spec.serviceAccountName
+        ? spec.serviceAccountName
+        : typeof spec.serviceAccount === 'string' && spec.serviceAccount
+          ? spec.serviceAccount
+          : 'default'
+    used.add(`${meta.namespace}/${sa}`)
+  }
+  const findings: AnalysisFinding[] = []
+  for (const sa of serviceaccounts) {
+    const meta = metaOf(sa)
+    if (!meta.name || !meta.namespace) continue
+    if (!used.has(`${meta.namespace}/${meta.name}`)) {
+      findings.push({
+        namespace: meta.namespace,
+        name: meta.name,
+        message: 'Not used by any pod (spec.serviceAccountName)',
+        ref: ref('serviceaccounts', meta),
+      })
+    }
+  }
+  return findings
+}
+
+/**
+ * Services whose targetPort (numeric or named) matches no containerPort of
+ * any pod selected by the service. Services without matching pods are
+ * skipped (covered by services-without-pods).
+ */
+export function serviceTargetPortMismatch(
+  services: unknown[],
+  pods: unknown[],
+): AnalysisFinding[] {
+  const podsByNamespace = new Map<string, { labels: Record<string, string>; pod: unknown }[]>()
+  for (const pod of pods) {
+    const meta = metaOf(pod)
+    if (!meta.name || !meta.namespace) continue
+    const list = podsByNamespace.get(meta.namespace) ?? []
+    list.push({ labels: meta.labels, pod })
+    podsByNamespace.set(meta.namespace, list)
+  }
+  const findings: AnalysisFinding[] = []
+  for (const service of services) {
+    const meta = metaOf(service)
+    if (!meta.name || !meta.namespace || meta.type === 'ExternalName') continue
+    const spec = specOf(service)
+    const selector = spec.selector
+    if (!selector || typeof selector !== 'object' || Object.keys(selector).length === 0) continue
+    const candidates = (podsByNamespace.get(meta.namespace) ?? []).filter((p) =>
+      selectorMatches(p.labels, selector),
+    )
+    if (candidates.length === 0) continue
+    const portNumbers = new Set<number>()
+    const portNames = new Set<string>()
+    for (const c of candidates) {
+      for (const container of allContainersOf(c.pod)) {
+        const ports = Array.isArray(container.ports) ? container.ports : []
+        for (const p of ports) {
+          const po = asObject(p)
+          if (typeof po.containerPort === 'number') portNumbers.add(po.containerPort)
+          if (typeof po.name === 'string' && po.name) portNames.add(po.name)
+        }
+      }
+    }
+    const bad: string[] = []
+    const ports = Array.isArray(spec.ports) ? spec.ports : []
+    for (const p of ports) {
+      const po = asObject(p)
+      const target = po.targetPort === undefined ? po.port : po.targetPort
+      if (typeof target === 'number' && !portNumbers.has(target)) {
+        bad.push(`port ${po.port} -> targetPort ${target} (no such containerPort)`)
+      } else if (typeof target === 'string' && !portNames.has(target)) {
+        bad.push(`port ${po.port} -> targetPort "${target}" (no container port with that name)`)
+      }
+    }
+    if (bad.length > 0) {
+      findings.push({
+        namespace: meta.namespace,
+        name: meta.name,
+        message: bad.join('; '),
+        ref: ref('services', meta),
+      })
+    }
+  }
+  return findings
+}
+
+/**
+ * Deployments and StatefulSets with a single replica (explicit or by default)
+ * — a single point of failure during rollouts and node drains.
+ */
+export function singleReplica(
+  workloads: Pick<WorkloadList, 'items'> & { resourceType: 'deployments' | 'statefulsets' },
+): AnalysisFinding[] {
+  const findings: AnalysisFinding[] = []
+  for (const workload of workloads.items) {
+    const meta = metaOf(workload)
+    if (!meta.name || !meta.namespace) continue
+    const replicas = specOf(workload).replicas
+    if (replicas === undefined || replicas === 1) {
+      findings.push({
+        namespace: meta.namespace,
+        name: meta.name,
+        message: `Single replica (${replicas === undefined ? 'default' : replicas}) — no redundancy`,
+        ref: ref(workloads.resourceType, meta),
+      })
+    }
+  }
+  return findings
+}
+
+/**
+ * Multi-replica Deployments/StatefulSets without a PodDisruptionBudget whose
+ * selector covers their pod template labels — a node drain can kill all
+ * replicas at once.
+ */
+export function missingPdb(
+  workloads: (Pick<WorkloadList, 'items'> & { resourceType: 'deployments' | 'statefulsets' })[],
+  poddisruptionbudgets: unknown[],
+): AnalysisFinding[] {
+  const pdbsByNamespace = new Map<string, Record<string, unknown>[]>()
+  for (const pdb of poddisruptionbudgets) {
+    const meta = metaOf(pdb)
+    if (!meta.name || !meta.namespace) continue
+    const list = pdbsByNamespace.get(meta.namespace) ?? []
+    list.push(asObject(specOf(pdb).selector))
+    pdbsByNamespace.set(meta.namespace, list)
+  }
+  const findings: AnalysisFinding[] = []
+  for (const { resourceType, items } of workloads) {
+    for (const workload of items) {
+      const meta = metaOf(workload)
+      if (!meta.name || !meta.namespace) continue
+      const replicas = specOf(workload).replicas
+      if (typeof replicas !== 'number' || replicas <= 1) continue
+      const templateLabels = asObject(asObject(templateOf(workload).metadata).labels)
+      const stringLabels: Record<string, string> = {}
+      for (const [k, v] of Object.entries(templateLabels)) {
+        if (typeof v === 'string') stringLabels[k] = v
+      }
+      const selectors = pdbsByNamespace.get(meta.namespace) ?? []
+      const covered = selectors.some((sel) => Object.keys(sel).length > 0 && labelSelectorCovers(sel, stringLabels))
+      if (!covered) {
+        findings.push({
+          namespace: meta.namespace,
+          name: meta.name,
+          message: `${replicas} replicas but no PodDisruptionBudget covers the pod template labels`,
+          ref: ref(resourceType, meta),
+        })
+      }
+    }
+  }
+  return findings
+}
+
+/** Capabilities that should never be added to a container. */
+const DANGEROUS_CAPABILITIES = new Set([
+  'ALL',
+  'SYS_ADMIN',
+  'SYS_PTRACE',
+  'SYS_MODULE',
+  'NET_ADMIN',
+  'NET_RAW',
+  'DAC_READ_SEARCH',
+  'DAC_OVERRIDE',
+  'SETUID',
+  'SETGID',
+])
+
+/**
+ * Pods with security-relevant spec problems: privileged containers, host
+ * network/PID/IPC, runAsNonRoot not enforced, dangerous added capabilities.
+ * One finding per pod, listing the issues.
+ */
+export function insecurePodSpec(pods: unknown[]): AnalysisFinding[] {
+  const findings: AnalysisFinding[] = []
+  for (const pod of pods) {
+    const meta = metaOf(pod)
+    if (!meta.name || !meta.namespace) continue
+    const spec = specOf(pod)
+    const issues: string[] = []
+    if (spec.hostNetwork === true) issues.push('hostNetwork')
+    if (spec.hostPID === true) issues.push('hostPID')
+    if (spec.hostIPC === true) issues.push('hostIPC')
+    const podSec = asObject(spec.securityContext)
+    const podNonRoot = podSec.runAsNonRoot === true
+    const containers = allContainersOf(pod)
+    let allNonRoot = containers.length > 0
+    for (const c of containers) {
+      const name = typeof c.name === 'string' ? c.name : 'container'
+      const sec = asObject(c.securityContext)
+      if (sec.privileged === true) issues.push(`${name}: privileged`)
+      if (sec.allowPrivilegeEscalation === true) issues.push(`${name}: allowPrivilegeEscalation`)
+      if (sec.runAsNonRoot !== true) allNonRoot = false
+      const caps = asObject(asObject(sec.capabilities).add)
+      const added = Array.isArray(caps) ? caps : []
+      const dangerous = added.filter(
+        (cap) => typeof cap === 'string' && DANGEROUS_CAPABILITIES.has(cap),
+      )
+      if (dangerous.length > 0) issues.push(`${name}: capabilities ${dangerous.join(',')}`)
+    }
+    if (!podNonRoot && !allNonRoot) issues.push('runAsNonRoot not enforced')
+    if (issues.length > 0) {
+      findings.push({
+        namespace: meta.namespace,
+        name: meta.name,
+        message: issues.join('; '),
+        ref: ref('pods', meta),
+      })
+    }
+  }
+  return findings
+}
+
+/** Certificates expiring within this window (or already expired) are flagged. */
+const TLS_EXPIRY_WARNING_MS = 30 * 24 * 60 * 60 * 1000
+
+/**
+ * TLS secrets (kubernetes.io/tls) whose certificate is expired or expires
+ * within the warning window. Parses data['tls.crt'] via node:crypto.
+ */
+export function tlsCertsExpiring(tlsSecrets: unknown[], now = Date.now()): AnalysisFinding[] {
+  const findings: AnalysisFinding[] = []
+  for (const secret of tlsSecrets) {
+    const meta = metaOf(secret)
+    if (!meta.name || !meta.namespace) continue
+    const data = asObject(asObject(secret).data)
+    const crt = typeof data['tls.crt'] === 'string' ? data['tls.crt'] : undefined
+    if (!crt) continue
+    let validTo: Date | null = null
+    try {
+      const pem = Buffer.from(crt, 'base64').toString('utf8')
+      validTo = new X509Certificate(pem).validToDate
+    } catch {
+      findings.push({
+        namespace: meta.namespace,
+        name: meta.name,
+        message: 'tls.crt could not be parsed as a certificate',
+        ref: ref('secrets', meta),
+      })
+      continue
+    }
+    if (Number.isNaN(validTo.getTime())) continue
+    const msLeft = validTo.getTime() - now
+    if (msLeft <= TLS_EXPIRY_WARNING_MS) {
+      findings.push({
+        namespace: meta.namespace,
+        name: meta.name,
+        message:
+          msLeft <= 0
+            ? `Certificate expired on ${validTo.toISOString().slice(0, 10)}`
+            : `Certificate expires on ${validTo.toISOString().slice(0, 10)} (in ${Math.ceil(msLeft / 86_400_000)}d)`,
+        ref: ref('secrets', meta),
+      })
+    }
+  }
+  return findings
+}
+
+/** Map of event involvedObject kinds to the app's resource types. */
+const KIND_TO_RESOURCE_TYPE: Record<string, ResourceType> = {
+  Pod: 'pods',
+  Service: 'services',
+  Ingress: 'ingresses',
+  ConfigMap: 'configmaps',
+  Secret: 'secrets',
+  Deployment: 'deployments',
+  ReplicaSet: 'replicasets',
+  DaemonSet: 'daemonsets',
+  StatefulSet: 'statefulsets',
+  Job: 'jobs',
+  CronJob: 'cronjobs',
+  PersistentVolumeClaim: 'persistentvolumeclaims',
+  PersistentVolume: 'persistentvolumes',
+  Node: 'nodes',
+  Namespace: 'namespaces',
+  ServiceAccount: 'serviceaccounts',
+  Role: 'roles',
+  RoleBinding: 'rolebindings',
+  ClusterRole: 'clusterroles',
+  ClusterRoleBinding: 'clusterrolebindings',
+  HorizontalPodAutoscaler: 'horizontalpodautoscalers',
+  PodDisruptionBudget: 'poddisruptionbudgets',
+  NetworkPolicy: 'networkpolicies',
+  Endpoints: 'endpoints',
+}
+
+/** Warning event reasons beyond the "Failed*" prefix worth reporting. */
+const WARNING_EVENT_REASONS = new Set(['BackOff', 'Unhealthy', 'Evicted', 'NodeNotReady', 'InspectFailed'])
+
+/**
+ * Warning events with a failure reason (Failed*, BackOff, Unhealthy, ...).
+ * These explain why pods/nodes are stuck. The finding ref points at the
+ * involved object when its kind maps to a known resource type.
+ */
+export function warningEvents(events: unknown[]): AnalysisFinding[] {
+  const findings: AnalysisFinding[] = []
+  for (const event of events) {
+    const e = asObject(event)
+    if (e.type !== 'Warning') continue
+    const reason = typeof e.reason === 'string' ? e.reason : ''
+    if (!reason.startsWith('Failed') && !WARNING_EVENT_REASONS.has(reason)) continue
+    const involved = asObject(e.involvedObject)
+    const kind = typeof involved.kind === 'string' ? involved.kind : ''
+    const name = typeof involved.name === 'string' ? involved.name : ''
+    if (!name) continue
+    const namespace = typeof involved.namespace === 'string' ? involved.namespace : undefined
+    const message = typeof e.message === 'string' ? e.message.slice(0, 200) : ''
+    const resourceType = KIND_TO_RESOURCE_TYPE[kind]
+    findings.push({
+      namespace,
+      name,
+      message: `${reason}${message ? `: ${message}` : ''}`,
+      ref: resourceType ? { resourceType, namespace, name } : undefined,
+    })
+  }
+  return findings
+}
+
+/**
+ * Roles/ClusterRoles with wildcard rules (apiGroups, resources or verbs
+ * containing '*') — over-privileged RBAC.
+ */
+export function rbacWildcard(
+  roles: { resourceType: 'roles' | 'clusterroles'; items: unknown[] }[],
+): AnalysisFinding[] {
+  const findings: AnalysisFinding[] = []
+  for (const { resourceType, items } of roles) {
+    for (const role of items) {
+      const meta = metaOf(role)
+      if (!meta.name) continue
+      const rawRules = asObject(role).rules
+      const rules = Array.isArray(rawRules) ? rawRules : []
+      const wildcards: string[] = []
+      for (const rule of rules) {
+        const r = asObject(rule)
+        for (const field of ['apiGroups', 'resources', 'verbs'] as const) {
+          const values = Array.isArray(r[field]) ? r[field] : []
+          if (values.includes('*')) wildcards.push(field)
+        }
+      }
+      if (wildcards.length > 0) {
+        findings.push({
+          namespace: meta.namespace,
+          name: meta.name,
+          message: `Wildcard in rule fields: ${[...new Set(wildcards)].join(', ')}`,
+          ref: ref(resourceType, meta),
+        })
+      }
+    }
+  }
+  return findings
+}
+
+/**
+ * Ingresses without any spec.tls entry — their routes are served over plain
+ * HTTP without a certificate.
+ */
+export function ingressWithoutTls(ingresses: unknown[]): AnalysisFinding[] {
+  const findings: AnalysisFinding[] = []
+  for (const ingress of ingresses) {
+    const meta = metaOf(ingress)
+    if (!meta.name || !meta.namespace) continue
+    const tls = specOf(ingress).tls
+    if (!Array.isArray(tls) || tls.length === 0) {
+      findings.push({
+        namespace: meta.namespace,
+        name: meta.name,
+        message: 'No spec.tls — routes are exposed without TLS certificate',
+        ref: ref('ingresses', meta),
+      })
+    }
+  }
+  return findings
+}
+
+/**
+ * Jobs without spec.ttlSecondsAfterFinished — finished job objects and their
+ * pods accumulate in the cluster forever (kube-linter: job-ttl-seconds-after-finished).
+ */
+export function jobsWithoutTtl(jobs: unknown[]): AnalysisFinding[] {
+  const findings: AnalysisFinding[] = []
+  for (const job of jobs) {
+    const meta = metaOf(job)
+    if (!meta.name || !meta.namespace) continue
+    if (specOf(job).ttlSecondsAfterFinished === undefined) {
+      findings.push({
+        namespace: meta.namespace,
+        name: meta.name,
+        message: 'No ttlSecondsAfterFinished — finished job objects accumulate',
+        ref: ref('jobs', meta),
+      })
+    }
+  }
+  return findings
+}
+
+/**
+ * Whether a label set satisfies a LabelSelector (matchLabels subset plus
+ * In/Exists matchExpressions; NotIn/DoesNotExist are not supported by
+ * workload selectors anyway).
+ */
+export function labelSelectorCovers(selector: unknown, labels: Record<string, string>): boolean {
+  const sel = asObject(selector)
+  const matchLabels = asObject(sel.matchLabels)
+  for (const [k, v] of Object.entries(matchLabels)) {
+    if (typeof v === 'string' && labels[k] !== v) return false
+  }
+  const exprs = Array.isArray(sel.matchExpressions) ? sel.matchExpressions : []
+  for (const e of exprs) {
+    const expr = asObject(e)
+    const key = typeof expr.key === 'string' ? expr.key : ''
+    const op = typeof expr.operator === 'string' ? expr.operator : ''
+    const values = Array.isArray(expr.values) ? expr.values.filter((v) => typeof v === 'string') : []
+    if (op === 'In' && !values.includes(labels[key])) return false
+    if (op === 'Exists' && !(key in labels)) return false
+  }
+  return true
+}
+
+/**
+ * Workloads whose spec.selector does not match the labels of their own pod
+ * template — such a workload can never roll out its pods (kube-linter:
+ * mismatching-selector).
+ */
+export function selectorMismatch(workloads: WorkloadList[]): AnalysisFinding[] {
+  const findings: AnalysisFinding[] = []
+  for (const { resourceType, items } of workloads) {
+    for (const workload of items) {
+      const meta = metaOf(workload)
+      if (!meta.name || !meta.namespace) continue
+      const spec = specOf(workload)
+      const selector = spec.selector
+      if (!selector || typeof selector !== 'object' || Array.isArray(selector)) continue
+      const templateMeta = asObject(templateOf(workload).metadata)
+      const templateLabels = asObject(templateMeta.labels)
+      const stringLabels: Record<string, string> = {}
+      for (const [k, v] of Object.entries(templateLabels)) {
+        if (typeof v === 'string') stringLabels[k] = v
+      }
+      if (!labelSelectorCovers(selector, stringLabels)) {
+        findings.push({
+          namespace: meta.namespace,
+          name: meta.name,
+          message: `Selector ${JSON.stringify(selector)} does not match template labels ${JSON.stringify(stringLabels)}`,
+          ref: ref(resourceType, meta),
+        })
+      }
+    }
+  }
+  return findings
+}
+
+/**
+ * Pods using an unpinned image: no tag at all (implicitly latest) or the
+ * mutable `latest` tag. One finding per pod, listing the images.
+ */
+export function latestImageTag(pods: unknown[]): AnalysisFinding[] {
+  const findings: AnalysisFinding[] = []
+  for (const pod of pods) {
+    const meta = metaOf(pod)
+    if (!meta.name || !meta.namespace) continue
+    const unpinned = containerImagesOf(pod).filter((image) => {
+      const lastSegment = image.split('/').pop() ?? image
+      const tag = lastSegment.includes(':') ? lastSegment.split(':')[1] : undefined
+      return tag === undefined || tag === 'latest'
+    })
+    if (unpinned.length > 0) {
+      findings.push({
+        namespace: meta.namespace,
+        name: meta.name,
+        message: `Unpinned image (no tag or latest): ${unpinned.join(', ')}`,
+        ref: ref('pods', meta),
+      })
+    }
+  }
+  return findings
+}
+
+/**
+ * Pods whose containers miss resource requests or limits (noisy-neighbor and
+ * scheduling risk). One finding per pod, listing the missing fields.
+ */
+export function missingResourceLimits(pods: unknown[]): AnalysisFinding[] {
+  const fields = [
+    ['requests', 'cpu'],
+    ['requests', 'memory'],
+    ['limits', 'cpu'],
+    ['limits', 'memory'],
+  ] as const
+  const findings: AnalysisFinding[] = []
+  for (const pod of pods) {
+    const meta = metaOf(pod)
+    if (!meta.name || !meta.namespace) continue
+    const missing: string[] = []
+    for (const c of allContainersOf(pod)) {
+      const name = typeof c.name === 'string' ? c.name : 'container'
+      const resources = asObject(c.resources)
+      for (const [group, field] of fields) {
+        const g = asObject(resources[group])
+        if (!g[field]) missing.push(`${name}: ${group}.${field}`)
+      }
+    }
+    if (missing.length > 0) {
+      findings.push({
+        namespace: meta.namespace,
+        name: meta.name,
+        message: `Missing resource settings: ${missing.join(', ')}`,
+        ref: ref('pods', meta),
+      })
+    }
+  }
+  return findings
+}
+
+/** Restart count from which a container is considered unstable. */
+const RESTART_COUNT_THRESHOLD = 5
+
+/**
+ * Pods whose containers restart frequently (>= threshold) or were last
+ * terminated by OOMKilled — usually a too-tight memory limit.
+ */
+export function frequentRestarts(pods: unknown[]): AnalysisFinding[] {
+  const findings: AnalysisFinding[] = []
+  for (const pod of pods) {
+    const meta = metaOf(pod)
+    if (!meta.name || !meta.namespace) continue
+    for (const cs of containerStatusesOf(pod)) {
+      const name = typeof cs.name === 'string' ? cs.name : 'container'
+      const restartCount = typeof cs.restartCount === 'number' ? cs.restartCount : 0
+      const terminated = asObject(asObject(cs.lastState).terminated)
+      const termReason = typeof terminated.reason === 'string' ? terminated.reason : ''
+      if (termReason === 'OOMKilled') {
+        findings.push({
+          namespace: meta.namespace,
+          name: meta.name,
+          message: `Container "${name}" was OOMKilled (memory limit too low?)`,
+          ref: ref('pods', meta),
+        })
+        break
+      }
+      if (restartCount >= RESTART_COUNT_THRESHOLD) {
+        findings.push({
+          namespace: meta.namespace,
+          name: meta.name,
+          message: `Container "${name}" restarted ${restartCount} times`,
+          ref: ref('pods', meta),
+        })
+        break
+      }
+    }
+  }
+  return findings
+}
+
+/**
+ * Pods in a broken state: phase Failed or Pending, or a container stuck in a
+ * known error waiting reason (CrashLoopBackOff, ImagePullBackOff, ...).
+ */
+export function podsInErrorState(pods: unknown[]): AnalysisFinding[] {
+  const findings: AnalysisFinding[] = []
+  for (const pod of pods) {
+    const meta = metaOf(pod)
+    if (!meta.name || !meta.namespace) continue
+    const status = statusOf(pod)
+    const phase = typeof status.phase === 'string' ? status.phase : ''
+    const waiting = waitingReasonOf(pod)
+    if (phase === 'Failed') {
+      const reason = typeof status.reason === 'string' ? status.reason : ''
+      findings.push({
+        namespace: meta.namespace,
+        name: meta.name,
+        message: `Pod phase Failed${reason ? ` (${reason})` : ''}`,
+        ref: ref('pods', meta),
+      })
+    } else if (phase === 'Pending') {
+      findings.push({
+        namespace: meta.namespace,
+        name: meta.name,
+        message: waiting ? `Pending (${waiting})` : 'Pending',
+        ref: ref('pods', meta),
+      })
+    } else if (waiting && POD_ERROR_WAITING_REASONS.has(waiting)) {
+      findings.push({
+        namespace: meta.namespace,
+        name: meta.name,
+        message: `Container waiting: ${waiting}`,
+        ref: ref('pods', meta),
+      })
+    }
+  }
+  return findings
+}
+
+/**
+ * Services whose selector matches no pod in the same namespace. Services
+ * without a selector (manual Endpoints, ExternalName) are not flagged.
+ */
+export function servicesWithoutPods(services: unknown[], pods: unknown[]): AnalysisFinding[] {
+  const podsByNamespace = new Map<string, { labels: Record<string, string> }[]>()
+  for (const pod of pods) {
+    const meta = metaOf(pod)
+    if (!meta.name || !meta.namespace) continue
+    const list = podsByNamespace.get(meta.namespace) ?? []
+    list.push({ labels: meta.labels })
+    podsByNamespace.set(meta.namespace, list)
+  }
+  const findings: AnalysisFinding[] = []
+  for (const service of services) {
+    const meta = metaOf(service)
+    if (!meta.name || !meta.namespace) continue
+    const spec = specOf(service)
+    if (meta.type === 'ExternalName') continue
+    const selector = spec.selector
+    if (!selector || typeof selector !== 'object' || Object.keys(selector).length === 0) continue
+    const candidates = podsByNamespace.get(meta.namespace) ?? []
+    if (!candidates.some((p) => selectorMatches(p.labels, selector))) {
+      findings.push({
+        namespace: meta.namespace,
+        name: meta.name,
+        message: `Selector matches no pod: ${Object.entries(selector as Record<string, string>)
+          .map(([k, v]) => `${k}=${v}`)
+          .join(', ')}`,
+        ref: ref('services', meta),
+      })
+    }
+  }
+  return findings
+}
+
+/**
+ * Ingress backends (rules and defaultBackend) that reference a service which
+ * does not exist in the ingress' namespace.
+ */
+export function ingressesWithoutService(
+  ingresses: unknown[],
+  services: unknown[],
+): AnalysisFinding[] {
+  const serviceNames = new Map<string, Set<string>>()
+  for (const service of services) {
+    const meta = metaOf(service)
+    if (!meta.name || !meta.namespace) continue
+    const set = serviceNames.get(meta.namespace) ?? new Set<string>()
+    set.add(meta.name)
+    serviceNames.set(meta.namespace, set)
+  }
+  const missing = (namespace: string, name: string): string | null =>
+    serviceNames.get(namespace)?.has(name) ? null : name
+
+  const findings: AnalysisFinding[] = []
+  for (const ingress of ingresses) {
+    const meta = metaOf(ingress)
+    if (!meta.name || !meta.namespace) continue
+    const spec = specOf(ingress)
+    const missingServices = new Set<string>()
+
+    const backend = asObject(spec.defaultBackend)
+    const defaultSvc = asObject(backend.service)
+    if (typeof defaultSvc.name === 'string') {
+      const m = missing(meta.namespace, defaultSvc.name)
+      if (m) missingServices.add(m)
+    }
+
+    const rules = Array.isArray(spec.rules) ? spec.rules : []
+    for (const rule of rules) {
+      const http = asObject(asObject(rule).http)
+      const paths = Array.isArray(http.paths) ? http.paths : []
+      for (const p of paths) {
+        const svc = asObject(asObject(asObject(p).backend).service)
+        if (typeof svc.name === 'string') {
+          const m = missing(meta.namespace, svc.name)
+          if (m) missingServices.add(m)
+        }
+      }
+    }
+
+    if (missingServices.size > 0) {
+      findings.push({
+        namespace: meta.namespace,
+        name: meta.name,
+        message: `Backend service(s) not found in namespace ${meta.namespace}: ${[...missingServices].sort().join(', ')}`,
+        ref: ref('ingresses', meta),
+      })
+    }
+  }
+  return findings
+}
+
+const CONFIGMAP_AUTO_INJECTED = 'kube-root-ca.crt'
+
+/** "namespace/name" keys of every ConfigMap/Secret referenced by any pod. */
+export function podConfigReferences(pods: unknown[]): {
+  configMaps: Set<string>
+  secrets: Set<string>
+} {
+  const configMaps = new Set<string>()
+  const secrets = new Set<string>()
+  const addRefs = (namespace: string | undefined, volume: Record<string, unknown>) => {
+    const cm = asObject(volume.configMap)
+    if (typeof cm.name === 'string' && namespace) configMaps.add(`${namespace}/${cm.name}`)
+    const sec = asObject(volume.secret)
+    if (typeof sec.secretName === 'string' && namespace)
+      secrets.add(`${namespace}/${sec.secretName}`)
+    const projected = asObject(volume.projected)
+    const sources = Array.isArray(projected.sources) ? projected.sources : []
+    for (const source of sources) {
+      const s = asObject(source)
+      const pcm = asObject(s.configMap)
+      if (typeof pcm.name === 'string' && namespace) configMaps.add(`${namespace}/${pcm.name}`)
+      const psec = asObject(s.secret)
+      if (typeof psec.name === 'string' && namespace) secrets.add(`${namespace}/${psec.name}`)
+    }
+  }
+  const addContainerRefs = (namespace: string | undefined, container: Record<string, unknown>) => {
+    const envFrom = Array.isArray(container.envFrom) ? container.envFrom : []
+    for (const e of envFrom) {
+      const eo = asObject(e)
+      const cmRef = asObject(eo.configMapRef)
+      if (typeof cmRef.name === 'string' && namespace) configMaps.add(`${namespace}/${cmRef.name}`)
+      const secRef = asObject(eo.secretRef)
+      if (typeof secRef.name === 'string' && namespace) secrets.add(`${namespace}/${secRef.name}`)
+    }
+    const env = Array.isArray(container.env) ? container.env : []
+    for (const e of env) {
+      const valueFrom = asObject(asObject(e).valueFrom)
+      const cmKey = asObject(valueFrom.configMapKeyRef)
+      if (typeof cmKey.name === 'string' && namespace) configMaps.add(`${namespace}/${cmKey.name}`)
+      const secKey = asObject(valueFrom.secretKeyRef)
+      if (typeof secKey.name === 'string' && namespace) secrets.add(`${namespace}/${secKey.name}`)
+    }
+  }
+  for (const pod of pods) {
+    const meta = metaOf(pod)
+    if (!meta.name || !meta.namespace) continue
+    const spec = specOf(pod)
+    const volumes = Array.isArray(spec.volumes) ? spec.volumes : []
+    for (const v of volumes) addRefs(meta.namespace, asObject(v))
+    const containers = [
+      ...(Array.isArray(spec.containers) ? spec.containers : []),
+      ...(Array.isArray(spec.initContainers) ? spec.initContainers : []),
+      ...(Array.isArray(spec.ephemeralContainers) ? spec.ephemeralContainers : []),
+    ]
+    for (const c of containers) addContainerRefs(meta.namespace, asObject(c))
+  }
+  return { configMaps, secrets }
+}
+
+/**
+ * ConfigMaps not referenced by any pod (volumes, envFrom, env valueFrom).
+ * The automatically injected kube-root-ca.crt is never flagged.
+ */
+export function unusedConfigMaps(configmaps: unknown[], pods: unknown[]): AnalysisFinding[] {
+  const used = podConfigReferences(pods).configMaps
+  const findings: AnalysisFinding[] = []
+  for (const cm of configmaps) {
+    const meta = metaOf(cm)
+    if (!meta.name || !meta.namespace) continue
+    if (meta.name === CONFIGMAP_AUTO_INJECTED) continue
+    if (!used.has(`${meta.namespace}/${meta.name}`)) {
+      findings.push({
+        namespace: meta.namespace,
+        name: meta.name,
+        message: 'Not referenced by any pod (volume, envFrom or env valueFrom)',
+        ref: ref('configmaps', meta),
+      })
+    }
+  }
+  return findings
+}
+
+/**
+ * Secrets not referenced by any pod. Service-account tokens and Helm release
+ * secrets are managed by the cluster/Helm, not by pods, and are skipped.
+ */
+export function unusedSecrets(secrets: unknown[], pods: unknown[]): AnalysisFinding[] {
+  const used = podConfigReferences(pods).secrets
+  const findings: AnalysisFinding[] = []
+  for (const secret of secrets) {
+    const meta = metaOf(secret)
+    if (!meta.name || !meta.namespace) continue
+    if (meta.type === 'kubernetes.io/service-account-token') continue
+    if (meta.labels.owner === 'helm') continue
+    if (!used.has(`${meta.namespace}/${meta.name}`)) {
+      findings.push({
+        namespace: meta.namespace,
+        name: meta.name,
+        message: 'Not referenced by any pod (volume, envFrom or env valueFrom)',
+        ref: ref('secrets', meta),
+      })
+    }
+  }
+  return findings
+}

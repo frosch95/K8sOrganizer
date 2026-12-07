@@ -14,7 +14,7 @@ const MAX_TABS = 10
 
 /** Which view was open and which detail tabs. */
 export interface ClusterView {
-  view: 'resources' | 'helm'
+  view: 'resources' | 'helm' | 'analysis'
   resourceType: string
   tabs: ResourceTab[]
   /** tabKey of the active tab. */
@@ -83,7 +83,7 @@ function sanitizeView(v: unknown): ClusterView | null {
   }
   const helm = isObject(v.helmRelease) ? v.helmRelease : null
   return {
-    view: v.view === 'helm' ? 'helm' : 'resources',
+    view: v.view === 'helm' || v.view === 'analysis' ? v.view : 'resources',
     resourceType: optString(v.resourceType) ?? 'pods',
     tabs: tabs.slice(-MAX_TABS),
     activeTab: optString(v.activeTab) ?? null,

@@ -91,6 +91,18 @@ describe('view per cluster', () => {
     expect(getClusterView('a')).toEqual(view)
     expect(getClusterView('b')).toBeNull()
   })
+
+  it('round-trips the analysis view', () => {
+    const view = {
+      view: 'analysis' as const,
+      resourceType: 'pods',
+      tabs: [],
+      activeTab: null,
+      helmRelease: null,
+    }
+    setClusterView('a', view)
+    expect(getClusterView('a')?.view).toBe('analysis')
+  })
 })
 
 describe('parseClusterStates', () => {

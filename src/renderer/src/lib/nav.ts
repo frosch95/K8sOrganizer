@@ -15,6 +15,7 @@ export type NavEntry =
   | { kind: 'type'; key: string; type: ResourceType }
   | { kind: 'cr'; key: string; crd: CrdEntry }
   | { kind: 'helm'; key: string }
+  | { kind: 'analysis'; key: string }
 
 /** Collapse-state key in the sidebar's `collapsed` map, or null for leaf entries. */
 export function collapseKeyFor(entry: NavEntry): string | null {
@@ -58,5 +59,9 @@ export function buildNavEntries(
       for (const crd of crds) entries.push({ kind: 'cr', key: crd.key, crd })
     }
   }
+  // Maintenance entries (analysis, ...) stand below the resources and CRDs;
+  // their section header is static (not collapsible), so only the leaf is
+  // part of the keyboard-navigable entries.
+  entries.push({ kind: 'analysis', key: 'analysis' })
   return entries
 }
