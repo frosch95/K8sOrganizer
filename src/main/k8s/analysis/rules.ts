@@ -366,6 +366,30 @@ export function serviceTargetPortMismatch(
 }
 
 /**
+ * Deployments and StatefulSets with a single replica (explicit or by default)
+ * — a single point of failure during rollouts and node drains.
+ */
+export function singleReplica(
+  workloads: Pick<WorkloadList, 'items'> & { resourceType: 'deployments' | 'statefulsets' },
+): AnalysisFinding[] {
+  const findings: AnalysisFinding[] = []
+  for (const workload of workloads.items) {
+    const meta = metaOf(workload)
+    if (!meta.name || !meta.namespace) continue
+    const replicas = specOf(workload).replicas
+    if (replicas === undefined || replicas === 1) {
+      findings.push({
+        namespace: meta.namespace,
+        name: meta.name,
+        message: `Single replica (${replicas === undefined ? 'default' : replicas}) — no redundancy`,
+        ref: ref(workloads.resourceType, meta),
+      })
+    }
+  }
+  return findings
+}
+
+/**
  * Whether a label set satisfies a LabelSelector (matchLabels subset plus
  * In/Exists matchExpressions; NotIn/DoesNotExist are not supported by
  * workload selectors anyway).

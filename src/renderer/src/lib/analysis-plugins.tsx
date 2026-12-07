@@ -88,6 +88,7 @@ const PLUGIN_ORDER: AnalysisPluginId[] = [
   'pvc-not-bound',
   'unused-pvcs',
   'nodes-not-ready',
+  'single-replica',
 ]
 
 export const ANALYSIS_DISPLAY_PLUGINS: AnalysisDisplayPlugin[] = PLUGIN_ORDER.map((id) => ({

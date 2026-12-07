@@ -14,6 +14,7 @@ import {
   selectorMismatch,
   serviceTargetPortMismatch,
   servicesWithoutPods,
+  singleReplica,
   unusedConfigMaps,
   unusedPvcs,
   unusedSecrets,
@@ -443,6 +444,23 @@ describe('nodesNotReady', () => {
     expect(findings[0].name).toBe('node1')
     expect(findings[0].message).toBe('NotReady, DiskPressure')
     expect(findings[0].ref).toEqual({ resourceType: 'nodes', name: 'node1' })
+  })
+})
+
+describe('singleReplica', () => {
+  it('flags deployments/statefulsets with one or default replicas', () => {
+    const w = (name: string, replicas?: number) => ({
+      metadata: { namespace: 'shop', name },
+      spec: replicas === undefined ? {} : { replicas },
+    })
+    const findings = singleReplica({
+      resourceType: 'deployments',
+      items: [w('a', 1), w('b'), w('c', 3)],
+    })
+    expect(findings.map((f) => f.name)).toEqual(['a', 'b'])
+    expect(findings[0].message).toContain('Single replica')
+    expect(findings[1].message).toContain('default')
+    expect(findings[0].ref).toEqual({ resourceType: 'deployments', namespace: 'shop', name: 'a' })
   })
 })
 

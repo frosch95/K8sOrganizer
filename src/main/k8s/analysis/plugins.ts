@@ -12,6 +12,7 @@ import {
   pvcNotBound,
   selectorMismatch,
   serviceTargetPortMismatch,
+  singleReplica,
   servicesWithoutPods,
   unusedConfigMaps,
   unusedPvcs,
@@ -102,5 +103,12 @@ export const ANALYSIS_PLUGINS: AnalysisPlugin[] = [
   {
     id: 'nodes-not-ready',
     analyze: ({ nodes }) => nodesNotReady(nodes),
+  },
+  {
+    id: 'single-replica',
+    analyze: ({ deployments, statefulsets }) => [
+      ...singleReplica({ resourceType: 'deployments', items: deployments }),
+      ...singleReplica({ resourceType: 'statefulsets', items: statefulsets }),
+    ],
   },
 ]
