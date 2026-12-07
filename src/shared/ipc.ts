@@ -291,6 +291,7 @@ export type AnalysisPluginId =
   | 'ingress-without-tls'
   | 'insecure-pod-spec'
   | 'rbac-wildcard'
+  | 'tls-cert-expiring'
 
 /** One problem found by an analysis plugin. */
 

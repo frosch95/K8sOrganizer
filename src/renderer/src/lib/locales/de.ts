@@ -313,6 +313,10 @@ export const de: Messages = {
         title: 'RBAC-Wildcards',
         desc: 'Roles/ClusterRoles mit Wildcard in apiGroups, resources oder verbs — überprivilegierter Zugriff.',
       },
+      'tls-cert-expiring': {
+        title: 'Ablaufende TLS-Zertifikate',
+        desc: 'Secrets vom Typ kubernetes.io/tls, deren Zertifikat abgelaufen ist oder innerhalb von 30 Tagen abläuft.',
+      },
     },
   },
   actions: {

@@ -19,6 +19,7 @@ import {
   serviceTargetPortMismatch,
   singleReplica,
   servicesWithoutPods,
+  tlsCertsExpiring,
   unusedConfigMaps,
   unusedPvcs,
   unusedSecrets,
@@ -146,5 +147,9 @@ export const ANALYSIS_PLUGINS: AnalysisPlugin[] = [
         { resourceType: 'roles', items: roles },
         { resourceType: 'clusterroles', items: clusterroles },
       ]),
+  },
+  {
+    id: 'tls-cert-expiring',
+    analyze: ({ tlsSecrets }) => tlsCertsExpiring(tlsSecrets),
   },
 ]

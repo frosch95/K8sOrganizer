@@ -20,6 +20,7 @@ import {
   serviceTargetPortMismatch,
   servicesWithoutPods,
   singleReplica,
+  tlsCertsExpiring,
   unusedConfigMaps,
   unusedPvcs,
   unusedSecrets,
@@ -570,6 +571,70 @@ describe('rbacWildcard', () => {
       namespace: 'shop',
       name: 'wild',
     })
+  })
+})
+
+describe('tlsCertsExpiring', () => {
+  // Self-signed certs generated for this test: "soon" expires in 10 days,
+  // "ok" in 365 days.
+  const CERT_SOON = `-----BEGIN CERTIFICATE-----
+MIIDDzCCAfegAwIBAgIUY9OUrx26hSd1gvwRc9mtVPv1oRAwDQYJKoZIhvcNAQEL
+BQAwFzEVMBMGA1UEAwwMc29vbi5leGFtcGxlMB4XDTI2MTIwNzE4MTYzNloXDTI2
+MTIxNzE4MTYzNlowFzEVMBMGA1UEAwwMc29vbi5leGFtcGxlMIIBIjANBgkqhkiG
+9w0BAQEFAAOCAQ8AMIIBCgKCAQEA5JrL+iTyezePAIFq/4QOeUdM54PXxQaC6TwP
+abEZfUoeEikeGDXBon0r1RGQxAQoayskaETwV2E95rTFl+1lhiR61jm6fwJzWXMV
+HSfJFFBkfgw1m7nT8kFpDw3uV+LSYCruJx9tztRDOKCt+KO4EA2GyNzb7V00SD/v
+TidWVnfwPPRpie2zb5OMxeUWBc0o3Ufa+7ec36HiOZzPVvbVq4GKAMOkv+bokOOG
+h0aefEf0QCs23Z8qwgIjELTtoRAzJBcHNH3vJpO6k+71eZ7B6gaocd8Sgue8olHn
+BrzWUe0eJYjRI5rIC210nblL2eriGX1rSmJY4/P9EYJB3+Rz2wIDAQABo1MwUTAd
+BgNVHQ4EFgQUC+tW18jW4Gv9S8Ewt3gWl/k8YRAwHwYDVR0jBBgwFoAUC+tW18jW
+4Gv9S8Ewt3gWl/k8YRAwDwYDVR0TAQH/BAUwAwEB/zANBgkqhkiG9w0BAQsFAAOC
+AQEATOwnboy/HhUnafXMH66ofnt5Wqd/MfNQePvLSPQOc3lDja2P2CeQRiyH0Rnp
+RCwGFYy2qWL9KBpYwHrAX0t9Z79e/rgvtNbGtEPgFeZWl6sucaMQq8OQQ24fVvHo
+2ucyZduHr9hEmrV5vpyPAurvtGSFMpUCfI7OOR6ceXAUkUaC4f7/zMypkUqHsnEN
+iRmoKY3Z3wZj9RuIsgRFtczCj5m/yqaWa3t0MznIHlABM1bgM3xfcYApAzFRBI0T
+lRavjF+AhtDlJnC6bn0sVDde0X1hB1PH49p+YVBdwrTSXaPkH0GwVbx1XV8nkTtR
+1gePZ2shQsWFG+u4g9ANz/chUg==
+-----END CERTIFICATE-----`
+  const CERT_OK = `-----BEGIN CERTIFICATE-----
+MIIDCzCCAfOgAwIBAgIUW7sAVL46bu0el8fwTGx664xMmlowDQYJKoZIhvcNAQEL
+BQAwFTETMBEGA1UEAwwKb2suZXhhbXBsZTAeFw0yNjEyMDcxODE2MzZaFw0yNzEy
+MDcxODE2MzZaMBUxEzARBgNVBAMMCm9rLmV4YW1wbGUwggEiMA0GCSqGSIb3DQEB
+AQUAA4IBDwAwggEKAoIBAQDam+DATJyf0pcocfPi3aA5NEEitcdo8bB+38Sj/2FD
+QXqmWMouvd6zrGp3JGuttdHNQwMjfTXrbaD8d1K+yVTWlnzJur8YRjooNvq8CmIi
+q86u0kS0etcGJHI3u4qn+7eJCOAf7sjgrqmEsSekzHtW6XUpmOxx8wGa4y+tpIvf
+oN6KiE6J/J8PMaYCCYWs3kdv0bxyvv/zow2DDF3Vosh8iwKZuV3JQj/C1VlZ9rkO
+9rS1NxpRDUwl27xDv8YOaBNKET6teEejnXiIAZovFh41h/Lbe2t1XB2h8wMeNKzz
+IWwJcrCtSIJHuTc+JlieKaKS7d3IsoXOzlIxHeKr7z/JAgMBAAGjUzBRMB0GA1Ud
+DgQWBBRYRo0YIeRY0z5R48Ft61CERUnNjjAfBgNVHSMEGDAWgBRYRo0YIeRY0z5R
+48Ft61CERUnNjjAPBgNVHRMBAf8EBTADAQH/MA0GCSqGSIb3DQEBCwUAA4IBAQAu
+s51yOgKKAipT2zMLqx7Bjsx4XMbqOIWzc4lQVik+nU66vjCuRcMMV0GjJAIRT0wb
+5uVUDIC0nfjbiWtC47tPHDBW4Pb07dab6dqqRz7Dhu81LWZa+xAQxWidj3nHePZ1
+CUgsOrpV6hjcf1MH/HT5HE88Dl0kWiJmKelpeAbtLX3hen7yKKF9lPTyYv87c/ii
+XaExjq7VyEuU1St0viet86X/jiSwWFsIISwsg9CT63keXzcZ9c8HYZuXmhFq+SRN
+yQWtvfzwJ7Wt7+lNZXWS8YCq6zHbra5IJl/nnT40FUv0zdNPOi+qKsOYT2Ek9WC5
+XVmnh092IU5FO7pprPl+
+-----END CERTIFICATE-----`
+
+  const tlsSecret = (name: string, pem: string) => ({
+    metadata: { namespace: 'shop', name },
+    data: { 'tls.crt': Buffer.from(pem).toString('base64') },
+  })
+
+  it('flags certificates expiring within 30 days, skips valid ones and unparseable data', () => {
+    const now = Date.now()
+    const findings = tlsCertsExpiring(
+      [
+        tlsSecret('soon', CERT_SOON),
+        tlsSecret('ok', CERT_OK),
+        { metadata: { namespace: 'shop', name: 'broken' }, data: { 'tls.crt': Buffer.from('junk').toString('base64') } },
+      ],
+      now,
+    )
+    expect(findings.map((f) => f.name).sort()).toEqual(['broken', 'soon'])
+    expect(findings.find((f) => f.name === 'soon')?.message).toContain('expires on')
+    expect(findings.find((f) => f.name === 'broken')?.message).toContain('could not be parsed')
+    expect(findings[0].ref.resourceType).toBe('secrets')
   })
 })
 
