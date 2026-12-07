@@ -294,6 +294,10 @@ export const en = {
         title: 'Jobs without TTL',
         desc: 'Jobs without ttlSecondsAfterFinished — finished job objects accumulate in the cluster.',
       },
+      'ingress-without-tls': {
+        title: 'Ingresses without TLS',
+        desc: 'Ingresses without a spec.tls entry — routes are exposed without a certificate.',
+      },
     },
   },
   actions: {
