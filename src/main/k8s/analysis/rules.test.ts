@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import {
+  frequentRestarts,
   ingressesWithoutService,
   podConfigReferences,
   podsInErrorState,
@@ -215,6 +216,24 @@ describe('podsInErrorState', () => {
     expect(findings[1].message).toBe('Pending')
     expect(findings[2].message).toBe('Container waiting: CrashLoopBackOff')
     expect(findings[0].ref).toEqual({ resourceType: 'pods', namespace: 'shop', name: 'p1' })
+  })
+})
+
+describe('frequentRestarts', () => {
+  it('flags OOMKilled containers and high restart counts only', () => {
+    const p = (statuses: Record<string, unknown>[]) => ({
+      metadata: { namespace: 'shop', name: 'p1', labels: {} },
+      spec: { containers: [{ name: 'c', image: 'img' }] },
+      status: { phase: 'Running', containerStatuses: statuses },
+    })
+    const findings = frequentRestarts([
+      p([{ name: 'c', restartCount: 2, lastState: { terminated: { reason: 'OOMKilled' } } }]),
+      p([{ name: 'c', restartCount: 7 }]),
+      p([{ name: 'c', restartCount: 1 }]),
+    ])
+    expect(findings).toHaveLength(2)
+    expect(findings[0].message).toContain('OOMKilled')
+    expect(findings[1].message).toContain('7 times')
   })
 })
 

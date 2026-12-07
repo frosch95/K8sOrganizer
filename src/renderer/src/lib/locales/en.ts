@@ -242,6 +242,10 @@ export const en = {
         title: 'Pods in error state',
         desc: 'Pods that are Pending or Failed, or whose containers wait in a known error state (CrashLoopBackOff, ImagePullBackOff, ...).',
       },
+      'frequent-restarts': {
+        title: 'Frequent container restarts',
+        desc: 'Containers with many restarts or last terminated by OOMKilled (often a too-low memory limit).',
+      },
     },
   },
   actions: {

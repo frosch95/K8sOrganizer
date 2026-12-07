@@ -249,6 +249,10 @@ export const de: Messages = {
         title: 'Pods im Fehlerzustand',
         desc: 'Pods mit Phase Pending oder Failed oder deren Container in einem bekannten Fehlerzustand warten (CrashLoopBackOff, ImagePullBackOff, ...).',
       },
+      'frequent-restarts': {
+        title: 'Häufige Container-Neustarts',
+        desc: 'Container mit vielen Neustarts oder zuletzt OOMKilled beendet (oft zu niedriges Memory-Limit).',
+      },
     },
   },
   actions: {
