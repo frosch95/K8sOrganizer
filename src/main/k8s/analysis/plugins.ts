@@ -1,0 +1,38 @@
+import type { AnalysisFinding, AnalysisPluginId } from '@shared/ipc'
+
+import {
+  type AnalysisInput,
+  ingressesWithoutService,
+  servicesWithoutPods,
+  unusedConfigMaps,
+  unusedSecrets,
+} from './rules'
+
+/**
+ * One analysis plugin: an id (matched by the renderer's display component)
+ * plus the analyze function that turns the cluster lists into findings.
+ */
+export interface AnalysisPlugin {
+  id: AnalysisPluginId
+  analyze: (input: AnalysisInput) => AnalysisFinding[]
+}
+
+/** All analysis plugins, in the order their results are displayed. */
+export const ANALYSIS_PLUGINS: AnalysisPlugin[] = [
+  {
+    id: 'services-without-pods',
+    analyze: ({ services, pods }) => servicesWithoutPods(services, pods),
+  },
+  {
+    id: 'ingresses-without-service',
+    analyze: ({ ingresses, services }) => ingressesWithoutService(ingresses, services),
+  },
+  {
+    id: 'unused-configmaps',
+    analyze: ({ configmaps, pods }) => unusedConfigMaps(configmaps, pods),
+  },
+  {
+    id: 'unused-secrets',
+    analyze: ({ secrets, pods }) => unusedSecrets(secrets, pods),
+  },
+]

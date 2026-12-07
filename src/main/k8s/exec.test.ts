@@ -2,6 +2,8 @@ import crypto from 'node:crypto'
 import http from 'node:http'
 import https from 'node:https'
 import { type AddressInfo, Socket } from 'node:net'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import type { KubeConfig } from '@kubernetes/client-node'
 import { IpcChannel, IpcEvent } from '@shared/ipc'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -84,7 +86,7 @@ describe('exec IPC', () => {
           status: { containerStatuses: [{ name: 'container', state: { running: {} } }] },
         }),
       })
-      registerK8sIpc(manager, () => null)
+      registerK8sIpc(manager, () => null, join(tmpdir(), 'k8sorganizer-exec-test-analysis-runs.json'))
       const handler = mocks.handlers.get(IpcChannel.ExecStart)
       expect(handler).toBeDefined()
       const result = handler?.(

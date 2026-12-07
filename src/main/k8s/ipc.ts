@@ -8,6 +8,8 @@ import type {
 } from '@shared/ipc'
 import { IpcChannel, IpcEvent } from '@shared/ipc'
 import { type BrowserWindow, ipcMain } from 'electron'
+import { AnalysisRunner } from './analysis/runner'
+import { AnalysisRunStore } from './analysis/store'
 import { toReadableError } from './api-error'
 import type { K8sClientManager } from './client'
 import { sendToWindow } from './safe-send'
@@ -15,10 +17,14 @@ import { sendToWindow } from './safe-send'
 /**
  * Registers all k8s IPC handlers. The renderer never touches Node APIs
  * directly; everything goes through these typed channels.
+ *
+ * `analysisStorePath` is where the persisted analysis runs live (userData
+ * in production); injected so tests can point it at a temp file.
  */
 export function registerK8sIpc(
   manager: K8sClientManager,
   getWindow: () => BrowserWindow | null,
+  analysisStorePath: string,
 ): void {
   const send = (channel: string, payload: unknown) => {
     sendToWindow(getWindow(), channel, payload)
@@ -194,4 +200,19 @@ export function registerK8sIpc(
     manager.helmManager().startWatch((releases) => send(IpcEvent.HelmReleasesChanged, releases))
   })
   ipcMain.on('k8s:helm-watch:stop', () => manager.helmManager().stopWatch())
+
+  // Cluster analysis: runs only on explicit request, results persist in the
+  // run store (userData) per kubeconfig context, so the history survives
+  // restarts and can be browsed and pruned from the analysis page.
+  const analysisStore = new AnalysisRunStore(analysisStorePath)
+  const analysisRunner = new AnalysisRunner(manager, analysisStore)
+  const analysisContext = () => manager.getConnection()?.contextName ?? ''
+
+  handle(IpcChannel.RunAnalysis, () => analysisRunner.run())
+  handle(IpcChannel.ListAnalysisRuns, () => analysisStore.list(analysisContext()))
+  handle(IpcChannel.GetAnalysisRun, (_e, id: string) => analysisStore.get(analysisContext(), id))
+  handle(IpcChannel.DeleteAnalysisRun, (_e, id: string) => {
+    analysisStore.delete(analysisContext(), id)
+    return null
+  })
 }
