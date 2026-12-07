@@ -16,8 +16,8 @@ import {
   pvcNotBound,
   rbacWildcard,
   selectorMismatch,
-  serviceTargetPortMismatch,
   servicesWithoutPods,
+  serviceTargetPortMismatch,
   singleReplica,
   tlsCertsExpiring,
   unusedConfigMaps,
@@ -35,6 +35,7 @@ import {
 export interface AnalysisPlugin {
   id: AnalysisPluginId
   severity: AnalysisSeverity
+  inputs: (keyof AnalysisInput)[]
   analyze: (input: AnalysisInput) => AnalysisFinding[]
 }
 
@@ -47,46 +48,56 @@ export const ANALYSIS_PLUGINS: AnalysisPlugin[] = [
   {
     id: 'services-without-pods',
     severity: 4,
+    inputs: ['services', 'pods'],
     analyze: ({ services, pods }) => servicesWithoutPods(services, pods),
   },
   {
     id: 'ingresses-without-service',
     severity: 3,
+    inputs: ['ingresses', 'services'],
     analyze: ({ ingresses, services }) => ingressesWithoutService(ingresses, services),
   },
   {
     id: 'unused-configmaps',
     severity: 1,
+    inputs: ['configmaps', 'pods'],
     analyze: ({ configmaps, pods }) => unusedConfigMaps(configmaps, pods),
   },
   {
     id: 'unused-secrets',
     severity: 2,
-    analyze: ({ secrets, pods }) => unusedSecrets(secrets, pods),
+    inputs: ['secrets', 'pods', 'serviceaccounts', 'ingresses'],
+    analyze: ({ secrets, pods, serviceaccounts, ingresses }) =>
+      unusedSecrets(secrets, pods, serviceaccounts, ingresses),
   },
   {
     id: 'pods-error-state',
     severity: 5,
+    inputs: ['pods'],
     analyze: ({ pods }) => podsInErrorState(pods),
   },
   {
     id: 'frequent-restarts',
     severity: 3,
+    inputs: ['pods'],
     analyze: ({ pods }) => frequentRestarts(pods),
   },
   {
     id: 'missing-resource-limits',
     severity: 3,
+    inputs: ['pods'],
     analyze: ({ pods }) => missingResourceLimits(pods),
   },
   {
     id: 'latest-image-tag',
     severity: 2,
+    inputs: ['pods'],
     analyze: ({ pods }) => latestImageTag(pods),
   },
   {
     id: 'missing-health-probes',
     severity: 3,
+    inputs: ['deployments', 'statefulsets', 'daemonsets', 'replicasets'],
     analyze: ({ deployments, statefulsets, daemonsets, replicasets }) =>
       missingHealthProbes([
         { resourceType: 'deployments', items: deployments },
@@ -98,6 +109,7 @@ export const ANALYSIS_PLUGINS: AnalysisPlugin[] = [
   {
     id: 'selector-mismatch',
     severity: 5,
+    inputs: ['deployments', 'statefulsets', 'daemonsets', 'replicasets'],
     analyze: ({ deployments, statefulsets, daemonsets, replicasets }) =>
       selectorMismatch([
         { resourceType: 'deployments', items: deployments },
@@ -109,32 +121,38 @@ export const ANALYSIS_PLUGINS: AnalysisPlugin[] = [
   {
     id: 'service-targetport-mismatch',
     severity: 4,
+    inputs: ['services', 'pods'],
     analyze: ({ services, pods }) => serviceTargetPortMismatch(services, pods),
   },
   {
     id: 'unused-serviceaccounts',
     severity: 2,
+    inputs: ['serviceaccounts', 'pods'],
     analyze: ({ serviceaccounts, pods }) => unusedServiceAccounts(serviceaccounts, pods),
   },
   {
     id: 'pvc-not-bound',
     severity: 4,
+    inputs: ['persistentvolumeclaims', 'persistentvolumes'],
     analyze: ({ persistentvolumeclaims, persistentvolumes }) =>
       pvcNotBound(persistentvolumeclaims, persistentvolumes),
   },
   {
     id: 'unused-pvcs',
     severity: 1,
+    inputs: ['persistentvolumeclaims', 'pods'],
     analyze: ({ persistentvolumeclaims, pods }) => unusedPvcs(persistentvolumeclaims, pods),
   },
   {
     id: 'nodes-not-ready',
     severity: 5,
+    inputs: ['nodes'],
     analyze: ({ nodes }) => nodesNotReady(nodes),
   },
   {
     id: 'single-replica',
     severity: 3,
+    inputs: ['deployments', 'statefulsets'],
     analyze: ({ deployments, statefulsets }) => [
       ...singleReplica({ resourceType: 'deployments', items: deployments }),
       ...singleReplica({ resourceType: 'statefulsets', items: statefulsets }),
@@ -143,6 +161,7 @@ export const ANALYSIS_PLUGINS: AnalysisPlugin[] = [
   {
     id: 'missing-pdb',
     severity: 2,
+    inputs: ['deployments', 'statefulsets', 'poddisruptionbudgets'],
     analyze: ({ deployments, statefulsets, poddisruptionbudgets }) =>
       missingPdb(
         [
@@ -155,21 +174,25 @@ export const ANALYSIS_PLUGINS: AnalysisPlugin[] = [
   {
     id: 'jobs-without-ttl',
     severity: 1,
+    inputs: ['jobs'],
     analyze: ({ jobs }) => jobsWithoutTtl(jobs),
   },
   {
     id: 'ingress-without-tls',
     severity: 3,
+    inputs: ['ingresses'],
     analyze: ({ ingresses }) => ingressWithoutTls(ingresses),
   },
   {
     id: 'insecure-pod-spec',
     severity: 5,
+    inputs: ['pods'],
     analyze: ({ pods }) => insecurePodSpec(pods),
   },
   {
     id: 'rbac-wildcard',
     severity: 4,
+    inputs: ['roles', 'clusterroles'],
     analyze: ({ roles, clusterroles }) =>
       rbacWildcard([
         { resourceType: 'roles', items: roles },
@@ -179,11 +202,13 @@ export const ANALYSIS_PLUGINS: AnalysisPlugin[] = [
   {
     id: 'tls-cert-expiring',
     severity: 4,
+    inputs: ['tlsSecrets'],
     analyze: ({ tlsSecrets }) => tlsCertsExpiring(tlsSecrets),
   },
   {
     id: 'warning-events',
     severity: 4,
+    inputs: ['events'],
     analyze: ({ events }) => warningEvents(events),
   },
 ]

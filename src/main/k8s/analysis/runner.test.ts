@@ -98,4 +98,24 @@ describe('AnalysisRunner', () => {
     expect(reloaded.list('ctx').map((r) => r.id)).toEqual([run.id])
     expect(reloaded.get('ctx', run.id)?.results).toHaveLength(ANALYSIS_PLUGINS.length)
   })
+
+  it('continues checks when one Kubernetes permission is unavailable', async () => {
+    const cluster = fakeCluster()
+    cluster.listResources = (query: ResourceQuery) => {
+      if (query.resourceType === 'secrets') return Promise.reject(new Error('Forbidden'))
+      return Promise.resolve(lists[query.resourceType] ?? [])
+    }
+    const run = await new AnalysisRunner(
+      cluster,
+      new AnalysisRunStore(join(dir, 'runs.json')),
+    ).run()
+    const byId = Object.fromEntries(run.results.map((result) => [result.pluginId, result]))
+
+    expect(byId['services-without-pods'].findings.map((finding) => finding.name)).toEqual(['ghost'])
+    expect(byId['unused-secrets']).toMatchObject({
+      findings: [],
+      unavailableReason: expect.stringContaining('Forbidden'),
+    })
+    expect(byId['unused-configmaps'].unavailableReason).toBeUndefined()
+  })
 })
