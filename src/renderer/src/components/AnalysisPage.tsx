@@ -62,8 +62,10 @@ function PluginSection({
 }) {
   const plugin = displayPluginFor(result.pluginId)
   const severity = clampSeverity(result.severity)
+  // Analyses without findings are grayed out to stand apart from the ones with findings.
+  const clean = result.findings.length === 0
   return (
-    <section>
+    <section className={clean ? 'opacity-50' : undefined}>
       <div className="mb-2 flex items-baseline gap-2">
         <h3 className="text-[13px] font-semibold text-ink">
           {plugin ? t(plugin.titleKey) : result.pluginId}
@@ -71,7 +73,7 @@ function PluginSection({
         <Badge variant={SEVERITY_VARIANT[severity]}>
           {t(`analysis.severity.${severity}` as FlatKey)}
         </Badge>
-        <Badge variant={result.findings.length > 0 ? 'warn' : 'ok'}>
+        <Badge variant={clean ? 'neutral' : 'warn'}>
           {t('analysis.findingsCount', { count: result.findings.length })}
         </Badge>
       </div>
