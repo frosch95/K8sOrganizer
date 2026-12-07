@@ -10,6 +10,7 @@ export const IpcChannel = {
   GetConnection: 'k8s:get-connection',
   ListNamespaces: 'k8s:list-namespaces',
   ListNamespaceContents: 'k8s:list-namespace-contents',
+  ListNamespaceStats: 'k8s:list-namespace-stats',
   ListResources: 'k8s:list-resources',
   ListCrds: 'k8s:list-crds',
   GetResource: 'k8s:get-resource',
@@ -137,6 +138,12 @@ export interface NamespaceContentCount {
   kind: string
   resourceType: string
   count: number
+}
+
+/** Object and pod totals of one namespace (namespaces table columns). */
+export interface NamespaceStats {
+  objects: number
+  pods: number
 }
 
 export interface ResourceRef {
