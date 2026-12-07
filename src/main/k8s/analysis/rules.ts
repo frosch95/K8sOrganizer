@@ -435,6 +435,65 @@ export function missingPdb(
   return findings
 }
 
+/** Capabilities that should never be added to a container. */
+const DANGEROUS_CAPABILITIES = new Set([
+  'ALL',
+  'SYS_ADMIN',
+  'SYS_PTRACE',
+  'SYS_MODULE',
+  'NET_ADMIN',
+  'NET_RAW',
+  'DAC_READ_SEARCH',
+  'DAC_OVERRIDE',
+  'SETUID',
+  'SETGID',
+])
+
+/**
+ * Pods with security-relevant spec problems: privileged containers, host
+ * network/PID/IPC, runAsNonRoot not enforced, dangerous added capabilities.
+ * One finding per pod, listing the issues.
+ */
+export function insecurePodSpec(pods: unknown[]): AnalysisFinding[] {
+  const findings: AnalysisFinding[] = []
+  for (const pod of pods) {
+    const meta = metaOf(pod)
+    if (!meta.name || !meta.namespace) continue
+    const spec = specOf(pod)
+    const issues: string[] = []
+    if (spec.hostNetwork === true) issues.push('hostNetwork')
+    if (spec.hostPID === true) issues.push('hostPID')
+    if (spec.hostIPC === true) issues.push('hostIPC')
+    const podSec = asObject(spec.securityContext)
+    const podNonRoot = podSec.runAsNonRoot === true
+    const containers = allContainersOf(pod)
+    let allNonRoot = containers.length > 0
+    for (const c of containers) {
+      const name = typeof c.name === 'string' ? c.name : 'container'
+      const sec = asObject(c.securityContext)
+      if (sec.privileged === true) issues.push(`${name}: privileged`)
+      if (sec.allowPrivilegeEscalation === true) issues.push(`${name}: allowPrivilegeEscalation`)
+      if (sec.runAsNonRoot !== true) allNonRoot = false
+      const caps = asObject(asObject(sec.capabilities).add)
+      const added = Array.isArray(caps) ? caps : []
+      const dangerous = added.filter(
+        (cap) => typeof cap === 'string' && DANGEROUS_CAPABILITIES.has(cap),
+      )
+      if (dangerous.length > 0) issues.push(`${name}: capabilities ${dangerous.join(',')}`)
+    }
+    if (!podNonRoot && !allNonRoot) issues.push('runAsNonRoot not enforced')
+    if (issues.length > 0) {
+      findings.push({
+        namespace: meta.namespace,
+        name: meta.name,
+        message: issues.join('; '),
+        ref: ref('pods', meta),
+      })
+    }
+  }
+  return findings
+}
+
 /**
  * Ingresses without any spec.tls entry — their routes are served over plain
  * HTTP without a certificate.

@@ -5,6 +5,7 @@ import {
   frequentRestarts,
   ingressesWithoutService,
   ingressWithoutTls,
+  insecurePodSpec,
   jobsWithoutTtl,
   latestImageTag,
   missingHealthProbes,
@@ -132,5 +133,9 @@ export const ANALYSIS_PLUGINS: AnalysisPlugin[] = [
   {
     id: 'ingress-without-tls',
     analyze: ({ ingresses }) => ingressWithoutTls(ingresses),
+  },
+  {
+    id: 'insecure-pod-spec',
+    analyze: ({ pods }) => insecurePodSpec(pods),
   },
 ]

@@ -4,6 +4,7 @@ import {
   frequentRestarts,
   ingressesWithoutService,
   ingressWithoutTls,
+  insecurePodSpec,
   jobsWithoutTtl,
   latestImageTag,
   missingPdb,
@@ -506,6 +507,38 @@ describe('ingressWithoutTls', () => {
     ])
     expect(findings.map((f) => f.name)).toEqual(['web'])
     expect(findings[0].ref).toEqual({ resourceType: 'ingresses', namespace: 'shop', name: 'web' })
+  })
+})
+
+describe('insecurePodSpec', () => {
+  it('flags privileged/hostNetwork/non-root/capability issues, skips hardened pods', () => {
+    const findings = insecurePodSpec([
+      {
+        metadata: { namespace: 'shop', name: 'bad', labels: {} },
+        spec: {
+          hostNetwork: true,
+          containers: [
+            {
+              name: 'c',
+              securityContext: { privileged: true, capabilities: { add: ['SYS_ADMIN', 'CHOWN'] } },
+            },
+          ],
+        },
+      },
+      {
+        metadata: { namespace: 'shop', name: 'good', labels: {} },
+        spec: {
+          securityContext: { runAsNonRoot: true },
+          containers: [{ name: 'c', securityContext: { runAsNonRoot: true } }],
+        },
+      },
+    ])
+    expect(findings).toHaveLength(1)
+    expect(findings[0].message).toContain('hostNetwork')
+    expect(findings[0].message).toContain('c: privileged')
+    expect(findings[0].message).toContain('SYS_ADMIN')
+    expect(findings[0].message).not.toContain('CHOWN')
+    expect(findings[0].message).toContain('runAsNonRoot not enforced')
   })
 })
 

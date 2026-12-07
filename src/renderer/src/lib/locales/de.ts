@@ -305,6 +305,10 @@ export const de: Messages = {
         title: 'Ingresses ohne TLS',
         desc: 'Ingresses ohne spec.tls — Routen werden ohne Zertifikat exponiert.',
       },
+      'insecure-pod-spec': {
+        title: 'Unsichere Pod-Specs',
+        desc: 'Pods mit privilegierten Containern, hostNetwork/hostPID/hostIPC, nicht erzwungenem runAsNonRoot oder gefährlichen Capabilities.',
+      },
     },
   },
   actions: {
