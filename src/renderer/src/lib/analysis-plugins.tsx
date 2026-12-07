@@ -84,6 +84,7 @@ const PLUGIN_ORDER: AnalysisPluginId[] = [
   'missing-health-probes',
   'selector-mismatch',
   'service-targetport-mismatch',
+  'unused-serviceaccounts',
 ]
 
 export const ANALYSIS_DISPLAY_PLUGINS: AnalysisDisplayPlugin[] = PLUGIN_ORDER.map((id) => ({

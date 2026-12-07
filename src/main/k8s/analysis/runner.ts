@@ -31,18 +31,29 @@ export class AnalysisRunner {
 
     // One cluster-wide list per input type; ConfigMaps/Secrets come back
     // metadata-only, which is all the rules need.
-    const [pods, services, ingresses, configmaps, secrets, deployments, statefulsets, daemonsets, replicasets] =
-      await Promise.all([
-        this.cluster.listResources({ resourceType: 'pods' }),
-        this.cluster.listResources({ resourceType: 'services' }),
-        this.cluster.listResources({ resourceType: 'ingresses' }),
-        this.cluster.listResources({ resourceType: 'configmaps' }),
-        this.cluster.listResources({ resourceType: 'secrets' }),
-        this.cluster.listResources({ resourceType: 'deployments' }),
-        this.cluster.listResources({ resourceType: 'statefulsets' }),
-        this.cluster.listResources({ resourceType: 'daemonsets' }),
-        this.cluster.listResources({ resourceType: 'replicasets' }),
-      ])
+    const [
+      pods,
+      services,
+      ingresses,
+      configmaps,
+      secrets,
+      deployments,
+      statefulsets,
+      daemonsets,
+      replicasets,
+      serviceaccounts,
+    ] = await Promise.all([
+      this.cluster.listResources({ resourceType: 'pods' }),
+      this.cluster.listResources({ resourceType: 'services' }),
+      this.cluster.listResources({ resourceType: 'ingresses' }),
+      this.cluster.listResources({ resourceType: 'configmaps' }),
+      this.cluster.listResources({ resourceType: 'secrets' }),
+      this.cluster.listResources({ resourceType: 'deployments' }),
+      this.cluster.listResources({ resourceType: 'statefulsets' }),
+      this.cluster.listResources({ resourceType: 'daemonsets' }),
+      this.cluster.listResources({ resourceType: 'replicasets' }),
+      this.cluster.listResources({ resourceType: 'serviceaccounts' }),
+    ])
     const input: AnalysisInput = {
       pods,
       services,
@@ -53,6 +64,7 @@ export class AnalysisRunner {
       statefulsets,
       daemonsets,
       replicasets,
+      serviceaccounts,
     }
 
     const startedAt = new Date().toISOString()

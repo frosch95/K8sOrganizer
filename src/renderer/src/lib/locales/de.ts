@@ -273,6 +273,10 @@ export const de: Messages = {
         title: 'Service-targetPort ohne containerPort',
         desc: 'Service-Ports, deren targetPort (numerisch oder Name) kein ausgewählter Pod anbietet.',
       },
+      'unused-serviceaccounts': {
+        title: 'Ungenutzte ServiceAccounts',
+        desc: 'ServiceAccounts, auf die kein Pod im selben Namespace verweist.',
+      },
     },
   },
   actions: {

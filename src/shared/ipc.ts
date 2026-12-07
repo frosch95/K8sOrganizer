@@ -281,6 +281,7 @@ export type AnalysisPluginId =
   | 'missing-health-probes'
   | 'selector-mismatch'
   | 'service-targetport-mismatch'
+  | 'unused-serviceaccounts'
 
 /** One problem found by an analysis plugin. */
 

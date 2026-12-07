@@ -42,6 +42,7 @@ const lists: Record<string, unknown[]> = {
   statefulsets: [],
   daemonsets: [],
   replicasets: [],
+  serviceaccounts: [],
 }
 
 const fakeCluster = (connected = true): AnalysisClusterAccess => ({

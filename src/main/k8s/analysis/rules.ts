@@ -16,6 +16,7 @@ export interface AnalysisInput {
   statefulsets: unknown[]
   daemonsets: unknown[]
   replicasets: unknown[]
+  serviceaccounts: unknown[]
 }
 
 interface Meta {
@@ -148,6 +149,43 @@ export function missingHealthProbes(workloads: WorkloadList[]): AnalysisFinding[
           ref: ref(resourceType, meta),
         })
       }
+    }
+  }
+  return findings
+}
+
+/**
+ * ServiceAccounts not referenced by any pod in the same namespace. Pods
+ * without an explicit serviceAccountName implicitly use "default".
+ */
+export function unusedServiceAccounts(
+  serviceaccounts: unknown[],
+  pods: unknown[],
+): AnalysisFinding[] {
+  const used = new Set<string>()
+  for (const pod of pods) {
+    const meta = metaOf(pod)
+    if (!meta.name || !meta.namespace) continue
+    const spec = specOf(pod)
+    const sa =
+      typeof spec.serviceAccountName === 'string' && spec.serviceAccountName
+        ? spec.serviceAccountName
+        : typeof spec.serviceAccount === 'string' && spec.serviceAccount
+          ? spec.serviceAccount
+          : 'default'
+    used.add(`${meta.namespace}/${sa}`)
+  }
+  const findings: AnalysisFinding[] = []
+  for (const sa of serviceaccounts) {
+    const meta = metaOf(sa)
+    if (!meta.name || !meta.namespace) continue
+    if (!used.has(`${meta.namespace}/${meta.name}`)) {
+      findings.push({
+        namespace: meta.namespace,
+        name: meta.name,
+        message: 'Not used by any pod (spec.serviceAccountName)',
+        ref: ref('serviceaccounts', meta),
+      })
     }
   }
   return findings
