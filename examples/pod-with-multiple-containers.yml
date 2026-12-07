@@ -18,3 +18,31 @@ spec:
       command: ["/bin/sh", "-c"]
       args:
         - while true; do echo "Helper is running..."; sleep 10; done
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: web-demo-service
+spec:
+  selector:
+    app: web-demo
+  ports:
+    - protocol: TCP
+      port: 80
+      targetPort: 80
+  type: ClusterIP
+
+---
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: web-demo-ingress
+spec:
+  entryPoints:
+    - web
+  routes:
+    - match: Host(`web-demo.local`)
+      kind: Rule
+      services:
+        - name: web-demo-service
+          port: 80
