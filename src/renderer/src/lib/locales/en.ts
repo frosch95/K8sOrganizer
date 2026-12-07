@@ -270,6 +270,10 @@ export const en = {
         title: 'Unused ServiceAccounts',
         desc: 'ServiceAccounts not referenced by any pod in the same namespace.',
       },
+      'pvc-not-bound': {
+        title: 'PVCs not bound / PVs failed',
+        desc: 'PersistentVolumeClaims whose phase is not Bound (Pending/Lost) and PersistentVolumes in Failed phase.',
+      },
     },
   },
   actions: {

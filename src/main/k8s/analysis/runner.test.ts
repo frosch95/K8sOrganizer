@@ -43,6 +43,8 @@ const lists: Record<string, unknown[]> = {
   daemonsets: [],
   replicasets: [],
   serviceaccounts: [],
+  persistentvolumeclaims: [],
+  persistentvolumes: [],
 }
 
 const fakeCluster = (connected = true): AnalysisClusterAccess => ({

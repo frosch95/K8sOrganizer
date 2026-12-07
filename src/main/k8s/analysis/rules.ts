@@ -17,6 +17,8 @@ export interface AnalysisInput {
   daemonsets: unknown[]
   replicasets: unknown[]
   serviceaccounts: unknown[]
+  persistentvolumeclaims: unknown[]
+  persistentvolumes: unknown[]
 }
 
 interface Meta {
@@ -149,6 +151,44 @@ export function missingHealthProbes(workloads: WorkloadList[]): AnalysisFinding[
           ref: ref(resourceType, meta),
         })
       }
+    }
+  }
+  return findings
+}
+
+/**
+ * PVCs that are not Bound (Pending/Lost) and PVs in Failed phase — classic
+ * storage problems that leave pods unschedulable.
+ */
+export function pvcNotBound(
+  persistentvolumeclaims: unknown[],
+  persistentvolumes: unknown[],
+): AnalysisFinding[] {
+  const findings: AnalysisFinding[] = []
+  for (const pvc of persistentvolumeclaims) {
+    const meta = metaOf(pvc)
+    if (!meta.name || !meta.namespace) continue
+    const phase = typeof statusOf(pvc).phase === 'string' ? (statusOf(pvc).phase as string) : ''
+    if (phase && phase !== 'Bound') {
+      findings.push({
+        namespace: meta.namespace,
+        name: meta.name,
+        message: `PVC phase: ${phase || 'unknown'} (not Bound)`,
+        ref: ref('persistentvolumeclaims', meta),
+      })
+    }
+  }
+  for (const pv of persistentvolumes) {
+    const meta = metaOf(pv)
+    if (!meta.name) continue
+    const phase = typeof statusOf(pv).phase === 'string' ? (statusOf(pv).phase as string) : ''
+    if (phase === 'Failed') {
+      findings.push({
+        namespace: undefined,
+        name: meta.name,
+        message: 'PersistentVolume phase: Failed',
+        ref: ref('persistentvolumes', meta),
+      })
     }
   }
   return findings
