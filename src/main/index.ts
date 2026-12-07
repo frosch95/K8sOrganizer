@@ -47,7 +47,7 @@ function createWindow(): void {
   })
 
   const manager = new K8sClientManager()
-  registerK8sIpc(manager, () => mainWindow)
+  registerK8sIpc(manager, () => mainWindow, join(app.getPath('userData'), 'analysis-runs.json'))
   registerMenu(() => mainWindow)
 
   if (is.dev && process.env.ELECTRON_RENDERER_URL) {

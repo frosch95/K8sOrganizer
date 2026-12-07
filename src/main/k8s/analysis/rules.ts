@@ -1,0 +1,260 @@
+import type { AnalysisFinding } from '@shared/ipc'
+
+/**
+ * Pure analysis rules. Each rule takes the raw cluster lists (as returned by
+ * the API) and returns the findings; no I/O, so every rule is unit-testable.
+ */
+
+/** The cluster lists the analysis plugins work on (all namespaces). */
+export interface AnalysisInput {
+  pods: unknown[]
+  services: unknown[]
+  ingresses: unknown[]
+  configmaps: unknown[]
+  secrets: unknown[]
+}
+
+interface Meta {
+  name: string
+  namespace?: string
+  labels: Record<string, string>
+  type?: string
+}
+
+const asObject = (v: unknown): Record<string, unknown> =>
+  typeof v === 'object' && v !== null ? (v as Record<string, unknown>) : {}
+
+const metaOf = (v: unknown): Meta => {
+  const o = asObject(v)
+  const meta = asObject(o.metadata)
+  const labels = asObject(meta.labels)
+  const stringLabels: Record<string, string> = {}
+  for (const [k, val] of Object.entries(labels)) {
+    if (typeof val === 'string') stringLabels[k] = val
+  }
+  return {
+    name: typeof meta.name === 'string' ? meta.name : '',
+    namespace: typeof meta.namespace === 'string' ? meta.namespace : undefined,
+    labels: stringLabels,
+    type: typeof o.type === 'string' ? o.type : undefined,
+  }
+}
+
+const specOf = (v: unknown): Record<string, unknown> => asObject(asObject(v).spec)
+
+/** Whether every selector entry matches the pod's labels (an empty selector matches nothing). */
+export function selectorMatches(labels: Record<string, string>, selector: unknown): boolean {
+  if (!selector || typeof selector !== 'object' || Array.isArray(selector)) return false
+  const entries = Object.entries(selector as Record<string, unknown>)
+  if (entries.length === 0) return false
+  return entries.every(([k, v]) => typeof v === 'string' && labels[k] === v)
+}
+
+const ref = (
+  resourceType: 'services' | 'ingresses' | 'configmaps' | 'secrets',
+  meta: Meta,
+): AnalysisFinding['ref'] => ({
+  resourceType,
+  namespace: meta.namespace,
+  name: meta.name,
+})
+
+/**
+ * Services whose selector matches no pod in the same namespace. Services
+ * without a selector (manual Endpoints, ExternalName) are not flagged.
+ */
+export function servicesWithoutPods(services: unknown[], pods: unknown[]): AnalysisFinding[] {
+  const podsByNamespace = new Map<string, { labels: Record<string, string> }[]>()
+  for (const pod of pods) {
+    const meta = metaOf(pod)
+    if (!meta.name || !meta.namespace) continue
+    const list = podsByNamespace.get(meta.namespace) ?? []
+    list.push({ labels: meta.labels })
+    podsByNamespace.set(meta.namespace, list)
+  }
+  const findings: AnalysisFinding[] = []
+  for (const service of services) {
+    const meta = metaOf(service)
+    if (!meta.name || !meta.namespace) continue
+    const spec = specOf(service)
+    if (meta.type === 'ExternalName') continue
+    const selector = spec.selector
+    if (!selector || typeof selector !== 'object' || Object.keys(selector).length === 0) continue
+    const candidates = podsByNamespace.get(meta.namespace) ?? []
+    if (!candidates.some((p) => selectorMatches(p.labels, selector))) {
+      findings.push({
+        namespace: meta.namespace,
+        name: meta.name,
+        message: `Selector matches no pod: ${Object.entries(selector as Record<string, string>)
+          .map(([k, v]) => `${k}=${v}`)
+          .join(', ')}`,
+        ref: ref('services', meta),
+      })
+    }
+  }
+  return findings
+}
+
+/**
+ * Ingress backends (rules and defaultBackend) that reference a service which
+ * does not exist in the ingress' namespace.
+ */
+export function ingressesWithoutService(
+  ingresses: unknown[],
+  services: unknown[],
+): AnalysisFinding[] {
+  const serviceNames = new Map<string, Set<string>>()
+  for (const service of services) {
+    const meta = metaOf(service)
+    if (!meta.name || !meta.namespace) continue
+    const set = serviceNames.get(meta.namespace) ?? new Set<string>()
+    set.add(meta.name)
+    serviceNames.set(meta.namespace, set)
+  }
+  const missing = (namespace: string, name: string): string | null =>
+    serviceNames.get(namespace)?.has(name) ? null : name
+
+  const findings: AnalysisFinding[] = []
+  for (const ingress of ingresses) {
+    const meta = metaOf(ingress)
+    if (!meta.name || !meta.namespace) continue
+    const spec = specOf(ingress)
+    const missingServices = new Set<string>()
+
+    const backend = asObject(spec.defaultBackend)
+    const defaultSvc = asObject(backend.service)
+    if (typeof defaultSvc.name === 'string') {
+      const m = missing(meta.namespace, defaultSvc.name)
+      if (m) missingServices.add(m)
+    }
+
+    const rules = Array.isArray(spec.rules) ? spec.rules : []
+    for (const rule of rules) {
+      const http = asObject(asObject(rule).http)
+      const paths = Array.isArray(http.paths) ? http.paths : []
+      for (const p of paths) {
+        const svc = asObject(asObject(asObject(p).backend).service)
+        if (typeof svc.name === 'string') {
+          const m = missing(meta.namespace, svc.name)
+          if (m) missingServices.add(m)
+        }
+      }
+    }
+
+    if (missingServices.size > 0) {
+      findings.push({
+        namespace: meta.namespace,
+        name: meta.name,
+        message: `Backend service(s) not found in namespace ${meta.namespace}: ${[...missingServices].sort().join(', ')}`,
+        ref: ref('ingresses', meta),
+      })
+    }
+  }
+  return findings
+}
+
+const CONFIGMAP_AUTO_INJECTED = 'kube-root-ca.crt'
+
+/** "namespace/name" keys of every ConfigMap/Secret referenced by any pod. */
+export function podConfigReferences(pods: unknown[]): {
+  configMaps: Set<string>
+  secrets: Set<string>
+} {
+  const configMaps = new Set<string>()
+  const secrets = new Set<string>()
+  const addRefs = (namespace: string | undefined, volume: Record<string, unknown>) => {
+    const cm = asObject(volume.configMap)
+    if (typeof cm.name === 'string' && namespace) configMaps.add(`${namespace}/${cm.name}`)
+    const sec = asObject(volume.secret)
+    if (typeof sec.secretName === 'string' && namespace)
+      secrets.add(`${namespace}/${sec.secretName}`)
+    const projected = asObject(volume.projected)
+    const sources = Array.isArray(projected.sources) ? projected.sources : []
+    for (const source of sources) {
+      const s = asObject(source)
+      const pcm = asObject(s.configMap)
+      if (typeof pcm.name === 'string' && namespace) configMaps.add(`${namespace}/${pcm.name}`)
+      const psec = asObject(s.secret)
+      if (typeof psec.name === 'string' && namespace) secrets.add(`${namespace}/${psec.name}`)
+    }
+  }
+  const addContainerRefs = (namespace: string | undefined, container: Record<string, unknown>) => {
+    const envFrom = Array.isArray(container.envFrom) ? container.envFrom : []
+    for (const e of envFrom) {
+      const eo = asObject(e)
+      const cmRef = asObject(eo.configMapRef)
+      if (typeof cmRef.name === 'string' && namespace) configMaps.add(`${namespace}/${cmRef.name}`)
+      const secRef = asObject(eo.secretRef)
+      if (typeof secRef.name === 'string' && namespace) secrets.add(`${namespace}/${secRef.name}`)
+    }
+    const env = Array.isArray(container.env) ? container.env : []
+    for (const e of env) {
+      const valueFrom = asObject(asObject(e).valueFrom)
+      const cmKey = asObject(valueFrom.configMapKeyRef)
+      if (typeof cmKey.name === 'string' && namespace) configMaps.add(`${namespace}/${cmKey.name}`)
+      const secKey = asObject(valueFrom.secretKeyRef)
+      if (typeof secKey.name === 'string' && namespace) secrets.add(`${namespace}/${secKey.name}`)
+    }
+  }
+  for (const pod of pods) {
+    const meta = metaOf(pod)
+    if (!meta.name || !meta.namespace) continue
+    const spec = specOf(pod)
+    const volumes = Array.isArray(spec.volumes) ? spec.volumes : []
+    for (const v of volumes) addRefs(meta.namespace, asObject(v))
+    const containers = [
+      ...(Array.isArray(spec.containers) ? spec.containers : []),
+      ...(Array.isArray(spec.initContainers) ? spec.initContainers : []),
+      ...(Array.isArray(spec.ephemeralContainers) ? spec.ephemeralContainers : []),
+    ]
+    for (const c of containers) addContainerRefs(meta.namespace, asObject(c))
+  }
+  return { configMaps, secrets }
+}
+
+/**
+ * ConfigMaps not referenced by any pod (volumes, envFrom, env valueFrom).
+ * The automatically injected kube-root-ca.crt is never flagged.
+ */
+export function unusedConfigMaps(configmaps: unknown[], pods: unknown[]): AnalysisFinding[] {
+  const used = podConfigReferences(pods).configMaps
+  const findings: AnalysisFinding[] = []
+  for (const cm of configmaps) {
+    const meta = metaOf(cm)
+    if (!meta.name || !meta.namespace) continue
+    if (meta.name === CONFIGMAP_AUTO_INJECTED) continue
+    if (!used.has(`${meta.namespace}/${meta.name}`)) {
+      findings.push({
+        namespace: meta.namespace,
+        name: meta.name,
+        message: 'Not referenced by any pod (volume, envFrom or env valueFrom)',
+        ref: ref('configmaps', meta),
+      })
+    }
+  }
+  return findings
+}
+
+/**
+ * Secrets not referenced by any pod. Service-account tokens and Helm release
+ * secrets are managed by the cluster/Helm, not by pods, and are skipped.
+ */
+export function unusedSecrets(secrets: unknown[], pods: unknown[]): AnalysisFinding[] {
+  const used = podConfigReferences(pods).secrets
+  const findings: AnalysisFinding[] = []
+  for (const secret of secrets) {
+    const meta = metaOf(secret)
+    if (!meta.name || !meta.namespace) continue
+    if (meta.type === 'kubernetes.io/service-account-token') continue
+    if (meta.labels.owner === 'helm') continue
+    if (!used.has(`${meta.namespace}/${meta.name}`)) {
+      findings.push({
+        namespace: meta.namespace,
+        name: meta.name,
+        message: 'Not referenced by any pod (volume, envFrom or env valueFrom)',
+        ref: ref('secrets', meta),
+      })
+    }
+  }
+  return findings
+}

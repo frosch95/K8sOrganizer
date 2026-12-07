@@ -1,0 +1,232 @@
+import { describe, expect, it } from 'vitest'
+
+import {
+  ingressesWithoutService,
+  podConfigReferences,
+  selectorMatches,
+  servicesWithoutPods,
+  unusedConfigMaps,
+  unusedSecrets,
+} from './rules'
+
+const pod = (namespace: string, name: string, labels: Record<string, string>, spec = {}) => ({
+  metadata: { namespace, name, labels },
+  spec,
+})
+
+const service = (
+  namespace: string,
+  name: string,
+  { selector, type }: { selector?: Record<string, string>; type?: string } = {},
+) => ({
+  metadata: { namespace, name },
+  spec: { ...(selector ? { selector } : {}), ...(type ? { type } : {}) },
+})
+
+describe('selectorMatches', () => {
+  it('matches only when every selector entry equals the label', () => {
+    expect(selectorMatches({ app: 'web', tier: 'fe' }, { app: 'web', tier: 'fe' })).toBe(true)
+    // Extra labels on the pod do not matter; every selector entry must match.
+    expect(selectorMatches({ app: 'web', tier: 'fe' }, { app: 'web' })).toBe(true)
+    expect(selectorMatches({ app: 'web' }, { app: 'api' })).toBe(false)
+    expect(selectorMatches({ app: 'web' }, {})).toBe(false)
+  })
+})
+
+describe('servicesWithoutPods', () => {
+  it('flags services whose selector matches no pod in the namespace', () => {
+    const findings = servicesWithoutPods(
+      [
+        service('shop', 'web', { selector: { app: 'web' } }),
+        service('shop', 'db', { selector: { app: 'db' } }),
+        service('other', 'web', { selector: { app: 'web' } }),
+      ],
+      [pod('shop', 'web-1', { app: 'web' })],
+    )
+    expect(findings.map((f) => `${f.namespace}/${f.name}`)).toEqual(['shop/db', 'other/web'])
+    expect(findings[0].ref).toEqual({
+      resourceType: 'services',
+      namespace: 'shop',
+      name: 'db',
+    })
+  })
+
+  it('ignores services without selector and ExternalName services', () => {
+    const findings = servicesWithoutPods(
+      [
+        service('shop', 'manual'),
+        service('shop', 'ext', { type: 'ExternalName' }),
+        service('shop', 'empty-sel', { selector: {} }),
+      ],
+      [],
+    )
+    expect(findings).toEqual([])
+  })
+})
+
+describe('ingressesWithoutService', () => {
+  const ingress = (namespace: string, name: string, spec: unknown) => ({
+    metadata: { namespace, name },
+    spec,
+  })
+
+  it('flags rule backends and the default backend when the service is missing', () => {
+    const findings = ingressesWithoutService(
+      [
+        ingress('shop', 'web', {
+          defaultBackend: { service: { name: 'default-svc' } },
+          rules: [
+            {
+              http: {
+                paths: [
+                  { path: '/', backend: { service: { name: 'web' } } },
+                  { path: '/api', backend: { service: { name: 'api' } } },
+                ],
+              },
+            },
+          ],
+        }),
+      ],
+      [service('shop', 'web')],
+    )
+    expect(findings).toHaveLength(1)
+    expect(findings[0].namespace).toBe('shop')
+    expect(findings[0].name).toBe('web')
+    expect(findings[0].message).toContain('api')
+    expect(findings[0].message).toContain('default-svc')
+    expect(findings[0].message).not.toContain('web')
+    expect(findings[0].ref.resourceType).toBe('ingresses')
+  })
+
+  it('does not flag ingresses whose backends all exist', () => {
+    const findings = ingressesWithoutService(
+      [
+        ingress('shop', 'ok', {
+          rules: [{ http: { paths: [{ backend: { service: { name: 'web' } } }] } }],
+        }),
+      ],
+      [service('shop', 'web')],
+    )
+    expect(findings).toEqual([])
+  })
+})
+
+describe('podConfigReferences', () => {
+  it('collects configmap and secret references from volumes, envFrom and env', () => {
+    const refs = podConfigReferences([
+      pod(
+        'shop',
+        'p1',
+        {},
+        {
+          volumes: [
+            { name: 'cfg', configMap: { name: 'app-config' } },
+            { name: 'sec', secret: { secretName: 'app-secret' } },
+            {
+              name: 'proj',
+              projected: {
+                sources: [{ configMap: { name: 'proj-cm' } }, { secret: { name: 'proj-sec' } }],
+              },
+            },
+          ],
+          containers: [
+            {
+              name: 'c',
+              envFrom: [
+                { configMapRef: { name: 'envfrom-cm' } },
+                { secretRef: { name: 'envfrom-sec' } },
+              ],
+              env: [
+                { name: 'A', valueFrom: { configMapKeyRef: { name: 'env-cm' } } },
+                { name: 'B', valueFrom: { secretKeyRef: { name: 'env-sec' } } },
+              ],
+            },
+          ],
+          initContainers: [{ name: 'init', envFrom: [{ configMapRef: { name: 'init-cm' } }] }],
+        },
+      ),
+    ])
+    expect([...refs.configMaps].sort()).toEqual([
+      'shop/app-config',
+      'shop/env-cm',
+      'shop/envfrom-cm',
+      'shop/init-cm',
+      'shop/proj-cm',
+    ])
+    expect([...refs.secrets].sort()).toEqual([
+      'shop/app-secret',
+      'shop/env-sec',
+      'shop/envfrom-sec',
+      'shop/proj-sec',
+    ])
+  })
+})
+
+describe('unusedConfigMaps', () => {
+  it('flags configmaps no pod references, skipping the injected CA bundle', () => {
+    const findings = unusedConfigMaps(
+      [
+        { metadata: { namespace: 'shop', name: 'used-cm' } },
+        { metadata: { namespace: 'shop', name: 'orphan-cm' } },
+        { metadata: { namespace: 'shop', name: 'kube-root-ca.crt' } },
+      ],
+      [
+        pod(
+          'shop',
+          'p1',
+          {},
+          {
+            volumes: [{ name: 'v', configMap: { name: 'used-cm' } }],
+          },
+        ),
+      ],
+    )
+    expect(findings.map((f) => f.name)).toEqual(['orphan-cm'])
+    expect(findings[0].ref).toEqual({
+      resourceType: 'configmaps',
+      namespace: 'shop',
+      name: 'orphan-cm',
+    })
+  })
+})
+
+describe('unusedSecrets', () => {
+  it('flags unreferenced secrets but not SA tokens or helm releases', () => {
+    const findings = unusedSecrets(
+      [
+        { metadata: { namespace: 'shop', name: 'used-sec' } },
+        { metadata: { namespace: 'shop', name: 'orphan-sec' } },
+        {
+          metadata: {
+            namespace: 'shop',
+            name: 'default-token-abc',
+            labels: {},
+          },
+          type: 'kubernetes.io/service-account-token',
+        },
+        {
+          metadata: {
+            namespace: 'shop',
+            name: 'sh.helm.release.v1.web.v1',
+            labels: { owner: 'helm' },
+          },
+          type: 'helm.sh/release.v1',
+        },
+      ],
+      [
+        pod(
+          'shop',
+          'p1',
+          {},
+          {
+            containers: [
+              { name: 'c', env: [{ valueFrom: { secretKeyRef: { name: 'used-sec' } } }] },
+            ],
+          },
+        ),
+      ],
+    )
+    expect(findings.map((f) => f.name)).toEqual(['orphan-sec'])
+    expect(findings[0].ref.resourceType).toBe('secrets')
+  })
+})
