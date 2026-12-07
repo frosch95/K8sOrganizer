@@ -57,12 +57,14 @@ export function ConfirmDialog({
   title,
   description,
   onConfirm,
+  children,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   title: string
   description: string
   onConfirm: () => void
+  children?: React.ReactNode
 }) {
   const t = useT()
   return (
@@ -70,6 +72,7 @@ export function ConfirmDialog({
       <DialogContent>
         <DialogTitle>{title}</DialogTitle>
         <DialogDescription>{description}</DialogDescription>
+        {children}
         <div className="mt-4 flex justify-end gap-2">
           <Button variant="secondary" size="sm" onClick={() => onOpenChange(false)}>
             {t('common.cancel')}

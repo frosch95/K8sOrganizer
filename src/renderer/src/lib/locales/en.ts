@@ -131,6 +131,8 @@ export const en = {
     deleteTitle: 'Delete {name}?',
     deleteDesc: 'This deletes the resource from the cluster and cannot be undone.',
     deleteConfirm: 'Delete',
+    deleteNamespaceContents: 'The namespace still contains the following objects:',
+    deleteNamespaceContentCount: '{count} objects',
     eventsEmptyTitle: 'Events',
     eventsEmptyDesc: 'Select a resource to see its events.',
   },

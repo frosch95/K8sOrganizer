@@ -54,6 +54,10 @@ export function registerK8sIpc(
 
   handle(IpcChannel.ListNamespaces, () => manager.listNamespaces())
 
+  handle(IpcChannel.ListNamespaceContents, (_e, namespace: string) =>
+    manager.countNamespaceContents(namespace),
+  )
+
   handle(IpcChannel.ListResources, (_e, query: ResourceQuery) => manager.listResources(query))
 
   handle(IpcChannel.ListCrds, () => manager.listCrdsForNavigation())
