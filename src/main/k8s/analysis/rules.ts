@@ -26,6 +26,7 @@ export interface AnalysisInput {
   jobs: unknown[]
   roles: unknown[]
   clusterroles: unknown[]
+  cronjobs: unknown[]
   /** Full TLS secrets (type kubernetes.io/tls), for certificate expiry. */
   tlsSecrets: unknown[]
   events: unknown[]
@@ -1230,6 +1231,67 @@ export function unhealthyRollouts(
           ref: ref(resourceType, meta),
         })
       }
+    }
+  }
+  return findings
+}
+
+/**
+ * Epoch milliseconds of an API timestamp. The typed client returns Date
+ * objects, persisted/raw objects carry ISO strings; both are accepted.
+ */
+function timeMs(v: unknown): number | undefined {
+  if (v instanceof Date) return Number.isNaN(v.getTime()) ? undefined : v.getTime()
+  if (typeof v === 'string' && v) {
+    const ms = Date.parse(v)
+    return Number.isNaN(ms) ? undefined : ms
+  }
+  return undefined
+}
+
+/**
+ * Jobs that failed (Failed condition, e.g. BackoffLimitExceeded) and CronJobs
+ * that are suspended or whose last scheduled run did not succeed.
+ */
+export function failedJobs(jobs: unknown[], cronjobs: unknown[]): AnalysisFinding[] {
+  const findings: AnalysisFinding[] = []
+  for (const job of jobs) {
+    const meta = metaOf(job)
+    if (!meta.name || !meta.namespace) continue
+    const failed = conditionOf(job, 'Failed')
+    if (failed?.status !== 'True') continue
+    const reason = typeof failed.reason === 'string' && failed.reason ? failed.reason : ''
+    findings.push({
+      namespace: meta.namespace,
+      name: meta.name,
+      message: `Job failed${reason ? ` (${reason})` : ''}`,
+      ref: ref('jobs', meta),
+    })
+  }
+  for (const cronjob of cronjobs) {
+    const meta = metaOf(cronjob)
+    if (!meta.name || !meta.namespace) continue
+    const status = statusOf(cronjob)
+    const problems: string[] = []
+    if (specOf(cronjob).suspend === true) problems.push('Suspended')
+    const lastSchedule = timeMs(status.lastScheduleTime)
+    const lastSuccess = timeMs(status.lastSuccessfulTime)
+    const active = Array.isArray(status.active) && status.active.length > 0
+    // The latest run is finished but did not succeed after it was scheduled.
+    if (lastSchedule !== undefined && !active && (lastSuccess ?? 0) < lastSchedule) {
+      problems.push(
+        lastSuccess === undefined
+          ? 'No successful run yet'
+          : `Last run failed; last success ${new Date(lastSuccess).toISOString()}`,
+      )
+    }
+    if (problems.length > 0) {
+      findings.push({
+        namespace: meta.namespace,
+        name: meta.name,
+        message: problems.join(', '),
+        ref: ref('cronjobs', meta),
+      })
     }
   }
   return findings

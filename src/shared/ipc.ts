@@ -294,6 +294,7 @@ export type AnalysisPluginId =
   | 'tls-cert-expiring'
   | 'warning-events'
   | 'unhealthy-rollouts'
+  | 'failed-jobs'
 
 /** Severity of an analysis: 1 = harmless, 5 = critical. */
 export type AnalysisSeverity = 1 | 2 | 3 | 4 | 5

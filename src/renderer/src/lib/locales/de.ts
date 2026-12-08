@@ -345,6 +345,10 @@ export const de: Messages = {
         title: 'Fehlerhafte Rollouts',
         desc: 'Deployments, StatefulSets und DaemonSets mit weniger bereiten Pods als gewünscht oder einem Rollout, das seine Progress-Deadline überschritten hat.',
       },
+      'failed-jobs': {
+        title: 'Fehlgeschlagene Jobs und CronJobs',
+        desc: 'Fehlgeschlagene Jobs (z. B. Backoff-Limit erreicht) sowie CronJobs, die pausiert sind oder deren letzter Lauf nicht erfolgreich war.',
+      },
     },
   },
   actions: {

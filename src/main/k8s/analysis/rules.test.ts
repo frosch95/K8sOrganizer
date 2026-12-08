@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import {
+  failedJobs,
   frequentRestarts,
   ingressesWithoutService,
   ingressWithoutTls,
@@ -919,5 +920,69 @@ describe('unhealthyRollouts', () => {
       'agent: 2/3 pods ready',
     ])
     expect(findings[3].ref).toEqual({ resourceType: 'statefulsets', namespace: 'shop', name: 'db' })
+  })
+})
+
+describe('failedJobs', () => {
+  const job = (name: string, conditions: object[]) => ({
+    metadata: { namespace: 'ops', name },
+    status: { conditions },
+  })
+  const cronjob = (name: string, spec: object, status: object) => ({
+    metadata: { namespace: 'ops', name },
+    spec,
+    status,
+  })
+
+  it('flags failed jobs with their reason', () => {
+    const findings = failedJobs(
+      [
+        job('broken', [{ type: 'Failed', status: 'True', reason: 'BackoffLimitExceeded' }]),
+        job('done', [{ type: 'Complete', status: 'True' }]),
+      ],
+      [],
+    )
+    expect(findings).toEqual([
+      {
+        namespace: 'ops',
+        name: 'broken',
+        message: 'Job failed (BackoffLimitExceeded)',
+        ref: { resourceType: 'jobs', namespace: 'ops', name: 'broken' },
+      },
+    ])
+  })
+
+  it('flags suspended cronjobs and cronjobs whose last run did not succeed', () => {
+    const findings = failedJobs(
+      [],
+      [
+        cronjob('paused', { suspend: true }, {}),
+        cronjob(
+          'healthy',
+          {},
+          { lastScheduleTime: '2026-12-01T10:00:00Z', lastSuccessfulTime: '2026-12-01T10:01:00Z' },
+        ),
+        cronjob(
+          'failing',
+          {},
+          {
+            lastScheduleTime: new Date('2026-12-02T10:00:00Z'),
+            lastSuccessfulTime: new Date('2026-12-01T10:01:00Z'),
+          },
+        ),
+        cronjob('never', {}, { lastScheduleTime: '2026-12-02T10:00:00Z' }),
+        cronjob(
+          'running',
+          {},
+          { lastScheduleTime: '2026-12-02T10:00:00Z', active: [{ name: 'running-1' }] },
+        ),
+      ],
+    )
+    expect(findings.map((f) => `${f.name}: ${f.message}`)).toEqual([
+      'paused: Suspended',
+      'failing: Last run failed; last success 2026-12-01T10:01:00.000Z',
+      'never: No successful run yet',
+    ])
+    expect(findings[0].ref?.resourceType).toBe('cronjobs')
   })
 })
