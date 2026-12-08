@@ -18,6 +18,7 @@ import {
   podsInErrorState,
   pvcNotBound,
   rbacWildcard,
+  riskyRbacBindings,
   selectorMatches,
   selectorMismatch,
   servicesWithoutPods,
@@ -1016,5 +1017,82 @@ describe('namespacesWithoutNetworkPolicy', () => {
       'partial: 1 of 2 pods not selected by any ingress NetworkPolicy',
     ])
     expect(findings[0].ref).toEqual({ resourceType: 'namespaces', name: 'open' })
+  })
+})
+
+describe('riskyRbacBindings', () => {
+  const binding = (
+    name: string,
+    roleRef: { kind: string; name: string },
+    subjects: object[],
+    namespace?: string,
+    labels: Record<string, string> = {},
+  ) => ({ metadata: { name, namespace, labels }, roleRef, subjects })
+
+  const base = {
+    roles: [
+      {
+        metadata: { namespace: 'shop', name: 'everything' },
+        rules: [{ apiGroups: [''], resources: ['*'], verbs: ['*'] }],
+      },
+    ],
+    clusterroles: [
+      { metadata: { name: 'cluster-admin' }, rules: [{ resources: ['*'], verbs: ['*'] }] },
+      { metadata: { name: 'view' }, rules: [{ resources: ['pods'], verbs: ['get'] }] },
+    ],
+    serviceaccounts: [
+      { metadata: { namespace: 'shop', name: 'deployer' } },
+      { metadata: { namespace: 'kube-system', name: 'ctrl' } },
+    ],
+  }
+
+  it('flags admin grants to non-system subjects and dangling references', () => {
+    const findings = riskyRbacBindings({
+      ...base,
+      clusterrolebindings: [
+        binding('alice-admin', { kind: 'ClusterRole', name: 'cluster-admin' }, [
+          { kind: 'User', name: 'alice' },
+        ]),
+        binding('ctrl-admin', { kind: 'ClusterRole', name: 'cluster-admin' }, [
+          { kind: 'ServiceAccount', name: 'ctrl', namespace: 'kube-system' },
+        ]),
+        binding('system:masters', { kind: 'ClusterRole', name: 'cluster-admin' }, [
+          { kind: 'Group', name: 'system:masters' },
+        ]),
+        binding(
+          'bootstrap',
+          { kind: 'ClusterRole', name: 'cluster-admin' },
+          [{ kind: 'User', name: 'bob' }],
+          undefined,
+          { 'kubernetes.io/bootstrapping': 'rbac-defaults' },
+        ),
+        binding('viewers', { kind: 'ClusterRole', name: 'view' }, [{ kind: 'Group', name: 'dev' }]),
+      ],
+      rolebindings: [
+        binding(
+          'deployer-all',
+          { kind: 'Role', name: 'everything' },
+          [{ kind: 'ServiceAccount', name: 'deployer' }],
+          'shop',
+        ),
+        binding(
+          'dangling',
+          { kind: 'Role', name: 'gone' },
+          [{ kind: 'ServiceAccount', name: 'ghost' }],
+          'shop',
+        ),
+      ],
+    })
+    expect(findings.map((f) => `${f.name}: ${f.message}`)).toEqual([
+      'alice-admin: grants full admin (cluster-admin) to User alice',
+      'deployer-all: grants full admin (everything) to ServiceAccount shop/deployer',
+      'dangling: references missing Role "gone"; subject ServiceAccount shop/ghost does not exist',
+    ])
+    expect(findings[0].ref).toEqual({ resourceType: 'clusterrolebindings', name: 'alice-admin' })
+    expect(findings[1].ref).toEqual({
+      resourceType: 'rolebindings',
+      namespace: 'shop',
+      name: 'deployer-all',
+    })
   })
 })

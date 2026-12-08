@@ -57,6 +57,9 @@ export class AnalysisRunner {
       clusterroles: () => this.cluster.listResources({ resourceType: 'clusterroles' }),
       cronjobs: () => this.cluster.listResources({ resourceType: 'cronjobs' }),
       networkpolicies: () => this.cluster.listResources({ resourceType: 'networkpolicies' }),
+      rolebindings: () => this.cluster.listResources({ resourceType: 'rolebindings' }),
+      clusterrolebindings: () =>
+        this.cluster.listResources({ resourceType: 'clusterrolebindings' }),
       tlsSecrets: () => this.cluster.listTlsSecrets(),
       events: () => this.cluster.listAllEvents(),
     }
@@ -82,6 +85,8 @@ export class AnalysisRunner {
       clusterroles: [],
       cronjobs: [],
       networkpolicies: [],
+      rolebindings: [],
+      clusterrolebindings: [],
       tlsSecrets: [],
       events: [],
     }

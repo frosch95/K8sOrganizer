@@ -69,6 +69,7 @@ const DOCS_URLS: Record<AnalysisPluginId, string> = {
     'https://kubernetes.io/docs/concepts/workloads/controllers/job/#handling-pod-and-container-failures',
   'namespaces-without-networkpolicy':
     'https://kubernetes.io/docs/concepts/services-networking/network-policies/#default-policies',
+  'risky-rbac-bindings': 'https://kubernetes.io/docs/concepts/security/rbac-good-practices/',
 }
 
 export interface AnalysisRenderContext {
@@ -144,6 +145,7 @@ const PLUGIN_ORDER: AnalysisPluginId[] = [
   'unhealthy-rollouts',
   'failed-jobs',
   'namespaces-without-networkpolicy',
+  'risky-rbac-bindings',
 ]
 
 export const ANALYSIS_DISPLAY_PLUGINS: AnalysisDisplayPlugin[] = PLUGIN_ORDER.map((id) => ({

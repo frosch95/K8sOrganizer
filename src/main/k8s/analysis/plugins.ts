@@ -17,6 +17,7 @@ import {
   podsInErrorState,
   pvcNotBound,
   rbacWildcard,
+  riskyRbacBindings,
   selectorMismatch,
   servicesWithoutPods,
   serviceTargetPortMismatch,
@@ -236,5 +237,11 @@ export const ANALYSIS_PLUGINS: AnalysisPlugin[] = [
     severity: 4,
     inputs: ['pods', 'networkpolicies'],
     analyze: ({ pods, networkpolicies }) => namespacesWithoutNetworkPolicy(pods, networkpolicies),
+  },
+  {
+    id: 'risky-rbac-bindings',
+    severity: 5,
+    inputs: ['rolebindings', 'clusterrolebindings', 'roles', 'clusterroles', 'serviceaccounts'],
+    analyze: (input) => riskyRbacBindings(input),
   },
 ]

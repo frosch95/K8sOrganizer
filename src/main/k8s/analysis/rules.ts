@@ -28,6 +28,8 @@ export interface AnalysisInput {
   clusterroles: unknown[]
   cronjobs: unknown[]
   networkpolicies: unknown[]
+  rolebindings: unknown[]
+  clusterrolebindings: unknown[]
   /** Full TLS secrets (type kubernetes.io/tls), for certificate expiry. */
   tlsSecrets: unknown[]
   events: unknown[]
@@ -1362,6 +1364,89 @@ export function namespacesWithoutNetworkPolicy(
         name: namespace,
         message,
         ref: { resourceType: 'namespaces', name: namespace },
+      })
+    }
+  }
+  return findings
+}
+
+/** Whether a Role/ClusterRole grants every verb on every resource. */
+function grantsEverything(role: unknown): boolean {
+  const rules = asObject(role).rules
+  return (
+    Array.isArray(rules) &&
+    rules.some((rule) => {
+      const r = asObject(rule)
+      const verbs = Array.isArray(r.verbs) ? r.verbs : []
+      const resources = Array.isArray(r.resources) ? r.resources : []
+      return verbs.includes('*') && resources.includes('*')
+    })
+  )
+}
+
+/**
+ * RoleBindings/ClusterRoleBindings that grant full admin rights (cluster-admin
+ * or a role with '*' verbs on '*' resources) to subjects outside the system
+ * (not system:*, not kube-system ServiceAccounts), or that reference a role or
+ * ServiceAccount that does not exist. Built-in system bindings are skipped.
+ */
+export function riskyRbacBindings(input: {
+  rolebindings: unknown[]
+  clusterrolebindings: unknown[]
+  roles: unknown[]
+  clusterroles: unknown[]
+  serviceaccounts: unknown[]
+}): AnalysisFinding[] {
+  const clusterRoles = new Map<string, unknown>()
+  for (const r of input.clusterroles) clusterRoles.set(metaOf(r).name, r)
+  const roles = new Map<string, unknown>()
+  for (const r of input.roles) roles.set(`${metaOf(r).namespace}/${metaOf(r).name}`, r)
+  const serviceAccounts = new Set(
+    input.serviceaccounts.map((sa) => `${metaOf(sa).namespace}/${metaOf(sa).name}`),
+  )
+  const findings: AnalysisFinding[] = []
+  const bindings = [
+    ...input.clusterrolebindings.map((b) => ({ resourceType: 'clusterrolebindings' as const, b })),
+    ...input.rolebindings.map((b) => ({ resourceType: 'rolebindings' as const, b })),
+  ]
+  for (const { resourceType, b } of bindings) {
+    const meta = metaOf(b)
+    if (!meta.name || meta.name.startsWith('system:')) continue
+    if (meta.labels['kubernetes.io/bootstrapping'] === 'rbac-defaults') continue
+    const roleRef = asObject(asObject(b).roleRef)
+    const roleKind = typeof roleRef.kind === 'string' ? roleRef.kind : ''
+    const roleName = typeof roleRef.name === 'string' ? roleRef.name : ''
+    const role =
+      roleKind === 'Role' ? roles.get(`${meta.namespace}/${roleName}`) : clusterRoles.get(roleName)
+    const problems: string[] = []
+    if (role === undefined) problems.push(`references missing ${roleKind || 'role'} "${roleName}"`)
+
+    const rawSubjects = asObject(b).subjects
+    const subjects = Array.isArray(rawSubjects) ? rawSubjects.map(asObject) : []
+    const external: string[] = []
+    for (const s of subjects) {
+      const kind = typeof s.kind === 'string' ? s.kind : ''
+      const name = typeof s.name === 'string' ? s.name : ''
+      if (kind === 'ServiceAccount') {
+        const ns = typeof s.namespace === 'string' && s.namespace ? s.namespace : meta.namespace
+        if (!serviceAccounts.has(`${ns}/${name}`)) {
+          problems.push(`subject ServiceAccount ${ns}/${name} does not exist`)
+        }
+        if (ns !== 'kube-system') external.push(`ServiceAccount ${ns}/${name}`)
+      } else if (!name.startsWith('system:')) {
+        external.push(`${kind} ${name}`)
+      }
+    }
+    const admin = roleName === 'cluster-admin' || (role !== undefined && grantsEverything(role))
+    if (admin && external.length > 0) {
+      problems.unshift(`grants full admin (${roleName}) to ${external.join(', ')}`)
+    }
+    if (problems.length > 0) {
+      findings.push({
+        namespace: meta.namespace,
+        name: meta.name,
+        message: problems.join('; '),
+        ref: ref(resourceType, meta),
       })
     }
   }
