@@ -63,6 +63,8 @@ const DOCS_URLS: Record<AnalysisPluginId, string> = {
   'tls-cert-expiring': 'https://kubernetes.io/docs/concepts/services-networking/ingress/#tls',
   'warning-events':
     'https://kubernetes.io/docs/tasks/debug/debug-application/debug-application-introspection/',
+  'unhealthy-rollouts':
+    'https://kubernetes.io/docs/concepts/workloads/controllers/deployment/#deployment-status',
 }
 
 export interface AnalysisRenderContext {
@@ -135,6 +137,7 @@ const PLUGIN_ORDER: AnalysisPluginId[] = [
   'rbac-wildcard',
   'tls-cert-expiring',
   'warning-events',
+  'unhealthy-rollouts',
 ]
 
 export const ANALYSIS_DISPLAY_PLUGINS: AnalysisDisplayPlugin[] = PLUGIN_ORDER.map((id) => ({

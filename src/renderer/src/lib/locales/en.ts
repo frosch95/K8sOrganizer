@@ -334,6 +334,10 @@ export const en = {
         title: 'Warning events',
         desc: 'Warning events with failure reasons (FailedScheduling, BackOff, ...) — they explain why resources are stuck.',
       },
+      'unhealthy-rollouts': {
+        title: 'Unhealthy rollouts',
+        desc: 'Deployments, StatefulSets and DaemonSets with fewer ready pods than desired, or a rollout that exceeded its progress deadline.',
+      },
     },
   },
   actions: {
