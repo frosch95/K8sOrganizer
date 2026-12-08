@@ -223,6 +223,13 @@ export const en = {
     sectionUnavailable: 'Unavailable ({count})',
     sectionWithFindings: 'With findings ({count})',
     sectionWithoutFindings: 'Without findings ({count})',
+    export: 'Export',
+    exportHtml: 'Export as HTML',
+    exportMarkdown: 'Export as Markdown',
+    exportCluster: 'Cluster',
+    exportStartedAt: 'Started',
+    exportDuration: 'Duration',
+    exportTotal: 'Total findings',
     docsLink: 'Documentation',
     severity: {
       1: '1 - Harmless',
