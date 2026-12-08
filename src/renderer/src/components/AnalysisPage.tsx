@@ -7,9 +7,20 @@ import type {
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
-import { ChevronDown, ChevronRight, ExternalLink, History, Inbox, Play, Trash2 } from 'lucide-react'
+import {
+  ChevronDown,
+  ChevronRight,
+  Download,
+  ExternalLink,
+  History,
+  Inbox,
+  Play,
+  Trash2,
+} from 'lucide-react'
 
 import { useEffect, useState } from 'react'
+
+import { downloadAnalysisRun, formatDuration } from '../lib/analysis-export'
 
 import { displayPluginFor } from '../lib/analysis-plugins'
 
@@ -29,17 +40,18 @@ import { Button } from './ui/button'
 
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog'
 
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from './ui/dropdown-menu'
+
 import { EmptyState } from './ui/empty-state'
 
 import { ErrorMessage } from './ui/error-message'
 
 import { LoadingState } from './ui/loading'
-
-/** Short duration format for a run ("340 ms", "2.1 s"). */
-export function formatDuration(ms: number): string {
-  if (ms < 1000) return `${Math.round(ms)} ms`
-  return `${(ms / 1000).toFixed(1)} s`
-}
 
 /** Badge color per severity: 5 critical (red) down to 1 harmless (green). */
 const SEVERITY_VARIANT: Record<AnalysisSeverity, 'ok' | 'warn' | 'error' | 'info' | 'neutral'> = {
@@ -241,10 +253,27 @@ export function AnalysisPage() {
     <div className="flex h-full flex-col">
       <div className="flex items-center gap-2 border-b border-line px-4 py-2">
         <h2 className="text-sm font-semibold text-ink">{t('analysis.title')}</h2>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="secondary" size="sm" className="ml-auto gap-1.5" disabled={!run}>
+              <Download className="h-3.5 w-3.5" />
+              {t('analysis.export')}
+              <ChevronDown className="h-3.5 w-3.5 text-ink-2" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuItem onSelect={() => run && downloadAnalysisRun(run, 'html', t)}>
+              {t('analysis.exportHtml')}
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => run && downloadAnalysisRun(run, 'markdown', t)}>
+              {t('analysis.exportMarkdown')}
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
         <Button
           variant="primary"
           size="sm"
-          className="ml-auto gap-1.5"
+          className="gap-1.5"
           disabled={runMutation.isPending}
           onClick={() => runMutation.mutate()}
         >

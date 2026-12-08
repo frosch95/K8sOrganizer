@@ -304,7 +304,7 @@ export function ResourceTable() {
     enabled: bulkDeleteOpen && isNamespaceView && bulkNamespaces.length > 0,
   })
 
-  const bulk = useBulkOperation<K8sObject>(rowKey, async () => {
+  const bulk = useBulkOperation<K8sObject>(viewKey, rowKey, async () => {
     await queryClient.invalidateQueries({ queryKey: ['resources'] })
     await queryClient.invalidateQueries({ queryKey: ['resource'] })
   })

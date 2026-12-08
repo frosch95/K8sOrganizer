@@ -1,27 +1,41 @@
 import { describe, expect, it } from 'vitest'
 
 import {
+  cordonedNodes,
+  failedJobs,
   frequentRestarts,
+  hpaProblems,
+  ingressConflicts,
   ingressesWithoutService,
   ingressWithoutTls,
   insecurePodSpec,
   jobsWithoutTtl,
   labelSelectorCovers,
   latestImageTag,
+  loadBalancersWithoutAddress,
   missingHealthProbes,
   missingPdb,
   missingResourceLimits,
+  namespacesWithoutNetworkPolicy,
+  nodeOvercommit,
   nodesNotReady,
+  parseQuantity,
   podConfigReferences,
   podsInErrorState,
+  podsStuckTerminating,
+  podsWithoutController,
   pvcNotBound,
   rbacWildcard,
+  releasedPersistentVolumes,
+  resourceQuotasNearLimit,
+  riskyRbacBindings,
   selectorMatches,
   selectorMismatch,
   servicesWithoutPods,
   serviceTargetPortMismatch,
   singleReplica,
   tlsCertsExpiring,
+  unhealthyRollouts,
   unusedConfigMaps,
   unusedPvcs,
   unusedSecrets,
@@ -54,6 +68,8 @@ describe('selectorMatches', () => {
 })
 
 describe('servicesWithoutPods', () => {
+  const readyStatus = { conditions: [{ type: 'Ready', status: 'True' }] }
+
   it('flags services whose selector matches no pod in the namespace', () => {
     const findings = servicesWithoutPods(
       [
@@ -61,7 +77,7 @@ describe('servicesWithoutPods', () => {
         service('shop', 'db', { selector: { app: 'db' } }),
         service('other', 'web', { selector: { app: 'web' } }),
       ],
-      [pod('shop', 'web-1', { app: 'web' })],
+      [{ ...pod('shop', 'web-1', { app: 'web' }), status: readyStatus }],
     )
     expect(findings.map((f) => `${f.namespace}/${f.name}`)).toEqual(['shop/db', 'other/web'])
     expect(findings[0].ref).toEqual({
@@ -69,6 +85,27 @@ describe('servicesWithoutPods', () => {
       namespace: 'shop',
       name: 'db',
     })
+  })
+
+  it('flags services whose matching pods are all not ready', () => {
+    const findings = servicesWithoutPods(
+      [
+        service('shop', 'web', { selector: { app: 'web' } }),
+        service('shop', 'api', { selector: { app: 'api' } }),
+      ],
+      [
+        pod('shop', 'web-1', { app: 'web' }),
+        {
+          ...pod('shop', 'web-2', { app: 'web' }),
+          status: { conditions: [{ type: 'Ready', status: 'False' }] },
+        },
+        pod('shop', 'api-1', { app: 'api' }),
+        { ...pod('shop', 'api-2', { app: 'api' }), status: readyStatus },
+      ],
+    )
+    expect(findings.map((f) => `${f.name}: ${f.message}`)).toEqual([
+      'web: Selector matches 2 pods, none ready — no ready endpoints',
+    ])
   })
 
   it('ignores services without selector and ExternalName services', () => {
@@ -234,6 +271,38 @@ describe('podsInErrorState', () => {
     expect(findings[1].message).toBe('Pending')
     expect(findings[2].message).toBe('Container waiting: CrashLoopBackOff')
     expect(findings[0].ref).toEqual({ resourceType: 'pods', namespace: 'shop', name: 'p1' })
+  })
+})
+
+describe('podsInErrorState pending threshold', () => {
+  const now = Date.parse('2026-12-08T12:00:00Z')
+  const pending = (name: string, creationTimestamp: unknown, status: object = {}) => ({
+    metadata: { namespace: 'shop', name, creationTimestamp },
+    status: { phase: 'Pending', ...status },
+  })
+
+  it('skips freshly pending pods but flags stale, unschedulable and broken ones', () => {
+    const findings = podsInErrorState(
+      [
+        pending('starting', '2026-12-08T11:58:00Z'),
+        pending('stale', new Date('2026-12-08T11:50:00Z')),
+        pending('unschedulable', '2026-12-08T11:59:00Z', {
+          conditions: [{ type: 'PodScheduled', status: 'False', reason: 'Unschedulable' }],
+        }),
+        pending('bad-image', '2026-12-08T11:59:00Z', {
+          containerStatuses: [{ name: 'c', state: { waiting: { reason: 'ImagePullBackOff' } } }],
+        }),
+        pending('creating', '2026-12-08T11:59:00Z', {
+          containerStatuses: [{ name: 'c', state: { waiting: { reason: 'ContainerCreating' } } }],
+        }),
+      ],
+      now,
+    )
+    expect(findings.map((f) => `${f.name}: ${f.message}`)).toEqual([
+      'stale: Pending',
+      'unschedulable: Pending (Unschedulable)',
+      'bad-image: Pending (ImagePullBackOff)',
+    ])
   })
 })
 
@@ -652,8 +721,13 @@ describe('insecurePodSpec', () => {
       {
         metadata: { namespace: 'shop', name: 'good', labels: {} },
         spec: {
-          securityContext: { runAsNonRoot: true },
-          containers: [{ name: 'c', securityContext: { runAsNonRoot: true } }],
+          securityContext: { runAsNonRoot: true, seccompProfile: { type: 'RuntimeDefault' } },
+          containers: [
+            {
+              name: 'c',
+              securityContext: { runAsNonRoot: true, capabilities: { drop: ['ALL'] } },
+            },
+          ],
         },
       },
     ])
@@ -663,6 +737,41 @@ describe('insecurePodSpec', () => {
     expect(findings[0].message).toContain('SYS_ADMIN')
     expect(findings[0].message).not.toContain('CHOWN')
     expect(findings[0].message).toContain('runAsNonRoot not enforced')
+  })
+
+  it('requires a seccomp profile and dropping all capabilities', () => {
+    const hardened = { runAsNonRoot: true, capabilities: { drop: ['ALL'] } }
+    const findings = insecurePodSpec([
+      {
+        metadata: { namespace: 'shop', name: 'no-seccomp' },
+        spec: { containers: [{ name: 'c', securityContext: hardened }] },
+      },
+      {
+        metadata: { namespace: 'shop', name: 'container-seccomp' },
+        spec: {
+          containers: [
+            {
+              name: 'c',
+              securityContext: { ...hardened, seccompProfile: { type: 'Localhost' } },
+            },
+          ],
+        },
+      },
+      {
+        metadata: { namespace: 'shop', name: 'caps' },
+        spec: {
+          securityContext: { runAsNonRoot: true, seccompProfile: { type: 'RuntimeDefault' } },
+          containers: [
+            { name: 'app', securityContext: { capabilities: { drop: ['NET_RAW'] } } },
+            { name: 'side', securityContext: hardened },
+          ],
+        },
+      },
+    ])
+    expect(findings.map((f) => `${f.name}: ${f.message}`)).toEqual([
+      'no-seccomp: no seccompProfile (RuntimeDefault)',
+      'caps: capabilities not dropped (drop: [ALL]): app',
+    ])
   })
 })
 
@@ -867,5 +976,510 @@ describe('unusedSecrets', () => {
     )
     expect(findings.map((f) => f.name)).toEqual(['orphan-sec'])
     expect(findings[0].ref?.resourceType).toBe('secrets')
+  })
+})
+
+describe('unhealthyRollouts', () => {
+  const workload = (name: string, spec: object, status: object) => ({
+    metadata: { namespace: 'shop', name },
+    spec,
+    status,
+  })
+
+  it('flags workloads with fewer ready pods than desired and stuck rollouts', () => {
+    const findings = unhealthyRollouts([
+      {
+        resourceType: 'deployments',
+        items: [
+          workload('ok', { replicas: 2 }, { readyReplicas: 2 }),
+          workload('degraded', { replicas: 3 }, { readyReplicas: 1 }),
+          workload('default-replicas', {}, {}),
+          workload('scaled-down', { replicas: 0 }, {}),
+          workload(
+            'stuck',
+            { replicas: 1 },
+            {
+              readyReplicas: 1,
+              conditions: [
+                { type: 'Progressing', status: 'False', reason: 'ProgressDeadlineExceeded' },
+              ],
+            },
+          ),
+        ],
+      },
+      {
+        resourceType: 'statefulsets',
+        items: [workload('db', { replicas: 2 }, { readyReplicas: 0 })],
+      },
+      {
+        resourceType: 'daemonsets',
+        items: [
+          workload('agent', {}, { desiredNumberScheduled: 3, numberReady: 2 }),
+          workload('fine', {}, { desiredNumberScheduled: 3, numberReady: 3 }),
+        ],
+      },
+    ])
+    expect(findings.map((f) => `${f.name}: ${f.message}`)).toEqual([
+      'degraded: 1/3 replicas ready',
+      'default-replicas: 0/1 replicas ready',
+      'stuck: rollout exceeded its progress deadline',
+      'db: 0/2 replicas ready',
+      'agent: 2/3 pods ready',
+    ])
+    expect(findings[3].ref).toEqual({ resourceType: 'statefulsets', namespace: 'shop', name: 'db' })
+  })
+})
+
+describe('failedJobs', () => {
+  const job = (name: string, conditions: object[]) => ({
+    metadata: { namespace: 'ops', name },
+    status: { conditions },
+  })
+  const cronjob = (name: string, spec: object, status: object) => ({
+    metadata: { namespace: 'ops', name },
+    spec,
+    status,
+  })
+
+  it('flags failed jobs with their reason', () => {
+    const findings = failedJobs(
+      [
+        job('broken', [{ type: 'Failed', status: 'True', reason: 'BackoffLimitExceeded' }]),
+        job('done', [{ type: 'Complete', status: 'True' }]),
+      ],
+      [],
+    )
+    expect(findings).toEqual([
+      {
+        namespace: 'ops',
+        name: 'broken',
+        message: 'Job failed (BackoffLimitExceeded)',
+        ref: { resourceType: 'jobs', namespace: 'ops', name: 'broken' },
+      },
+    ])
+  })
+
+  it('flags suspended cronjobs and cronjobs whose last run did not succeed', () => {
+    const findings = failedJobs(
+      [],
+      [
+        cronjob('paused', { suspend: true }, {}),
+        cronjob(
+          'healthy',
+          {},
+          { lastScheduleTime: '2026-12-01T10:00:00Z', lastSuccessfulTime: '2026-12-01T10:01:00Z' },
+        ),
+        cronjob(
+          'failing',
+          {},
+          {
+            lastScheduleTime: new Date('2026-12-02T10:00:00Z'),
+            lastSuccessfulTime: new Date('2026-12-01T10:01:00Z'),
+          },
+        ),
+        cronjob('never', {}, { lastScheduleTime: '2026-12-02T10:00:00Z' }),
+        cronjob(
+          'running',
+          {},
+          { lastScheduleTime: '2026-12-02T10:00:00Z', active: [{ name: 'running-1' }] },
+        ),
+      ],
+    )
+    expect(findings.map((f) => `${f.name}: ${f.message}`)).toEqual([
+      'paused: Suspended',
+      'failing: Last run failed; last success 2026-12-01T10:01:00.000Z',
+      'never: No successful run yet',
+    ])
+    expect(findings[0].ref?.resourceType).toBe('cronjobs')
+  })
+})
+
+describe('namespacesWithoutNetworkPolicy', () => {
+  const policy = (namespace: string, podSelector: object, policyTypes?: string[]) => ({
+    metadata: { namespace, name: 'np' },
+    spec: { podSelector, ...(policyTypes ? { policyTypes } : {}) },
+  })
+
+  it('flags namespaces without policies and pods not covered by an ingress policy', () => {
+    const findings = namespacesWithoutNetworkPolicy(
+      [
+        pod('open', 'a', { app: 'a' }),
+        pod('partial', 'web', { app: 'web' }),
+        pod('partial', 'db', { app: 'db' }),
+        pod('locked', 'x', { app: 'x' }),
+        pod('kube-system', 'dns', { app: 'dns' }),
+        pod('hostnet', 'agent', {}, { hostNetwork: true }),
+        { ...pod('done', 'job-1', {}), status: { phase: 'Succeeded' } },
+      ],
+      [
+        policy('partial', { matchLabels: { app: 'web' } }),
+        policy('partial', { matchLabels: { app: 'db' } }, ['Egress']),
+        policy('locked', {}),
+      ],
+    )
+    expect(findings.map((f) => `${f.name}: ${f.message}`)).toEqual([
+      'open: No NetworkPolicy — 1 pod accepts traffic from anywhere',
+      'partial: 1 of 2 pods not selected by any ingress NetworkPolicy',
+    ])
+    expect(findings[0].ref).toEqual({ resourceType: 'namespaces', name: 'open' })
+  })
+})
+
+describe('riskyRbacBindings', () => {
+  const binding = (
+    name: string,
+    roleRef: { kind: string; name: string },
+    subjects: object[],
+    namespace?: string,
+    labels: Record<string, string> = {},
+  ) => ({ metadata: { name, namespace, labels }, roleRef, subjects })
+
+  const base = {
+    roles: [
+      {
+        metadata: { namespace: 'shop', name: 'everything' },
+        rules: [{ apiGroups: [''], resources: ['*'], verbs: ['*'] }],
+      },
+    ],
+    clusterroles: [
+      { metadata: { name: 'cluster-admin' }, rules: [{ resources: ['*'], verbs: ['*'] }] },
+      { metadata: { name: 'view' }, rules: [{ resources: ['pods'], verbs: ['get'] }] },
+    ],
+    serviceaccounts: [
+      { metadata: { namespace: 'shop', name: 'deployer' } },
+      { metadata: { namespace: 'kube-system', name: 'ctrl' } },
+    ],
+  }
+
+  it('flags admin grants to non-system subjects and dangling references', () => {
+    const findings = riskyRbacBindings({
+      ...base,
+      clusterrolebindings: [
+        binding('alice-admin', { kind: 'ClusterRole', name: 'cluster-admin' }, [
+          { kind: 'User', name: 'alice' },
+        ]),
+        binding('ctrl-admin', { kind: 'ClusterRole', name: 'cluster-admin' }, [
+          { kind: 'ServiceAccount', name: 'ctrl', namespace: 'kube-system' },
+        ]),
+        binding('system:masters', { kind: 'ClusterRole', name: 'cluster-admin' }, [
+          { kind: 'Group', name: 'system:masters' },
+        ]),
+        binding(
+          'bootstrap',
+          { kind: 'ClusterRole', name: 'cluster-admin' },
+          [{ kind: 'User', name: 'bob' }],
+          undefined,
+          { 'kubernetes.io/bootstrapping': 'rbac-defaults' },
+        ),
+        binding('viewers', { kind: 'ClusterRole', name: 'view' }, [{ kind: 'Group', name: 'dev' }]),
+      ],
+      rolebindings: [
+        binding(
+          'deployer-all',
+          { kind: 'Role', name: 'everything' },
+          [{ kind: 'ServiceAccount', name: 'deployer' }],
+          'shop',
+        ),
+        binding(
+          'dangling',
+          { kind: 'Role', name: 'gone' },
+          [{ kind: 'ServiceAccount', name: 'ghost' }],
+          'shop',
+        ),
+      ],
+    })
+    expect(findings.map((f) => `${f.name}: ${f.message}`)).toEqual([
+      'alice-admin: grants full admin (cluster-admin) to User alice',
+      'deployer-all: grants full admin (everything) to ServiceAccount shop/deployer',
+      'dangling: references missing Role "gone"; subject ServiceAccount shop/ghost does not exist',
+    ])
+    expect(findings[0].ref).toEqual({ resourceType: 'clusterrolebindings', name: 'alice-admin' })
+    expect(findings[1].ref).toEqual({
+      resourceType: 'rolebindings',
+      namespace: 'shop',
+      name: 'deployer-all',
+    })
+  })
+})
+
+describe('loadBalancersWithoutAddress', () => {
+  it('flags LoadBalancer services without ingress address only', () => {
+    const lb = (name: string, ingress?: object[]) => ({
+      metadata: { namespace: 'shop', name },
+      spec: { type: 'LoadBalancer' },
+      status: { loadBalancer: ingress ? { ingress } : {} },
+    })
+    const findings = loadBalancersWithoutAddress([
+      lb('pending'),
+      lb('empty', []),
+      lb('ip', [{ ip: '1.2.3.4' }]),
+      lb('host', [{ hostname: 'lb.example.com' }]),
+      service('shop', 'internal', { type: 'ClusterIP' }),
+    ])
+    expect(findings.map((f) => f.name)).toEqual(['pending', 'empty'])
+    expect(findings[0].ref).toEqual({
+      resourceType: 'services',
+      namespace: 'shop',
+      name: 'pending',
+    })
+  })
+})
+
+describe('hpaProblems', () => {
+  const hpa = (name: string, spec: object, status: object = {}) => ({
+    metadata: { namespace: 'shop', name },
+    spec: { maxReplicas: 5, ...spec },
+    status,
+  })
+  const deployment = (name: string, containers: object[]) => ({
+    metadata: { namespace: 'shop', name },
+    spec: { template: { spec: { containers } } },
+  })
+  const cpuMetric = [
+    {
+      type: 'Resource',
+      resource: { name: 'cpu', target: { type: 'Utilization', averageUtilization: 80 } },
+    },
+  ]
+  const targets = {
+    deployments: [
+      deployment('web', [{ name: 'app', resources: { requests: { cpu: '100m' } } }]),
+      deployment('api', [
+        { name: 'app' },
+        { name: 'sidecar', resources: { requests: { cpu: '10m' } } },
+      ]),
+    ],
+    statefulsets: [],
+    replicasets: [],
+  }
+
+  it('flags missing targets, inactive scaling, maxed out HPAs and missing requests', () => {
+    const findings = hpaProblems(
+      [
+        hpa(
+          'healthy',
+          { scaleTargetRef: { kind: 'Deployment', name: 'web' }, metrics: cpuMetric },
+          { currentReplicas: 2 },
+        ),
+        hpa('orphan', { scaleTargetRef: { kind: 'Deployment', name: 'gone' } }),
+        hpa(
+          'no-metrics',
+          { scaleTargetRef: { kind: 'Deployment', name: 'web' } },
+          {
+            conditions: [
+              { type: 'ScalingActive', status: 'False', reason: 'FailedGetResourceMetric' },
+            ],
+          },
+        ),
+        hpa(
+          'maxed',
+          { scaleTargetRef: { kind: 'Deployment', name: 'web' } },
+          { currentReplicas: 5 },
+        ),
+        hpa('no-request', {
+          scaleTargetRef: { kind: 'Deployment', name: 'api' },
+          metrics: cpuMetric,
+        }),
+        hpa('custom-kind', { scaleTargetRef: { kind: 'Rollout', name: 'x' } }),
+      ],
+      targets,
+    )
+    expect(findings.map((f) => `${f.name}: ${f.message}`)).toEqual([
+      'orphan: target Deployment "gone" not found',
+      'no-metrics: scaling inactive (FailedGetResourceMetric)',
+      'maxed: at maxReplicas (5)',
+      'no-request: cpu utilization target but no cpu request: app',
+    ])
+    expect(findings[0].ref).toEqual({
+      resourceType: 'horizontalpodautoscalers',
+      namespace: 'shop',
+      name: 'orphan',
+    })
+  })
+})
+
+describe('parseQuantity', () => {
+  it('parses decimal, binary and milli quantities', () => {
+    expect(parseQuantity('500m')).toBe(0.5)
+    expect(parseQuantity('2')).toBe(2)
+    expect(parseQuantity('1.5')).toBe(1.5)
+    expect(parseQuantity('128Mi')).toBe(128 * 2 ** 20)
+    expect(parseQuantity('2G')).toBe(2e9)
+    expect(parseQuantity('1e3')).toBe(1000)
+    expect(parseQuantity(4)).toBe(4)
+    expect(parseQuantity('abc')).toBeUndefined()
+    expect(parseQuantity('5Xi')).toBeUndefined()
+    expect(parseQuantity(undefined)).toBeUndefined()
+  })
+})
+
+describe('resourceQuotasNearLimit', () => {
+  it('flags resources at or above 90% of their hard limit', () => {
+    const findings = resourceQuotasNearLimit([
+      {
+        metadata: { namespace: 'shop', name: 'compute' },
+        status: {
+          hard: { pods: '10', 'requests.memory': '4Gi', 'limits.cpu': '4' },
+          used: { pods: '9', 'requests.memory': '1Gi', 'limits.cpu': '4000m' },
+        },
+      },
+      {
+        metadata: { namespace: 'shop', name: 'relaxed' },
+        status: { hard: { pods: '10' }, used: { pods: '2' } },
+      },
+    ])
+    expect(findings).toEqual([
+      {
+        namespace: 'shop',
+        name: 'compute',
+        message: 'Nearly exhausted: pods 9/10 (90%), limits.cpu 4000m/4 (100%)',
+        ref: { resourceType: 'resourcequotas', namespace: 'shop', name: 'compute' },
+      },
+    ])
+  })
+})
+
+describe('cordonedNodes', () => {
+  it('flags unschedulable nodes only', () => {
+    const findings = cordonedNodes([
+      { metadata: { name: 'n1' }, spec: { unschedulable: true } },
+      { metadata: { name: 'n2' }, spec: {} },
+    ])
+    expect(findings.map((f) => f.name)).toEqual(['n1'])
+    expect(findings[0].ref).toEqual({ resourceType: 'nodes', name: 'n1' })
+  })
+})
+
+describe('podsStuckTerminating', () => {
+  const now = Date.parse('2026-12-08T12:00:00Z')
+  const terminating = (name: string, deletionTimestamp: unknown, finalizers?: string[]) => ({
+    metadata: { namespace: 'shop', name, deletionTimestamp, ...(finalizers ? { finalizers } : {}) },
+  })
+
+  it('flags pods terminating for more than ten minutes', () => {
+    const findings = podsStuckTerminating(
+      [
+        terminating('stuck', '2026-12-08T11:00:00Z', ['example.com/protect']),
+        terminating('stuck-date', new Date('2026-12-08T11:45:00Z')),
+        terminating('fresh', '2026-12-08T11:55:00Z'),
+        pod('shop', 'running', {}),
+      ],
+      now,
+    )
+    expect(findings.map((f) => `${f.name}: ${f.message}`)).toEqual([
+      'stuck: Terminating for 60 min (finalizers: example.com/protect)',
+      'stuck-date: Terminating for 15 min',
+    ])
+  })
+})
+
+describe('releasedPersistentVolumes', () => {
+  it('flags Released and Failed volumes', () => {
+    const pv = (name: string, phase: string, spec: object = {}) => ({
+      metadata: { name },
+      spec,
+      status: { phase },
+    })
+    const findings = releasedPersistentVolumes([
+      pv('old', 'Released', {
+        claimRef: { namespace: 'shop', name: 'data' },
+        persistentVolumeReclaimPolicy: 'Retain',
+      }),
+      pv('broken', 'Failed'),
+      pv('bound', 'Bound'),
+      pv('free', 'Available'),
+    ])
+    expect(findings.map((f) => `${f.name}: ${f.message}`)).toEqual([
+      'old: Phase Released, former claim shop/data, reclaim policy Retain',
+      'broken: Phase Failed',
+    ])
+    expect(findings[0].ref).toEqual({ resourceType: 'persistentvolumes', name: 'old' })
+  })
+})
+
+describe('podsWithoutController', () => {
+  it('flags active pods without owner, skipping mirror, system and finished pods', () => {
+    const findings = podsWithoutController([
+      pod('shop', 'naked', {}),
+      {
+        metadata: { namespace: 'shop', name: 'owned', ownerReferences: [{ kind: 'ReplicaSet' }] },
+      },
+      {
+        metadata: {
+          namespace: 'shop',
+          name: 'static',
+          annotations: { 'kubernetes.io/config.mirror': 'abc' },
+        },
+      },
+      pod('kube-system', 'etcd', {}),
+      { ...pod('shop', 'done', {}), status: { phase: 'Succeeded' } },
+    ])
+    expect(findings.map((f) => f.name)).toEqual(['naked'])
+  })
+})
+
+describe('ingressConflicts', () => {
+  const ingress = (
+    namespace: string,
+    name: string,
+    routes: [string | undefined, string | undefined][],
+    ingressClassName?: string,
+  ) => ({
+    metadata: { namespace, name },
+    spec: {
+      ...(ingressClassName ? { ingressClassName } : {}),
+      rules: routes.map(([host, path]) => ({ host, http: { paths: [{ path }] } })),
+    },
+  })
+
+  it('flags ingresses of the same class sharing host and path', () => {
+    const findings = ingressConflicts([
+      ingress('shop', 'a', [
+        ['shop.example.com', '/api'],
+        ['shop.example.com', '/'],
+      ]),
+      ingress('web', 'b', [['shop.example.com', '/api']]),
+      ingress('web', 'c', [['shop.example.com', '/api']], 'internal'),
+      ingress('web', 'd', [['other.example.com', '/api']]),
+      ingress('web', 'e', [[undefined, undefined]]),
+      ingress('web', 'f', [[undefined, '/']]),
+    ])
+    expect(findings.map((f) => `${f.namespace}/${f.name}: ${f.message}`)).toEqual([
+      'shop/a: shop.example.com/api also defined in web/b',
+      'web/b: shop.example.com/api also defined in shop/a',
+      'web/e: */ also defined in web/f',
+      'web/f: */ also defined in web/e',
+    ])
+  })
+})
+
+describe('nodeOvercommit', () => {
+  const node = (name: string, cpu: string, memory: string) => ({
+    metadata: { name },
+    status: { allocatable: { cpu, memory } },
+  })
+  const scheduled = (nodeName: string, cpu: string, memory: string, phase = 'Running') => ({
+    metadata: { namespace: 'shop', name: `p-${nodeName}` },
+    spec: { nodeName, containers: [{ name: 'c', resources: { limits: { cpu, memory } } }] },
+    status: { phase },
+  })
+
+  it('flags nodes whose summed limits exceed the overcommit ratios', () => {
+    const findings = nodeOvercommit(
+      [node('busy', '2', '4Gi'), node('calm', '4', '8Gi')],
+      [
+        scheduled('busy', '3', '4Gi'),
+        scheduled('busy', '1500m', '3Gi'),
+        scheduled('busy', '8', '8Gi', 'Succeeded'),
+        scheduled('calm', '1', '1Gi'),
+      ],
+    )
+    expect(findings).toEqual([
+      {
+        name: 'busy',
+        message: 'CPU limits 4.5 of 2.0 cores (225%), memory limits 7.0Gi of 4.0Gi (175%)',
+        ref: { resourceType: 'nodes', name: 'busy' },
+      },
+    ])
   })
 })

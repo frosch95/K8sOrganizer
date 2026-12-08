@@ -63,6 +63,28 @@ const DOCS_URLS: Record<AnalysisPluginId, string> = {
   'tls-cert-expiring': 'https://kubernetes.io/docs/concepts/services-networking/ingress/#tls',
   'warning-events':
     'https://kubernetes.io/docs/tasks/debug/debug-application/debug-application-introspection/',
+  'unhealthy-rollouts':
+    'https://kubernetes.io/docs/concepts/workloads/controllers/deployment/#deployment-status',
+  'failed-jobs':
+    'https://kubernetes.io/docs/concepts/workloads/controllers/job/#handling-pod-and-container-failures',
+  'namespaces-without-networkpolicy':
+    'https://kubernetes.io/docs/concepts/services-networking/network-policies/#default-policies',
+  'risky-rbac-bindings': 'https://kubernetes.io/docs/concepts/security/rbac-good-practices/',
+  'loadbalancer-without-address':
+    'https://kubernetes.io/docs/concepts/services-networking/service/#loadbalancer',
+  'hpa-problems': 'https://kubernetes.io/docs/tasks/run-application/horizontal-pod-autoscale/',
+  'resourcequota-near-limit': 'https://kubernetes.io/docs/concepts/policy/resource-quotas/',
+  'cordoned-nodes':
+    'https://kubernetes.io/docs/concepts/architecture/nodes/#manual-node-administration',
+  'pods-stuck-terminating':
+    'https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/#pod-termination',
+  'released-pvs': 'https://kubernetes.io/docs/concepts/storage/persistent-volumes/#reclaiming',
+  'pods-without-controller':
+    'https://kubernetes.io/docs/concepts/configuration/overview/#naked-pods-vs-replicasets-deployments-and-jobs',
+  'ingress-conflicts':
+    'https://kubernetes.io/docs/concepts/services-networking/ingress/#ingress-rules',
+  'node-overcommit':
+    'https://kubernetes.io/docs/concepts/scheduling-eviction/node-pressure-eviction/',
 }
 
 export interface AnalysisRenderContext {
@@ -135,6 +157,19 @@ const PLUGIN_ORDER: AnalysisPluginId[] = [
   'rbac-wildcard',
   'tls-cert-expiring',
   'warning-events',
+  'unhealthy-rollouts',
+  'failed-jobs',
+  'namespaces-without-networkpolicy',
+  'risky-rbac-bindings',
+  'loadbalancer-without-address',
+  'hpa-problems',
+  'resourcequota-near-limit',
+  'cordoned-nodes',
+  'pods-stuck-terminating',
+  'released-pvs',
+  'pods-without-controller',
+  'ingress-conflicts',
+  'node-overcommit',
 ]
 
 export const ANALYSIS_DISPLAY_PLUGINS: AnalysisDisplayPlugin[] = PLUGIN_ORDER.map((id) => ({

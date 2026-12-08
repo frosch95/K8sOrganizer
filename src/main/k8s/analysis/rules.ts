@@ -26,6 +26,12 @@ export interface AnalysisInput {
   jobs: unknown[]
   roles: unknown[]
   clusterroles: unknown[]
+  cronjobs: unknown[]
+  networkpolicies: unknown[]
+  rolebindings: unknown[]
+  clusterrolebindings: unknown[]
+  horizontalpodautoscalers: unknown[]
+  resourcequotas: unknown[]
   /** Full TLS secrets (type kubernetes.io/tls), for certificate expiry. */
   tlsSecrets: unknown[]
   events: unknown[]
@@ -476,9 +482,14 @@ const DANGEROUS_CAPABILITIES = new Set([
   'SETGID',
 ])
 
+/** Seccomp profile types accepted by the Pod Security "restricted" level. */
+const RESTRICTED_SECCOMP_TYPES = new Set(['RuntimeDefault', 'Localhost'])
+
 /**
  * Pods with security-relevant spec problems: privileged containers, host
- * network/PID/IPC, runAsNonRoot not enforced, dangerous added capabilities.
+ * network/PID/IPC, runAsNonRoot not enforced, dangerous added capabilities,
+ * plus the Pod Security "restricted" requirements of a seccomp profile
+ * (RuntimeDefault/Localhost) and dropping all capabilities.
  * One finding per pod, listing the issues.
  */
 export function insecurePodSpec(pods: unknown[]): AnalysisFinding[] {
@@ -495,12 +506,20 @@ export function insecurePodSpec(pods: unknown[]): AnalysisFinding[] {
     const podNonRoot = podSec.runAsNonRoot === true
     const containers = allContainersOf(pod)
     let allNonRoot = containers.length > 0
+    const podSeccomp = RESTRICTED_SECCOMP_TYPES.has(String(asObject(podSec.seccompProfile).type))
+    let allSeccomp = containers.length > 0
+    const capsNotDropped: string[] = []
     for (const c of containers) {
       const name = typeof c.name === 'string' ? c.name : 'container'
       const sec = asObject(c.securityContext)
       if (sec.privileged === true) issues.push(`${name}: privileged`)
       if (sec.allowPrivilegeEscalation === true) issues.push(`${name}: allowPrivilegeEscalation`)
       if (sec.runAsNonRoot !== true) allNonRoot = false
+      if (!RESTRICTED_SECCOMP_TYPES.has(String(asObject(sec.seccompProfile).type))) {
+        allSeccomp = false
+      }
+      const drop = asObject(sec.capabilities).drop
+      if (!Array.isArray(drop) || !drop.includes('ALL')) capsNotDropped.push(name)
       const caps = asObject(asObject(sec.capabilities).add)
       const added = Array.isArray(caps) ? caps : []
       const dangerous = added.filter(
@@ -509,6 +528,10 @@ export function insecurePodSpec(pods: unknown[]): AnalysisFinding[] {
       if (dangerous.length > 0) issues.push(`${name}: capabilities ${dangerous.join(',')}`)
     }
     if (!podNonRoot && !allNonRoot) issues.push('runAsNonRoot not enforced')
+    if (!podSeccomp && !allSeccomp) issues.push('no seccompProfile (RuntimeDefault)')
+    if (capsNotDropped.length > 0) {
+      issues.push(`capabilities not dropped (drop: [ALL]): ${capsNotDropped.join(', ')}`)
+    }
     if (issues.length > 0) {
       findings.push({
         namespace: meta.namespace,
@@ -900,11 +923,16 @@ export function frequentRestarts(pods: unknown[]): AnalysisFinding[] {
   return findings
 }
 
+/** Pending pods younger than this are considered to be starting normally. */
+const PENDING_GRACE_MS = 5 * 60 * 1000
+
 /**
- * Pods in a broken state: phase Failed or Pending, or a container stuck in a
- * known error waiting reason (CrashLoopBackOff, ImagePullBackOff, ...).
+ * Pods in a broken state: phase Failed, a container stuck in a known error
+ * waiting reason (CrashLoopBackOff, ImagePullBackOff, ...), or Pending while
+ * unschedulable or for longer than five minutes. Pods that just started and
+ * are still pending (e.g. during a rollout) are not flagged.
  */
-export function podsInErrorState(pods: unknown[]): AnalysisFinding[] {
+export function podsInErrorState(pods: unknown[], now = Date.now()): AnalysisFinding[] {
   const findings: AnalysisFinding[] = []
   for (const pod of pods) {
     const meta = metaOf(pod)
@@ -921,10 +949,17 @@ export function podsInErrorState(pods: unknown[]): AnalysisFinding[] {
         ref: ref('pods', meta),
       })
     } else if (phase === 'Pending') {
+      const scheduled = conditionOf(pod, 'PodScheduled')
+      const unschedulable = scheduled?.status === 'False' && scheduled.reason === 'Unschedulable'
+      const created = timeMs(asObject(asObject(pod).metadata).creationTimestamp)
+      const stale = created === undefined || now - created >= PENDING_GRACE_MS
+      const broken = waiting !== undefined && POD_ERROR_WAITING_REASONS.has(waiting)
+      if (!unschedulable && !stale && !broken) continue
+      const reason = unschedulable ? 'Unschedulable' : waiting
       findings.push({
         namespace: meta.namespace,
         name: meta.name,
-        message: waiting ? `Pending (${waiting})` : 'Pending',
+        message: reason ? `Pending (${reason})` : 'Pending',
         ref: ref('pods', meta),
       })
     } else if (waiting && POD_ERROR_WAITING_REASONS.has(waiting)) {
@@ -940,16 +975,17 @@ export function podsInErrorState(pods: unknown[]): AnalysisFinding[] {
 }
 
 /**
- * Services whose selector matches no pod in the same namespace. Services
- * without a selector (manual Endpoints, ExternalName) are not flagged.
+ * Services whose selector matches no pod in the same namespace, or whose
+ * matching pods are all not ready (the Service has no ready endpoints).
+ * Services without a selector (manual Endpoints, ExternalName) are not flagged.
  */
 export function servicesWithoutPods(services: unknown[], pods: unknown[]): AnalysisFinding[] {
-  const podsByNamespace = new Map<string, { labels: Record<string, string> }[]>()
+  const podsByNamespace = new Map<string, { labels: Record<string, string>; ready: boolean }[]>()
   for (const pod of pods) {
     const meta = metaOf(pod)
     if (!meta.name || !meta.namespace) continue
     const list = podsByNamespace.get(meta.namespace) ?? []
-    list.push({ labels: meta.labels })
+    list.push({ labels: meta.labels, ready: conditionOf(pod, 'Ready')?.status === 'True' })
     podsByNamespace.set(meta.namespace, list)
   }
   const findings: AnalysisFinding[] = []
@@ -960,14 +996,22 @@ export function servicesWithoutPods(services: unknown[], pods: unknown[]): Analy
     if (meta.type === 'ExternalName') continue
     const selector = spec.selector
     if (!selector || typeof selector !== 'object' || Object.keys(selector).length === 0) continue
-    const candidates = podsByNamespace.get(meta.namespace) ?? []
-    if (!candidates.some((p) => selectorMatches(p.labels, selector))) {
+    const matching = (podsByNamespace.get(meta.namespace) ?? []).filter((p) =>
+      selectorMatches(p.labels, selector),
+    )
+    let message: string | undefined
+    if (matching.length === 0) {
+      message = `Selector matches no pod: ${Object.entries(selector as Record<string, string>)
+        .map(([k, v]) => `${k}=${v}`)
+        .join(', ')}`
+    } else if (!matching.some((p) => p.ready)) {
+      message = `Selector matches ${matching.length} ${matching.length === 1 ? 'pod' : 'pods'}, none ready — no ready endpoints`
+    }
+    if (message) {
       findings.push({
         namespace: meta.namespace,
         name: meta.name,
-        message: `Selector matches no pod: ${Object.entries(selector as Record<string, string>)
-          .map(([k, v]) => `${k}=${v}`)
-          .join(', ')}`,
+        message,
         ref: ref('services', meta),
       })
     }
@@ -1169,6 +1213,651 @@ export function unusedSecrets(
           'Not referenced by a pod, ServiceAccount, or Ingress (including image pull references)',
         ref: ref('secrets', meta),
       })
+    }
+  }
+  return findings
+}
+
+/** Status conditions of an object as plain records. */
+function conditionsOf(v: unknown): Record<string, unknown>[] {
+  const raw = statusOf(v).conditions
+  return Array.isArray(raw) ? raw.map(asObject) : []
+}
+
+/** The condition of the given type, if present. */
+function conditionOf(v: unknown, type: string): Record<string, unknown> | undefined {
+  return conditionsOf(v).find((c) => c.type === type)
+}
+
+const numberOr = (v: unknown, fallback: number): number =>
+  typeof v === 'number' && Number.isFinite(v) ? v : fallback
+
+/**
+ * Deployments, StatefulSets and DaemonSets that are not fully available:
+ * fewer ready pods than desired, or a Deployment whose rollout exceeded its
+ * progress deadline. Workloads scaled to zero are skipped.
+ */
+export function unhealthyRollouts(
+  workloads: (Pick<WorkloadList, 'items'> & {
+    resourceType: 'deployments' | 'statefulsets' | 'daemonsets'
+  })[],
+): AnalysisFinding[] {
+  const findings: AnalysisFinding[] = []
+  for (const { resourceType, items } of workloads) {
+    for (const workload of items) {
+      const meta = metaOf(workload)
+      if (!meta.name || !meta.namespace) continue
+      const status = statusOf(workload)
+      const problems: string[] = []
+      if (resourceType === 'daemonsets') {
+        const desired = numberOr(status.desiredNumberScheduled, 0)
+        const ready = numberOr(status.numberReady, 0)
+        if (desired > 0 && ready < desired) problems.push(`${ready}/${desired} pods ready`)
+        const misscheduled = numberOr(status.numberMisscheduled, 0)
+        if (misscheduled > 0) problems.push(`${misscheduled} pods misscheduled`)
+      } else {
+        const desired = numberOr(specOf(workload).replicas, 1)
+        const ready = numberOr(status.readyReplicas, 0)
+        if (desired > 0 && ready < desired) problems.push(`${ready}/${desired} replicas ready`)
+      }
+      if (resourceType === 'deployments') {
+        const progressing = conditionOf(workload, 'Progressing')
+        if (progressing?.status === 'False' && progressing.reason === 'ProgressDeadlineExceeded') {
+          problems.push('rollout exceeded its progress deadline')
+        }
+      }
+      if (problems.length > 0) {
+        findings.push({
+          namespace: meta.namespace,
+          name: meta.name,
+          message: problems.join(', '),
+          ref: ref(resourceType, meta),
+        })
+      }
+    }
+  }
+  return findings
+}
+
+/**
+ * Epoch milliseconds of an API timestamp. The typed client returns Date
+ * objects, persisted/raw objects carry ISO strings; both are accepted.
+ */
+function timeMs(v: unknown): number | undefined {
+  if (v instanceof Date) return Number.isNaN(v.getTime()) ? undefined : v.getTime()
+  if (typeof v === 'string' && v) {
+    const ms = Date.parse(v)
+    return Number.isNaN(ms) ? undefined : ms
+  }
+  return undefined
+}
+
+/**
+ * Jobs that failed (Failed condition, e.g. BackoffLimitExceeded) and CronJobs
+ * that are suspended or whose last scheduled run did not succeed.
+ */
+export function failedJobs(jobs: unknown[], cronjobs: unknown[]): AnalysisFinding[] {
+  const findings: AnalysisFinding[] = []
+  for (const job of jobs) {
+    const meta = metaOf(job)
+    if (!meta.name || !meta.namespace) continue
+    const failed = conditionOf(job, 'Failed')
+    if (failed?.status !== 'True') continue
+    const reason = typeof failed.reason === 'string' && failed.reason ? failed.reason : ''
+    findings.push({
+      namespace: meta.namespace,
+      name: meta.name,
+      message: `Job failed${reason ? ` (${reason})` : ''}`,
+      ref: ref('jobs', meta),
+    })
+  }
+  for (const cronjob of cronjobs) {
+    const meta = metaOf(cronjob)
+    if (!meta.name || !meta.namespace) continue
+    const status = statusOf(cronjob)
+    const problems: string[] = []
+    if (specOf(cronjob).suspend === true) problems.push('Suspended')
+    const lastSchedule = timeMs(status.lastScheduleTime)
+    const lastSuccess = timeMs(status.lastSuccessfulTime)
+    const active = Array.isArray(status.active) && status.active.length > 0
+    // The latest run is finished but did not succeed after it was scheduled.
+    if (lastSchedule !== undefined && !active && (lastSuccess ?? 0) < lastSchedule) {
+      problems.push(
+        lastSuccess === undefined
+          ? 'No successful run yet'
+          : `Last run failed; last success ${new Date(lastSuccess).toISOString()}`,
+      )
+    }
+    if (problems.length > 0) {
+      findings.push({
+        namespace: meta.namespace,
+        name: meta.name,
+        message: problems.join(', '),
+        ref: ref('cronjobs', meta),
+      })
+    }
+  }
+  return findings
+}
+
+/** Control-plane namespaces that are managed by the cluster itself. */
+const SYSTEM_NAMESPACES = new Set(['kube-system', 'kube-public', 'kube-node-lease'])
+
+/** Pods that are still running or about to run (not Succeeded/Failed). */
+function isActivePod(pod: unknown): boolean {
+  const phase = statusOf(pod).phase
+  return phase !== 'Succeeded' && phase !== 'Failed'
+}
+
+/** Whether a NetworkPolicy restricts ingress (policyTypes defaults to Ingress). */
+function restrictsIngress(policy: unknown): boolean {
+  const types = specOf(policy).policyTypes
+  return !Array.isArray(types) || types.length === 0 || types.includes('Ingress')
+}
+
+/**
+ * Namespaces (outside the control plane) whose pods accept traffic from
+ * anywhere: no NetworkPolicy at all, or pods not selected by any ingress
+ * policy. Host-network pods are skipped; NetworkPolicies don't apply to them.
+ */
+export function namespacesWithoutNetworkPolicy(
+  pods: unknown[],
+  networkpolicies: unknown[],
+): AnalysisFinding[] {
+  const podsByNamespace = new Map<string, Record<string, string>[]>()
+  for (const pod of pods) {
+    const meta = metaOf(pod)
+    if (!meta.name || !meta.namespace || SYSTEM_NAMESPACES.has(meta.namespace)) continue
+    if (!isActivePod(pod) || specOf(pod).hostNetwork === true) continue
+    const list = podsByNamespace.get(meta.namespace) ?? []
+    list.push(meta.labels)
+    podsByNamespace.set(meta.namespace, list)
+  }
+  const policiesByNamespace = new Map<string, unknown[]>()
+  for (const policy of networkpolicies) {
+    const meta = metaOf(policy)
+    if (!meta.namespace) continue
+    const list = policiesByNamespace.get(meta.namespace) ?? []
+    list.push(policy)
+    policiesByNamespace.set(meta.namespace, list)
+  }
+  const findings: AnalysisFinding[] = []
+  for (const [namespace, podLabels] of [...podsByNamespace].sort(([a], [b]) =>
+    a.localeCompare(b),
+  )) {
+    const policies = policiesByNamespace.get(namespace) ?? []
+    let message: string | undefined
+    if (policies.length === 0) {
+      const n = podLabels.length
+      message = `No NetworkPolicy — ${n} ${n === 1 ? 'pod accepts' : 'pods accept'} traffic from anywhere`
+    } else {
+      const selectors = policies.filter(restrictsIngress).map((p) => specOf(p).podSelector)
+      const uncovered = podLabels.filter(
+        (labels) => !selectors.some((sel) => labelSelectorCovers(sel, labels)),
+      ).length
+      if (uncovered > 0) {
+        message = `${uncovered} of ${podLabels.length} pods not selected by any ingress NetworkPolicy`
+      }
+    }
+    if (message) {
+      findings.push({
+        name: namespace,
+        message,
+        ref: { resourceType: 'namespaces', name: namespace },
+      })
+    }
+  }
+  return findings
+}
+
+/** Whether a Role/ClusterRole grants every verb on every resource. */
+function grantsEverything(role: unknown): boolean {
+  const rules = asObject(role).rules
+  return (
+    Array.isArray(rules) &&
+    rules.some((rule) => {
+      const r = asObject(rule)
+      const verbs = Array.isArray(r.verbs) ? r.verbs : []
+      const resources = Array.isArray(r.resources) ? r.resources : []
+      return verbs.includes('*') && resources.includes('*')
+    })
+  )
+}
+
+/**
+ * RoleBindings/ClusterRoleBindings that grant full admin rights (cluster-admin
+ * or a role with '*' verbs on '*' resources) to subjects outside the system
+ * (not system:*, not kube-system ServiceAccounts), or that reference a role or
+ * ServiceAccount that does not exist. Built-in system bindings are skipped.
+ */
+export function riskyRbacBindings(input: {
+  rolebindings: unknown[]
+  clusterrolebindings: unknown[]
+  roles: unknown[]
+  clusterroles: unknown[]
+  serviceaccounts: unknown[]
+}): AnalysisFinding[] {
+  const clusterRoles = new Map<string, unknown>()
+  for (const r of input.clusterroles) clusterRoles.set(metaOf(r).name, r)
+  const roles = new Map<string, unknown>()
+  for (const r of input.roles) roles.set(`${metaOf(r).namespace}/${metaOf(r).name}`, r)
+  const serviceAccounts = new Set(
+    input.serviceaccounts.map((sa) => `${metaOf(sa).namespace}/${metaOf(sa).name}`),
+  )
+  const findings: AnalysisFinding[] = []
+  const bindings = [
+    ...input.clusterrolebindings.map((b) => ({ resourceType: 'clusterrolebindings' as const, b })),
+    ...input.rolebindings.map((b) => ({ resourceType: 'rolebindings' as const, b })),
+  ]
+  for (const { resourceType, b } of bindings) {
+    const meta = metaOf(b)
+    if (!meta.name || meta.name.startsWith('system:')) continue
+    if (meta.labels['kubernetes.io/bootstrapping'] === 'rbac-defaults') continue
+    const roleRef = asObject(asObject(b).roleRef)
+    const roleKind = typeof roleRef.kind === 'string' ? roleRef.kind : ''
+    const roleName = typeof roleRef.name === 'string' ? roleRef.name : ''
+    const role =
+      roleKind === 'Role' ? roles.get(`${meta.namespace}/${roleName}`) : clusterRoles.get(roleName)
+    const problems: string[] = []
+    if (role === undefined) problems.push(`references missing ${roleKind || 'role'} "${roleName}"`)
+
+    const rawSubjects = asObject(b).subjects
+    const subjects = Array.isArray(rawSubjects) ? rawSubjects.map(asObject) : []
+    const external: string[] = []
+    for (const s of subjects) {
+      const kind = typeof s.kind === 'string' ? s.kind : ''
+      const name = typeof s.name === 'string' ? s.name : ''
+      if (kind === 'ServiceAccount') {
+        const ns = typeof s.namespace === 'string' && s.namespace ? s.namespace : meta.namespace
+        if (!serviceAccounts.has(`${ns}/${name}`)) {
+          problems.push(`subject ServiceAccount ${ns}/${name} does not exist`)
+        }
+        if (ns !== 'kube-system') external.push(`ServiceAccount ${ns}/${name}`)
+      } else if (!name.startsWith('system:')) {
+        external.push(`${kind} ${name}`)
+      }
+    }
+    const admin = roleName === 'cluster-admin' || (role !== undefined && grantsEverything(role))
+    if (admin && external.length > 0) {
+      problems.unshift(`grants full admin (${roleName}) to ${external.join(', ')}`)
+    }
+    if (problems.length > 0) {
+      findings.push({
+        namespace: meta.namespace,
+        name: meta.name,
+        message: problems.join('; '),
+        ref: ref(resourceType, meta),
+      })
+    }
+  }
+  return findings
+}
+
+/**
+ * Services of type LoadBalancer that have no external IP or hostname yet —
+ * the cloud/load-balancer controller did not (or cannot) provision them.
+ */
+export function loadBalancersWithoutAddress(services: unknown[]): AnalysisFinding[] {
+  const findings: AnalysisFinding[] = []
+  for (const service of services) {
+    const meta = metaOf(service)
+    if (!meta.name || !meta.namespace) continue
+    if (specOf(service).type !== 'LoadBalancer') continue
+    const ingress = asObject(statusOf(service).loadBalancer).ingress
+    const entries = Array.isArray(ingress) ? ingress.map(asObject) : []
+    if (!entries.some((e) => e.ip || e.hostname)) {
+      findings.push({
+        namespace: meta.namespace,
+        name: meta.name,
+        message: 'No external IP or hostname assigned (load balancer pending)',
+        ref: ref('services', meta),
+      })
+    }
+  }
+  return findings
+}
+
+const HPA_TARGET_KINDS: Record<string, 'deployments' | 'statefulsets' | 'replicasets'> = {
+  Deployment: 'deployments',
+  StatefulSet: 'statefulsets',
+  ReplicaSet: 'replicasets',
+}
+
+/**
+ * HorizontalPodAutoscalers that cannot do their job: the scale target does
+ * not exist, scaling is inactive (e.g. metrics unavailable) or impossible,
+ * the HPA is pinned at maxReplicas, or a utilization target refers to a
+ * resource that some target containers don't request.
+ */
+export function hpaProblems(
+  hpas: unknown[],
+  targets: Record<'deployments' | 'statefulsets' | 'replicasets', unknown[]>,
+): AnalysisFinding[] {
+  const index = new Map<string, unknown>()
+  for (const [resourceType, items] of Object.entries(targets)) {
+    for (const item of items) {
+      const meta = metaOf(item)
+      index.set(`${resourceType}/${meta.namespace}/${meta.name}`, item)
+    }
+  }
+  const findings: AnalysisFinding[] = []
+  for (const hpa of hpas) {
+    const meta = metaOf(hpa)
+    if (!meta.name || !meta.namespace) continue
+    const spec = specOf(hpa)
+    const problems: string[] = []
+    const targetRef = asObject(spec.scaleTargetRef)
+    const kind = typeof targetRef.kind === 'string' ? targetRef.kind : ''
+    const targetName = typeof targetRef.name === 'string' ? targetRef.name : ''
+    const targetType = HPA_TARGET_KINDS[kind]
+    const target = targetType
+      ? index.get(`${targetType}/${meta.namespace}/${targetName}`)
+      : undefined
+    if (targetType && target === undefined)
+      problems.push(`target ${kind} "${targetName}" not found`)
+
+    for (const type of ['AbleToScale', 'ScalingActive']) {
+      const c = conditionOf(hpa, type)
+      if (c?.status === 'False') {
+        const reason = typeof c.reason === 'string' && c.reason ? ` (${c.reason})` : ''
+        problems.push(`${type === 'AbleToScale' ? 'unable to scale' : 'scaling inactive'}${reason}`)
+      }
+    }
+    const max = numberOr(spec.maxReplicas, 0)
+    const current = numberOr(statusOf(hpa).currentReplicas, 0)
+    if (max > 0 && current >= max) problems.push(`at maxReplicas (${max})`)
+
+    if (target !== undefined) {
+      const podSpec = specOf(templateOf(target))
+      const containers = Array.isArray(podSpec.containers) ? podSpec.containers.map(asObject) : []
+      const metrics = Array.isArray(spec.metrics) ? spec.metrics.map(asObject) : []
+      for (const m of metrics) {
+        const resource = asObject(m.resource)
+        const name = typeof resource.name === 'string' ? resource.name : ''
+        if (m.type !== 'Resource' || asObject(resource.target).type !== 'Utilization') continue
+        const missing = containers
+          .filter((c) => !asObject(asObject(c.resources).requests)[name])
+          .map((c) => (typeof c.name === 'string' ? c.name : 'container'))
+        if (missing.length > 0) {
+          problems.push(`${name} utilization target but no ${name} request: ${missing.join(', ')}`)
+        }
+      }
+    }
+    if (problems.length > 0) {
+      findings.push({
+        namespace: meta.namespace,
+        name: meta.name,
+        message: problems.join('; '),
+        ref: ref('horizontalpodautoscalers', meta),
+      })
+    }
+  }
+  return findings
+}
+
+const QUANTITY_SUFFIXES: Record<string, number> = {
+  n: 1e-9,
+  u: 1e-6,
+  m: 1e-3,
+  '': 1,
+  k: 1e3,
+  M: 1e6,
+  G: 1e9,
+  T: 1e12,
+  P: 1e15,
+  E: 1e18,
+  Ki: 2 ** 10,
+  Mi: 2 ** 20,
+  Gi: 2 ** 30,
+  Ti: 2 ** 40,
+  Pi: 2 ** 50,
+  Ei: 2 ** 60,
+}
+
+/**
+ * Parses a Kubernetes resource quantity ("500m", "1.5", "128Mi", "2G",
+ * "1e3") into a plain number. Returns undefined for anything unparsable.
+ */
+export function parseQuantity(value: unknown): number | undefined {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : undefined
+  if (typeof value !== 'string') return undefined
+  const match = /^([+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)([a-zA-Z]*)$/.exec(value.trim())
+  if (!match) return undefined
+  const factor = QUANTITY_SUFFIXES[match[2]]
+  if (factor === undefined) return undefined
+  return Number(match[1]) * factor
+}
+
+/** Quota usage (used/hard) from which a resource counts as nearly exhausted. */
+const QUOTA_USAGE_THRESHOLD = 0.9
+
+/**
+ * ResourceQuotas where at least one resource is at 90% or more of its hard
+ * limit — new pods, PVCs or objects in the namespace will soon be rejected.
+ */
+export function resourceQuotasNearLimit(resourcequotas: unknown[]): AnalysisFinding[] {
+  const findings: AnalysisFinding[] = []
+  for (const quota of resourcequotas) {
+    const meta = metaOf(quota)
+    if (!meta.name || !meta.namespace) continue
+    const status = statusOf(quota)
+    const hard = asObject(status.hard)
+    const used = asObject(status.used)
+    const exhausted: string[] = []
+    for (const [resource, hardValue] of Object.entries(hard)) {
+      const limit = parseQuantity(hardValue)
+      const usage = parseQuantity(used[resource])
+      if (limit === undefined || usage === undefined || limit <= 0) continue
+      if (usage / limit >= QUOTA_USAGE_THRESHOLD) {
+        exhausted.push(
+          `${resource} ${String(used[resource])}/${String(hardValue)} (${Math.round((usage / limit) * 100)}%)`,
+        )
+      }
+    }
+    if (exhausted.length > 0) {
+      findings.push({
+        namespace: meta.namespace,
+        name: meta.name,
+        message: `Nearly exhausted: ${exhausted.join(', ')}`,
+        ref: ref('resourcequotas', meta),
+      })
+    }
+  }
+  return findings
+}
+
+/**
+ * Nodes marked unschedulable (cordoned), e.g. left over after maintenance —
+ * no new pods are placed on them.
+ */
+export function cordonedNodes(nodes: unknown[]): AnalysisFinding[] {
+  const findings: AnalysisFinding[] = []
+  for (const node of nodes) {
+    const meta = metaOf(node)
+    if (!meta.name || specOf(node).unschedulable !== true) continue
+    findings.push({
+      name: meta.name,
+      message: 'Node is cordoned (unschedulable) — no new pods are scheduled on it',
+      ref: ref('nodes', meta),
+    })
+  }
+  return findings
+}
+
+/** Pods terminating longer than this are considered stuck. */
+const TERMINATING_GRACE_MS = 10 * 60 * 1000
+
+/**
+ * Pods that have been terminating for more than ten minutes (deletion
+ * timestamp set) — usually blocked by a finalizer or an unreachable node.
+ */
+export function podsStuckTerminating(pods: unknown[], now = Date.now()): AnalysisFinding[] {
+  const findings: AnalysisFinding[] = []
+  for (const pod of pods) {
+    const meta = metaOf(pod)
+    if (!meta.name || !meta.namespace) continue
+    const deletedAt = timeMs(asObject(asObject(pod).metadata).deletionTimestamp)
+    if (deletedAt === undefined || now - deletedAt < TERMINATING_GRACE_MS) continue
+    const minutes = Math.floor((now - deletedAt) / 60000)
+    const finalizers = asObject(asObject(pod).metadata).finalizers
+    const blockers = Array.isArray(finalizers) && finalizers.length > 0
+    findings.push({
+      namespace: meta.namespace,
+      name: meta.name,
+      message: `Terminating for ${minutes} min${blockers ? ` (finalizers: ${finalizers.join(', ')})` : ''}`,
+      ref: ref('pods', meta),
+    })
+  }
+  return findings
+}
+
+/**
+ * PersistentVolumes in phase Released (their claim was deleted, the volume and
+ * its data are retained) or Failed (automatic reclamation failed). Both keep
+ * storage allocated until an admin cleans them up.
+ */
+export function releasedPersistentVolumes(persistentvolumes: unknown[]): AnalysisFinding[] {
+  const findings: AnalysisFinding[] = []
+  for (const pv of persistentvolumes) {
+    const meta = metaOf(pv)
+    if (!meta.name) continue
+    const phase = statusOf(pv).phase
+    if (phase !== 'Released' && phase !== 'Failed') continue
+    const claim = asObject(specOf(pv).claimRef)
+    const claimName =
+      typeof claim.name === 'string' ? `${String(claim.namespace ?? '')}/${claim.name}` : ''
+    const policy = specOf(pv).persistentVolumeReclaimPolicy
+    findings.push({
+      name: meta.name,
+      message: `Phase ${phase}${claimName ? `, former claim ${claimName}` : ''}${
+        typeof policy === 'string' ? `, reclaim policy ${policy}` : ''
+      }`,
+      ref: ref('persistentvolumes', meta),
+    })
+  }
+  return findings
+}
+
+/**
+ * Active pods without ownerReferences ("naked" pods): nothing recreates them
+ * when they are deleted, evicted or their node fails. Static/mirror pods
+ * (kubernetes.io/config.mirror) and control-plane namespaces are skipped.
+ */
+export function podsWithoutController(pods: unknown[]): AnalysisFinding[] {
+  const findings: AnalysisFinding[] = []
+  for (const pod of pods) {
+    const meta = metaOf(pod)
+    if (!meta.name || !meta.namespace || SYSTEM_NAMESPACES.has(meta.namespace)) continue
+    if (!isActivePod(pod) || meta.annotations['kubernetes.io/config.mirror']) continue
+    const owners = asObject(asObject(pod).metadata).ownerReferences
+    if (Array.isArray(owners) && owners.length > 0) continue
+    findings.push({
+      namespace: meta.namespace,
+      name: meta.name,
+      message: 'No owning controller — the pod is not recreated if it is deleted or its node fails',
+      ref: ref('pods', meta),
+    })
+  }
+  return findings
+}
+
+/**
+ * Ingresses of the same ingress class that define the same host and path —
+ * which backend receives the traffic depends on the controller. One finding
+ * per involved Ingress, naming the routes and the other Ingresses.
+ */
+export function ingressConflicts(ingresses: unknown[]): AnalysisFinding[] {
+  const owners = new Map<string, Set<string>>()
+  for (const ingress of ingresses) {
+    const meta = metaOf(ingress)
+    if (!meta.name || !meta.namespace) continue
+    const spec = specOf(ingress)
+    const ingressClass =
+      typeof spec.ingressClassName === 'string'
+        ? spec.ingressClassName
+        : (meta.annotations['kubernetes.io/ingress.class'] ?? '')
+    const rules = Array.isArray(spec.rules) ? spec.rules.map(asObject) : []
+    for (const rule of rules) {
+      const host = typeof rule.host === 'string' && rule.host ? rule.host : '*'
+      const rawPaths = asObject(rule.http).paths
+      const paths = Array.isArray(rawPaths) ? rawPaths.map(asObject) : []
+      for (const p of paths) {
+        const path = typeof p.path === 'string' && p.path ? p.path : '/'
+        const key = `${ingressClass}\u0000${host}${path}`
+        const set = owners.get(key) ?? new Set<string>()
+        set.add(`${meta.namespace}/${meta.name}`)
+        owners.set(key, set)
+      }
+    }
+  }
+  const conflicts = new Map<string, { routes: string[]; others: Set<string> }>()
+  for (const [key, set] of owners) {
+    if (set.size < 2) continue
+    const route = key.split('\u0000')[1]
+    for (const id of set) {
+      const entry = conflicts.get(id) ?? { routes: [], others: new Set<string>() }
+      entry.routes.push(route)
+      for (const other of set) if (other !== id) entry.others.add(other)
+      conflicts.set(id, entry)
+    }
+  }
+  const findings: AnalysisFinding[] = []
+  for (const [id, { routes, others }] of [...conflicts].sort(([a], [b]) => a.localeCompare(b))) {
+    const [namespace, name] = id.split('/')
+    findings.push({
+      namespace,
+      name,
+      message: `${routes.join(', ')} also defined in ${[...others].join(', ')}`,
+      ref: { resourceType: 'ingresses', namespace, name },
+    })
+  }
+  return findings
+}
+
+/** Limit-to-allocatable ratios above which a node counts as overcommitted. */
+const OVERCOMMIT_RATIO = { cpu: 2, memory: 1.5 } as const
+
+/**
+ * Nodes where the summed container limits of their active pods far exceed
+ * the allocatable capacity (CPU > 200%, memory > 150%). Under load such
+ * nodes throttle CPU and OOM-kill or evict pods.
+ */
+export function nodeOvercommit(nodes: unknown[], pods: unknown[]): AnalysisFinding[] {
+  const limits = new Map<string, { cpu: number; memory: number }>()
+  for (const pod of pods) {
+    const nodeName = specOf(pod).nodeName
+    if (typeof nodeName !== 'string' || !nodeName || !isActivePod(pod)) continue
+    const sum = limits.get(nodeName) ?? { cpu: 0, memory: 0 }
+    const containers = specOf(pod).containers
+    for (const c of Array.isArray(containers) ? containers.map(asObject) : []) {
+      const lim = asObject(asObject(c.resources).limits)
+      sum.cpu += parseQuantity(lim.cpu) ?? 0
+      sum.memory += parseQuantity(lim.memory) ?? 0
+    }
+    limits.set(nodeName, sum)
+  }
+  const findings: AnalysisFinding[] = []
+  for (const node of nodes) {
+    const meta = metaOf(node)
+    const sum = limits.get(meta.name)
+    if (!meta.name || !sum) continue
+    const allocatable = asObject(statusOf(node).allocatable)
+    const problems: string[] = []
+    const cpu = parseQuantity(allocatable.cpu)
+    if (cpu && sum.cpu / cpu > OVERCOMMIT_RATIO.cpu) {
+      problems.push(
+        `CPU limits ${sum.cpu.toFixed(1)} of ${cpu.toFixed(1)} cores (${Math.round((sum.cpu / cpu) * 100)}%)`,
+      )
+    }
+    const memory = parseQuantity(allocatable.memory)
+    if (memory && sum.memory / memory > OVERCOMMIT_RATIO.memory) {
+      const gi = (n: number) => `${(n / 2 ** 30).toFixed(1)}Gi`
+      problems.push(
+        `memory limits ${gi(sum.memory)} of ${gi(memory)} (${Math.round((sum.memory / memory) * 100)}%)`,
+      )
+    }
+    if (problems.length > 0) {
+      findings.push({ name: meta.name, message: problems.join(', '), ref: ref('nodes', meta) })
     }
   }
   return findings

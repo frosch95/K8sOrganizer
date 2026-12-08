@@ -293,6 +293,19 @@ export type AnalysisPluginId =
   | 'rbac-wildcard'
   | 'tls-cert-expiring'
   | 'warning-events'
+  | 'unhealthy-rollouts'
+  | 'failed-jobs'
+  | 'namespaces-without-networkpolicy'
+  | 'risky-rbac-bindings'
+  | 'loadbalancer-without-address'
+  | 'hpa-problems'
+  | 'resourcequota-near-limit'
+  | 'cordoned-nodes'
+  | 'pods-stuck-terminating'
+  | 'released-pvs'
+  | 'pods-without-controller'
+  | 'ingress-conflicts'
+  | 'node-overcommit'
 
 /** Severity of an analysis: 1 = harmless, 5 = critical. */
 export type AnalysisSeverity = 1 | 2 | 3 | 4 | 5
