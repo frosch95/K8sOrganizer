@@ -389,6 +389,10 @@ export const de: Messages = {
         title: 'Kollidierende Ingress-Routen',
         desc: 'Ingresses derselben Klasse, die denselben Host und Pfad definieren — welches Backend den Traffic erhält, hängt vom Controller ab.',
       },
+      'node-overcommit': {
+        title: 'Überbuchte Nodes',
+        desc: 'Nodes, bei denen die summierten Container-Limits ihrer Pods die allokierbare Kapazität deutlich übersteigen (CPU > 200 %, Speicher > 150 %) — unter Last drosseln sie die CPU und beenden (OOM) oder verdrängen Pods.',
+      },
     },
   },
   actions: {

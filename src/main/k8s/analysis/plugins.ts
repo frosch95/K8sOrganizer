@@ -17,6 +17,7 @@ import {
   missingPdb,
   missingResourceLimits,
   namespacesWithoutNetworkPolicy,
+  nodeOvercommit,
   nodesNotReady,
   podsInErrorState,
   podsStuckTerminating,
@@ -300,5 +301,11 @@ export const ANALYSIS_PLUGINS: AnalysisPlugin[] = [
     severity: 3,
     inputs: ['ingresses'],
     analyze: ({ ingresses }) => ingressConflicts(ingresses),
+  },
+  {
+    id: 'node-overcommit',
+    severity: 3,
+    inputs: ['nodes', 'pods'],
+    analyze: ({ nodes, pods }) => nodeOvercommit(nodes, pods),
   },
 ]

@@ -17,6 +17,7 @@ import {
   missingPdb,
   missingResourceLimits,
   namespacesWithoutNetworkPolicy,
+  nodeOvercommit,
   nodesNotReady,
   parseQuantity,
   podConfigReferences,
@@ -1353,6 +1354,37 @@ describe('ingressConflicts', () => {
       'web/b: shop.example.com/api also defined in shop/a',
       'web/e: */ also defined in web/f',
       'web/f: */ also defined in web/e',
+    ])
+  })
+})
+
+describe('nodeOvercommit', () => {
+  const node = (name: string, cpu: string, memory: string) => ({
+    metadata: { name },
+    status: { allocatable: { cpu, memory } },
+  })
+  const scheduled = (nodeName: string, cpu: string, memory: string, phase = 'Running') => ({
+    metadata: { namespace: 'shop', name: `p-${nodeName}` },
+    spec: { nodeName, containers: [{ name: 'c', resources: { limits: { cpu, memory } } }] },
+    status: { phase },
+  })
+
+  it('flags nodes whose summed limits exceed the overcommit ratios', () => {
+    const findings = nodeOvercommit(
+      [node('busy', '2', '4Gi'), node('calm', '4', '8Gi')],
+      [
+        scheduled('busy', '3', '4Gi'),
+        scheduled('busy', '1500m', '3Gi'),
+        scheduled('busy', '8', '8Gi', 'Succeeded'),
+        scheduled('calm', '1', '1Gi'),
+      ],
+    )
+    expect(findings).toEqual([
+      {
+        name: 'busy',
+        message: 'CPU limits 4.5 of 2.0 cores (225%), memory limits 7.0Gi of 4.0Gi (175%)',
+        ref: { resourceType: 'nodes', name: 'busy' },
+      },
     ])
   })
 })

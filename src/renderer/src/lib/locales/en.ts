@@ -382,6 +382,10 @@ export const en = {
         title: 'Conflicting Ingress routes',
         desc: 'Ingresses of the same class that define the same host and path — which backend receives the traffic depends on the controller.',
       },
+      'node-overcommit': {
+        title: 'Overcommitted nodes',
+        desc: "Nodes whose pods' summed container limits far exceed the allocatable capacity (CPU > 200%, memory > 150%) — under load they throttle CPU and OOM-kill or evict pods.",
+      },
     },
   },
   actions: {
