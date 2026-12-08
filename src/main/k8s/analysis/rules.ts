@@ -958,16 +958,17 @@ export function podsInErrorState(pods: unknown[], now = Date.now()): AnalysisFin
 }
 
 /**
- * Services whose selector matches no pod in the same namespace. Services
- * without a selector (manual Endpoints, ExternalName) are not flagged.
+ * Services whose selector matches no pod in the same namespace, or whose
+ * matching pods are all not ready (the Service has no ready endpoints).
+ * Services without a selector (manual Endpoints, ExternalName) are not flagged.
  */
 export function servicesWithoutPods(services: unknown[], pods: unknown[]): AnalysisFinding[] {
-  const podsByNamespace = new Map<string, { labels: Record<string, string> }[]>()
+  const podsByNamespace = new Map<string, { labels: Record<string, string>; ready: boolean }[]>()
   for (const pod of pods) {
     const meta = metaOf(pod)
     if (!meta.name || !meta.namespace) continue
     const list = podsByNamespace.get(meta.namespace) ?? []
-    list.push({ labels: meta.labels })
+    list.push({ labels: meta.labels, ready: conditionOf(pod, 'Ready')?.status === 'True' })
     podsByNamespace.set(meta.namespace, list)
   }
   const findings: AnalysisFinding[] = []
@@ -978,14 +979,22 @@ export function servicesWithoutPods(services: unknown[], pods: unknown[]): Analy
     if (meta.type === 'ExternalName') continue
     const selector = spec.selector
     if (!selector || typeof selector !== 'object' || Object.keys(selector).length === 0) continue
-    const candidates = podsByNamespace.get(meta.namespace) ?? []
-    if (!candidates.some((p) => selectorMatches(p.labels, selector))) {
+    const matching = (podsByNamespace.get(meta.namespace) ?? []).filter((p) =>
+      selectorMatches(p.labels, selector),
+    )
+    let message: string | undefined
+    if (matching.length === 0) {
+      message = `Selector matches no pod: ${Object.entries(selector as Record<string, string>)
+        .map(([k, v]) => `${k}=${v}`)
+        .join(', ')}`
+    } else if (!matching.some((p) => p.ready)) {
+      message = `Selector matches ${matching.length} ${matching.length === 1 ? 'pod' : 'pods'}, none ready — no ready endpoints`
+    }
+    if (message) {
       findings.push({
         namespace: meta.namespace,
         name: meta.name,
-        message: `Selector matches no pod: ${Object.entries(selector as Record<string, string>)
-          .map(([k, v]) => `${k}=${v}`)
-          .join(', ')}`,
+        message,
         ref: ref('services', meta),
       })
     }
