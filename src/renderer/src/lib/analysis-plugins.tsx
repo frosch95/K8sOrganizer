@@ -83,6 +83,8 @@ const DOCS_URLS: Record<AnalysisPluginId, string> = {
     'https://kubernetes.io/docs/concepts/configuration/overview/#naked-pods-vs-replicasets-deployments-and-jobs',
   'ingress-conflicts':
     'https://kubernetes.io/docs/concepts/services-networking/ingress/#ingress-rules',
+  'node-overcommit':
+    'https://kubernetes.io/docs/concepts/scheduling-eviction/node-pressure-eviction/',
 }
 
 export interface AnalysisRenderContext {
@@ -167,6 +169,7 @@ const PLUGIN_ORDER: AnalysisPluginId[] = [
   'released-pvs',
   'pods-without-controller',
   'ingress-conflicts',
+  'node-overcommit',
 ]
 
 export const ANALYSIS_DISPLAY_PLUGINS: AnalysisDisplayPlugin[] = PLUGIN_ORDER.map((id) => ({
