@@ -16,10 +16,12 @@ import {
   missingResourceLimits,
   namespacesWithoutNetworkPolicy,
   nodesNotReady,
+  parseQuantity,
   podConfigReferences,
   podsInErrorState,
   pvcNotBound,
   rbacWildcard,
+  resourceQuotasNearLimit,
   riskyRbacBindings,
   selectorMatches,
   selectorMismatch,
@@ -1192,5 +1194,46 @@ describe('hpaProblems', () => {
       namespace: 'shop',
       name: 'orphan',
     })
+  })
+})
+
+describe('parseQuantity', () => {
+  it('parses decimal, binary and milli quantities', () => {
+    expect(parseQuantity('500m')).toBe(0.5)
+    expect(parseQuantity('2')).toBe(2)
+    expect(parseQuantity('1.5')).toBe(1.5)
+    expect(parseQuantity('128Mi')).toBe(128 * 2 ** 20)
+    expect(parseQuantity('2G')).toBe(2e9)
+    expect(parseQuantity('1e3')).toBe(1000)
+    expect(parseQuantity(4)).toBe(4)
+    expect(parseQuantity('abc')).toBeUndefined()
+    expect(parseQuantity('5Xi')).toBeUndefined()
+    expect(parseQuantity(undefined)).toBeUndefined()
+  })
+})
+
+describe('resourceQuotasNearLimit', () => {
+  it('flags resources at or above 90% of their hard limit', () => {
+    const findings = resourceQuotasNearLimit([
+      {
+        metadata: { namespace: 'shop', name: 'compute' },
+        status: {
+          hard: { pods: '10', 'requests.memory': '4Gi', 'limits.cpu': '4' },
+          used: { pods: '9', 'requests.memory': '1Gi', 'limits.cpu': '4000m' },
+        },
+      },
+      {
+        metadata: { namespace: 'shop', name: 'relaxed' },
+        status: { hard: { pods: '10' }, used: { pods: '2' } },
+      },
+    ])
+    expect(findings).toEqual([
+      {
+        namespace: 'shop',
+        name: 'compute',
+        message: 'Nearly exhausted: pods 9/10 (90%), limits.cpu 4000m/4 (100%)',
+        ref: { resourceType: 'resourcequotas', namespace: 'shop', name: 'compute' },
+      },
+    ])
   })
 })

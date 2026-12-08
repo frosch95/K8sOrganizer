@@ -358,6 +358,10 @@ export const en = {
         title: 'HPA problems',
         desc: 'HorizontalPodAutoscalers whose target is missing, whose scaling is inactive (e.g. metrics unavailable), that are stuck at maxReplicas, or whose utilization target lacks container requests.',
       },
+      'resourcequota-near-limit': {
+        title: 'ResourceQuotas nearly exhausted',
+        desc: 'ResourceQuotas with a resource at 90% or more of its hard limit — new pods, PVCs or objects in the namespace will soon be rejected.',
+      },
     },
   },
   actions: {

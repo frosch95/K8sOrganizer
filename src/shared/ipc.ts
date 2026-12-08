@@ -299,6 +299,7 @@ export type AnalysisPluginId =
   | 'risky-rbac-bindings'
   | 'loadbalancer-without-address'
   | 'hpa-problems'
+  | 'resourcequota-near-limit'
 
 /** Severity of an analysis: 1 = harmless, 5 = critical. */
 export type AnalysisSeverity = 1 | 2 | 3 | 4 | 5
