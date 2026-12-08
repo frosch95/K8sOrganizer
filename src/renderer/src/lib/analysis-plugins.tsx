@@ -76,6 +76,8 @@ const DOCS_URLS: Record<AnalysisPluginId, string> = {
   'resourcequota-near-limit': 'https://kubernetes.io/docs/concepts/policy/resource-quotas/',
   'cordoned-nodes':
     'https://kubernetes.io/docs/concepts/architecture/nodes/#manual-node-administration',
+  'pods-stuck-terminating':
+    'https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/#pod-termination',
 }
 
 export interface AnalysisRenderContext {
@@ -156,6 +158,7 @@ const PLUGIN_ORDER: AnalysisPluginId[] = [
   'hpa-problems',
   'resourcequota-near-limit',
   'cordoned-nodes',
+  'pods-stuck-terminating',
 ]
 
 export const ANALYSIS_DISPLAY_PLUGINS: AnalysisDisplayPlugin[] = PLUGIN_ORDER.map((id) => ({
