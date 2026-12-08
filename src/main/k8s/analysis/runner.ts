@@ -55,6 +55,14 @@ export class AnalysisRunner {
       jobs: () => this.cluster.listResources({ resourceType: 'jobs' }),
       roles: () => this.cluster.listResources({ resourceType: 'roles' }),
       clusterroles: () => this.cluster.listResources({ resourceType: 'clusterroles' }),
+      cronjobs: () => this.cluster.listResources({ resourceType: 'cronjobs' }),
+      networkpolicies: () => this.cluster.listResources({ resourceType: 'networkpolicies' }),
+      rolebindings: () => this.cluster.listResources({ resourceType: 'rolebindings' }),
+      clusterrolebindings: () =>
+        this.cluster.listResources({ resourceType: 'clusterrolebindings' }),
+      horizontalpodautoscalers: () =>
+        this.cluster.listResources({ resourceType: 'horizontalpodautoscalers' }),
+      resourcequotas: () => this.cluster.listResources({ resourceType: 'resourcequotas' }),
       tlsSecrets: () => this.cluster.listTlsSecrets(),
       events: () => this.cluster.listAllEvents(),
     }
@@ -78,6 +86,12 @@ export class AnalysisRunner {
       jobs: [],
       roles: [],
       clusterroles: [],
+      cronjobs: [],
+      networkpolicies: [],
+      rolebindings: [],
+      clusterrolebindings: [],
+      horizontalpodautoscalers: [],
+      resourcequotas: [],
       tlsSecrets: [],
       events: [],
     }

@@ -157,9 +157,13 @@ export function HelmReleases() {
   const toggleSelectAll = () =>
     setSelected(allSelected ? new Set() : new Set(releases.map(releaseKey)))
 
-  const bulk = useBulkOperation<HelmReleaseInfo>(releaseKey, async () => {
-    await queryClient.invalidateQueries({ queryKey: ['helm-releases'] })
-  })
+  const bulk = useBulkOperation<HelmReleaseInfo>(
+    `${contextName ?? ''}|${HELM_FILTER_KEY}`,
+    releaseKey,
+    async () => {
+      await queryClient.invalidateQueries({ queryKey: ['helm-releases'] })
+    },
+  )
 
   const bulkUninstall = async () => {
     const targets = selectedReleases

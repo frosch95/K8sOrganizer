@@ -230,6 +230,13 @@ export const de: Messages = {
     sectionUnavailable: 'Nicht verfügbar ({count})',
     sectionWithFindings: 'Mit Befunden ({count})',
     sectionWithoutFindings: 'Ohne Befunde ({count})',
+    export: 'Exportieren',
+    exportHtml: 'Als HTML exportieren',
+    exportMarkdown: 'Als Markdown exportieren',
+    exportCluster: 'Cluster',
+    exportStartedAt: 'Gestartet',
+    exportDuration: 'Dauer',
+    exportTotal: 'Befunde gesamt',
     docsLink: 'Dokumentation',
     severity: {
       1: '1 - Harmlos',
@@ -244,7 +251,7 @@ export const de: Messages = {
     plugin: {
       'services-without-pods': {
         title: 'Services ohne Pods',
-        desc: 'Services, deren Selektor auf keinen Pod im selben Namespace passt.',
+        desc: 'Services, deren Selektor auf keinen Pod im selben Namespace passt oder deren passende Pods alle nicht bereit sind.',
       },
       'ingresses-without-service': {
         title: 'Ingress-Routen ohne Service',
@@ -260,7 +267,7 @@ export const de: Messages = {
       },
       'pods-error-state': {
         title: 'Pods im Fehlerzustand',
-        desc: 'Pods mit Phase Pending oder Failed oder deren Container in einem bekannten Fehlerzustand warten (CrashLoopBackOff, ImagePullBackOff, ...).',
+        desc: 'Pods mit Phase Failed, nicht schedulbare oder seit mehr als fünf Minuten Pending-Pods oder Pods, deren Container in einem bekannten Fehlerzustand warten (CrashLoopBackOff, ImagePullBackOff, ...).',
       },
       'frequent-restarts': {
         title: 'Häufige Container-Neustarts',
@@ -320,7 +327,7 @@ export const de: Messages = {
       },
       'insecure-pod-spec': {
         title: 'Unsichere Pod-Specs',
-        desc: 'Pods mit privilegierten Containern, hostNetwork/hostPID/hostIPC, nicht erzwungenem runAsNonRoot oder gefährlichen Capabilities.',
+        desc: 'Pods mit privilegierten Containern, hostNetwork/hostPID/hostIPC, nicht erzwungenem runAsNonRoot, gefährlichen Capabilities, fehlendem Seccomp-Profil oder nicht entfernten Capabilities (Pod Security "restricted").',
       },
       'rbac-wildcard': {
         title: 'RBAC-Wildcards',
@@ -333,6 +340,58 @@ export const de: Messages = {
       'warning-events': {
         title: 'Warning-Events',
         desc: 'Warning-Events mit Fehler-Reasons (FailedScheduling, BackOff, ...) — sie erklären, warum Ressourcen hängen.',
+      },
+      'unhealthy-rollouts': {
+        title: 'Fehlerhafte Rollouts',
+        desc: 'Deployments, StatefulSets und DaemonSets mit weniger bereiten Pods als gewünscht oder einem Rollout, das seine Progress-Deadline überschritten hat.',
+      },
+      'failed-jobs': {
+        title: 'Fehlgeschlagene Jobs und CronJobs',
+        desc: 'Fehlgeschlagene Jobs (z. B. Backoff-Limit erreicht) sowie CronJobs, die pausiert sind oder deren letzter Lauf nicht erfolgreich war.',
+      },
+      'namespaces-without-networkpolicy': {
+        title: 'Namespaces ohne NetworkPolicy',
+        desc: 'Namespaces, deren Pods Traffic von überall annehmen: gar keine NetworkPolicy oder Pods, die von keiner Ingress-Policy erfasst werden (ohne Control-Plane-Namespaces).',
+      },
+      'risky-rbac-bindings': {
+        title: 'Riskante RBAC-Bindings',
+        desc: "Bindings, die volle Admin-Rechte (cluster-admin oder '*' auf '*') an Nicht-System-User, -Gruppen oder -ServiceAccounts vergeben oder auf eine fehlende Rolle bzw. einen fehlenden ServiceAccount verweisen.",
+      },
+      'loadbalancer-without-address': {
+        title: 'LoadBalancer-Services ohne Adresse',
+        desc: 'Services vom Typ LoadBalancer ohne externe IP oder Hostnamen — sie sind von außerhalb des Clusters nicht erreichbar.',
+      },
+      'hpa-problems': {
+        title: 'HPA-Probleme',
+        desc: 'HorizontalPodAutoscaler, deren Ziel fehlt, deren Skalierung inaktiv ist (z. B. Metriken nicht verfügbar), die bei maxReplicas festhängen oder deren Auslastungsziel keine Container-Requests hat.',
+      },
+      'resourcequota-near-limit': {
+        title: 'ResourceQuotas fast ausgeschöpft',
+        desc: 'ResourceQuotas, bei denen eine Ressource zu 90 % oder mehr ihres Limits genutzt ist — neue Pods, PVCs oder Objekte im Namespace werden bald abgelehnt.',
+      },
+      'cordoned-nodes': {
+        title: 'Gesperrte Nodes (cordoned)',
+        desc: 'Als unschedulable markierte Nodes, z. B. nach einer Wartung vergessen — sie verringern die Kapazität für neue Pods.',
+      },
+      'pods-stuck-terminating': {
+        title: 'Hängende terminierende Pods',
+        desc: 'Pods, die seit mehr als zehn Minuten terminieren — meist blockiert durch einen Finalizer oder einen nicht erreichbaren Node.',
+      },
+      'released-pvs': {
+        title: 'Freigegebene oder fehlerhafte PersistentVolumes',
+        desc: 'PersistentVolumes, deren Claim gelöscht wurde (Released) oder deren Freigabe fehlschlug — der Speicher bleibt belegt und verursacht weiter Kosten.',
+      },
+      'pods-without-controller': {
+        title: 'Pods ohne Controller',
+        desc: 'Pods, die von keinem Deployment, StatefulSet, Job oder anderen Controller verwaltet werden — sie werden nach Löschung, Eviction oder Node-Ausfall nicht neu erstellt.',
+      },
+      'ingress-conflicts': {
+        title: 'Kollidierende Ingress-Routen',
+        desc: 'Ingresses derselben Klasse, die denselben Host und Pfad definieren — welches Backend den Traffic erhält, hängt vom Controller ab.',
+      },
+      'node-overcommit': {
+        title: 'Überbuchte Nodes',
+        desc: 'Nodes, bei denen die summierten Container-Limits ihrer Pods die allokierbare Kapazität deutlich übersteigen (CPU > 200 %, Speicher > 150 %) — unter Last drosseln sie die CPU und beenden (OOM) oder verdrängen Pods.',
       },
     },
   },
