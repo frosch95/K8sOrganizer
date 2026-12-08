@@ -303,6 +303,7 @@ export type AnalysisPluginId =
   | 'cordoned-nodes'
   | 'pods-stuck-terminating'
   | 'released-pvs'
+  | 'pods-without-controller'
 
 /** Severity of an analysis: 1 = harmless, 5 = critical. */
 export type AnalysisSeverity = 1 | 2 | 3 | 4 | 5

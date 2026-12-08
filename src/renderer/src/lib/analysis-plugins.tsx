@@ -79,6 +79,8 @@ const DOCS_URLS: Record<AnalysisPluginId, string> = {
   'pods-stuck-terminating':
     'https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/#pod-termination',
   'released-pvs': 'https://kubernetes.io/docs/concepts/storage/persistent-volumes/#reclaiming',
+  'pods-without-controller':
+    'https://kubernetes.io/docs/concepts/configuration/overview/#naked-pods-vs-replicasets-deployments-and-jobs',
 }
 
 export interface AnalysisRenderContext {
@@ -161,6 +163,7 @@ const PLUGIN_ORDER: AnalysisPluginId[] = [
   'cordoned-nodes',
   'pods-stuck-terminating',
   'released-pvs',
+  'pods-without-controller',
 ]
 
 export const ANALYSIS_DISPLAY_PLUGINS: AnalysisDisplayPlugin[] = PLUGIN_ORDER.map((id) => ({
