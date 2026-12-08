@@ -21,6 +21,7 @@ const lists: Record<string, unknown[]> = {
     {
       metadata: { namespace: 'shop', name: 'web-1', labels: { app: 'web' } },
       spec: { containers: [{ name: 'c', envFrom: [{ configMapRef: { name: 'used-cm' } }] }] },
+      status: { conditions: [{ type: 'Ready', status: 'True' }] },
     },
   ],
   services: [
