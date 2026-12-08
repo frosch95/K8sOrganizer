@@ -20,6 +20,7 @@ import {
   parseQuantity,
   podConfigReferences,
   podsInErrorState,
+  podsStuckTerminating,
   pvcNotBound,
   rbacWildcard,
   resourceQuotasNearLimit,
@@ -1247,5 +1248,28 @@ describe('cordonedNodes', () => {
     ])
     expect(findings.map((f) => f.name)).toEqual(['n1'])
     expect(findings[0].ref).toEqual({ resourceType: 'nodes', name: 'n1' })
+  })
+})
+
+describe('podsStuckTerminating', () => {
+  const now = Date.parse('2026-12-08T12:00:00Z')
+  const terminating = (name: string, deletionTimestamp: unknown, finalizers?: string[]) => ({
+    metadata: { namespace: 'shop', name, deletionTimestamp, ...(finalizers ? { finalizers } : {}) },
+  })
+
+  it('flags pods terminating for more than ten minutes', () => {
+    const findings = podsStuckTerminating(
+      [
+        terminating('stuck', '2026-12-08T11:00:00Z', ['example.com/protect']),
+        terminating('stuck-date', new Date('2026-12-08T11:45:00Z')),
+        terminating('fresh', '2026-12-08T11:55:00Z'),
+        pod('shop', 'running', {}),
+      ],
+      now,
+    )
+    expect(findings.map((f) => `${f.name}: ${f.message}`)).toEqual([
+      'stuck: Terminating for 60 min (finalizers: example.com/protect)',
+      'stuck-date: Terminating for 15 min',
+    ])
   })
 })
