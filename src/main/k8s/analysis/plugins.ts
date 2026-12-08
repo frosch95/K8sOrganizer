@@ -4,6 +4,7 @@ import {
   type AnalysisInput,
   failedJobs,
   frequentRestarts,
+  hpaProblems,
   ingressesWithoutService,
   ingressWithoutTls,
   insecurePodSpec,
@@ -250,5 +251,12 @@ export const ANALYSIS_PLUGINS: AnalysisPlugin[] = [
     severity: 4,
     inputs: ['services'],
     analyze: ({ services }) => loadBalancersWithoutAddress(services),
+  },
+  {
+    id: 'hpa-problems',
+    severity: 3,
+    inputs: ['horizontalpodautoscalers', 'deployments', 'statefulsets', 'replicasets'],
+    analyze: ({ horizontalpodautoscalers, deployments, statefulsets, replicasets }) =>
+      hpaProblems(horizontalpodautoscalers, { deployments, statefulsets, replicasets }),
   },
 ]

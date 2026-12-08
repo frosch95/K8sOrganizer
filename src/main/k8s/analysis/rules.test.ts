@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import {
   failedJobs,
   frequentRestarts,
+  hpaProblems,
   ingressesWithoutService,
   ingressWithoutTls,
   insecurePodSpec,
@@ -1117,6 +1118,79 @@ describe('loadBalancersWithoutAddress', () => {
       resourceType: 'services',
       namespace: 'shop',
       name: 'pending',
+    })
+  })
+})
+
+describe('hpaProblems', () => {
+  const hpa = (name: string, spec: object, status: object = {}) => ({
+    metadata: { namespace: 'shop', name },
+    spec: { maxReplicas: 5, ...spec },
+    status,
+  })
+  const deployment = (name: string, containers: object[]) => ({
+    metadata: { namespace: 'shop', name },
+    spec: { template: { spec: { containers } } },
+  })
+  const cpuMetric = [
+    {
+      type: 'Resource',
+      resource: { name: 'cpu', target: { type: 'Utilization', averageUtilization: 80 } },
+    },
+  ]
+  const targets = {
+    deployments: [
+      deployment('web', [{ name: 'app', resources: { requests: { cpu: '100m' } } }]),
+      deployment('api', [
+        { name: 'app' },
+        { name: 'sidecar', resources: { requests: { cpu: '10m' } } },
+      ]),
+    ],
+    statefulsets: [],
+    replicasets: [],
+  }
+
+  it('flags missing targets, inactive scaling, maxed out HPAs and missing requests', () => {
+    const findings = hpaProblems(
+      [
+        hpa(
+          'healthy',
+          { scaleTargetRef: { kind: 'Deployment', name: 'web' }, metrics: cpuMetric },
+          { currentReplicas: 2 },
+        ),
+        hpa('orphan', { scaleTargetRef: { kind: 'Deployment', name: 'gone' } }),
+        hpa(
+          'no-metrics',
+          { scaleTargetRef: { kind: 'Deployment', name: 'web' } },
+          {
+            conditions: [
+              { type: 'ScalingActive', status: 'False', reason: 'FailedGetResourceMetric' },
+            ],
+          },
+        ),
+        hpa(
+          'maxed',
+          { scaleTargetRef: { kind: 'Deployment', name: 'web' } },
+          { currentReplicas: 5 },
+        ),
+        hpa('no-request', {
+          scaleTargetRef: { kind: 'Deployment', name: 'api' },
+          metrics: cpuMetric,
+        }),
+        hpa('custom-kind', { scaleTargetRef: { kind: 'Rollout', name: 'x' } }),
+      ],
+      targets,
+    )
+    expect(findings.map((f) => `${f.name}: ${f.message}`)).toEqual([
+      'orphan: target Deployment "gone" not found',
+      'no-metrics: scaling inactive (FailedGetResourceMetric)',
+      'maxed: at maxReplicas (5)',
+      'no-request: cpu utilization target but no cpu request: app',
+    ])
+    expect(findings[0].ref).toEqual({
+      resourceType: 'horizontalpodautoscalers',
+      namespace: 'shop',
+      name: 'orphan',
     })
   })
 })

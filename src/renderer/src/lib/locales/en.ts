@@ -354,6 +354,10 @@ export const en = {
         title: 'LoadBalancer Services without address',
         desc: 'Services of type LoadBalancer that have no external IP or hostname — they are not reachable from outside the cluster.',
       },
+      'hpa-problems': {
+        title: 'HPA problems',
+        desc: 'HorizontalPodAutoscalers whose target is missing, whose scaling is inactive (e.g. metrics unavailable), that are stuck at maxReplicas, or whose utilization target lacks container requests.',
+      },
     },
   },
   actions: {
