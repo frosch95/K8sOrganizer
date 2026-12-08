@@ -1173,3 +1173,64 @@ export function unusedSecrets(
   }
   return findings
 }
+
+/** Status conditions of an object as plain records. */
+function conditionsOf(v: unknown): Record<string, unknown>[] {
+  const raw = statusOf(v).conditions
+  return Array.isArray(raw) ? raw.map(asObject) : []
+}
+
+/** The condition of the given type, if present. */
+function conditionOf(v: unknown, type: string): Record<string, unknown> | undefined {
+  return conditionsOf(v).find((c) => c.type === type)
+}
+
+const numberOr = (v: unknown, fallback: number): number =>
+  typeof v === 'number' && Number.isFinite(v) ? v : fallback
+
+/**
+ * Deployments, StatefulSets and DaemonSets that are not fully available:
+ * fewer ready pods than desired, or a Deployment whose rollout exceeded its
+ * progress deadline. Workloads scaled to zero are skipped.
+ */
+export function unhealthyRollouts(
+  workloads: (Pick<WorkloadList, 'items'> & {
+    resourceType: 'deployments' | 'statefulsets' | 'daemonsets'
+  })[],
+): AnalysisFinding[] {
+  const findings: AnalysisFinding[] = []
+  for (const { resourceType, items } of workloads) {
+    for (const workload of items) {
+      const meta = metaOf(workload)
+      if (!meta.name || !meta.namespace) continue
+      const status = statusOf(workload)
+      const problems: string[] = []
+      if (resourceType === 'daemonsets') {
+        const desired = numberOr(status.desiredNumberScheduled, 0)
+        const ready = numberOr(status.numberReady, 0)
+        if (desired > 0 && ready < desired) problems.push(`${ready}/${desired} pods ready`)
+        const misscheduled = numberOr(status.numberMisscheduled, 0)
+        if (misscheduled > 0) problems.push(`${misscheduled} pods misscheduled`)
+      } else {
+        const desired = numberOr(specOf(workload).replicas, 1)
+        const ready = numberOr(status.readyReplicas, 0)
+        if (desired > 0 && ready < desired) problems.push(`${ready}/${desired} replicas ready`)
+      }
+      if (resourceType === 'deployments') {
+        const progressing = conditionOf(workload, 'Progressing')
+        if (progressing?.status === 'False' && progressing.reason === 'ProgressDeadlineExceeded') {
+          problems.push('rollout exceeded its progress deadline')
+        }
+      }
+      if (problems.length > 0) {
+        findings.push({
+          namespace: meta.namespace,
+          name: meta.name,
+          message: problems.join(', '),
+          ref: ref(resourceType, meta),
+        })
+      }
+    }
+  }
+  return findings
+}
