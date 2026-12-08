@@ -365,6 +365,10 @@ export const de: Messages = {
         title: 'HPA-Probleme',
         desc: 'HorizontalPodAutoscaler, deren Ziel fehlt, deren Skalierung inaktiv ist (z. B. Metriken nicht verfügbar), die bei maxReplicas festhängen oder deren Auslastungsziel keine Container-Requests hat.',
       },
+      'resourcequota-near-limit': {
+        title: 'ResourceQuotas fast ausgeschöpft',
+        desc: 'ResourceQuotas, bei denen eine Ressource zu 90 % oder mehr ihres Limits genutzt ist — neue Pods, PVCs oder Objekte im Namespace werden bald abgelehnt.',
+      },
     },
   },
   actions: {
