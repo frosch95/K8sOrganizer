@@ -362,6 +362,10 @@ export const en = {
         title: 'ResourceQuotas nearly exhausted',
         desc: 'ResourceQuotas with a resource at 90% or more of its hard limit — new pods, PVCs or objects in the namespace will soon be rejected.',
       },
+      'cordoned-nodes': {
+        title: 'Cordoned nodes',
+        desc: 'Nodes marked unschedulable, e.g. forgotten after maintenance — they reduce the capacity available for new pods.',
+      },
     },
   },
   actions: {

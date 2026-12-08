@@ -74,6 +74,8 @@ const DOCS_URLS: Record<AnalysisPluginId, string> = {
     'https://kubernetes.io/docs/concepts/services-networking/service/#loadbalancer',
   'hpa-problems': 'https://kubernetes.io/docs/tasks/run-application/horizontal-pod-autoscale/',
   'resourcequota-near-limit': 'https://kubernetes.io/docs/concepts/policy/resource-quotas/',
+  'cordoned-nodes':
+    'https://kubernetes.io/docs/concepts/architecture/nodes/#manual-node-administration',
 }
 
 export interface AnalysisRenderContext {
@@ -153,6 +155,7 @@ const PLUGIN_ORDER: AnalysisPluginId[] = [
   'loadbalancer-without-address',
   'hpa-problems',
   'resourcequota-near-limit',
+  'cordoned-nodes',
 ]
 
 export const ANALYSIS_DISPLAY_PLUGINS: AnalysisDisplayPlugin[] = PLUGIN_ORDER.map((id) => ({

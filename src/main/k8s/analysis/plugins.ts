@@ -2,6 +2,7 @@ import type { AnalysisFinding, AnalysisPluginId, AnalysisSeverity } from '@share
 
 import {
   type AnalysisInput,
+  cordonedNodes,
   failedJobs,
   frequentRestarts,
   hpaProblems,
@@ -265,5 +266,11 @@ export const ANALYSIS_PLUGINS: AnalysisPlugin[] = [
     severity: 3,
     inputs: ['resourcequotas'],
     analyze: ({ resourcequotas }) => resourceQuotasNearLimit(resourcequotas),
+  },
+  {
+    id: 'cordoned-nodes',
+    severity: 3,
+    inputs: ['nodes'],
+    analyze: ({ nodes }) => cordonedNodes(nodes),
   },
 ]

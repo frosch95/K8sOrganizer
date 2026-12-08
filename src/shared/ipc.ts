@@ -300,6 +300,7 @@ export type AnalysisPluginId =
   | 'loadbalancer-without-address'
   | 'hpa-problems'
   | 'resourcequota-near-limit'
+  | 'cordoned-nodes'
 
 /** Severity of an analysis: 1 = harmless, 5 = critical. */
 export type AnalysisSeverity = 1 | 2 | 3 | 4 | 5
