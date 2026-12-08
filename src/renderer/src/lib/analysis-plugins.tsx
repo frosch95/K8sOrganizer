@@ -67,6 +67,8 @@ const DOCS_URLS: Record<AnalysisPluginId, string> = {
     'https://kubernetes.io/docs/concepts/workloads/controllers/deployment/#deployment-status',
   'failed-jobs':
     'https://kubernetes.io/docs/concepts/workloads/controllers/job/#handling-pod-and-container-failures',
+  'namespaces-without-networkpolicy':
+    'https://kubernetes.io/docs/concepts/services-networking/network-policies/#default-policies',
 }
 
 export interface AnalysisRenderContext {
@@ -141,6 +143,7 @@ const PLUGIN_ORDER: AnalysisPluginId[] = [
   'warning-events',
   'unhealthy-rollouts',
   'failed-jobs',
+  'namespaces-without-networkpolicy',
 ]
 
 export const ANALYSIS_DISPLAY_PLUGINS: AnalysisDisplayPlugin[] = PLUGIN_ORDER.map((id) => ({

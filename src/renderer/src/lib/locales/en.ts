@@ -342,6 +342,10 @@ export const en = {
         title: 'Failed Jobs and CronJobs',
         desc: 'Jobs that failed (e.g. backoff limit reached) and CronJobs that are suspended or whose last run did not succeed.',
       },
+      'namespaces-without-networkpolicy': {
+        title: 'Namespaces without NetworkPolicy',
+        desc: 'Namespaces whose pods accept traffic from anywhere: no NetworkPolicy at all, or pods not selected by any ingress policy (control-plane namespaces excluded).',
+      },
     },
   },
   actions: {
