@@ -906,11 +906,16 @@ export function frequentRestarts(pods: unknown[]): AnalysisFinding[] {
   return findings
 }
 
+/** Pending pods younger than this are considered to be starting normally. */
+const PENDING_GRACE_MS = 5 * 60 * 1000
+
 /**
- * Pods in a broken state: phase Failed or Pending, or a container stuck in a
- * known error waiting reason (CrashLoopBackOff, ImagePullBackOff, ...).
+ * Pods in a broken state: phase Failed, a container stuck in a known error
+ * waiting reason (CrashLoopBackOff, ImagePullBackOff, ...), or Pending while
+ * unschedulable or for longer than five minutes. Pods that just started and
+ * are still pending (e.g. during a rollout) are not flagged.
  */
-export function podsInErrorState(pods: unknown[]): AnalysisFinding[] {
+export function podsInErrorState(pods: unknown[], now = Date.now()): AnalysisFinding[] {
   const findings: AnalysisFinding[] = []
   for (const pod of pods) {
     const meta = metaOf(pod)
@@ -927,10 +932,17 @@ export function podsInErrorState(pods: unknown[]): AnalysisFinding[] {
         ref: ref('pods', meta),
       })
     } else if (phase === 'Pending') {
+      const scheduled = conditionOf(pod, 'PodScheduled')
+      const unschedulable = scheduled?.status === 'False' && scheduled.reason === 'Unschedulable'
+      const created = timeMs(asObject(asObject(pod).metadata).creationTimestamp)
+      const stale = created === undefined || now - created >= PENDING_GRACE_MS
+      const broken = waiting !== undefined && POD_ERROR_WAITING_REASONS.has(waiting)
+      if (!unschedulable && !stale && !broken) continue
+      const reason = unschedulable ? 'Unschedulable' : waiting
       findings.push({
         namespace: meta.namespace,
         name: meta.name,
-        message: waiting ? `Pending (${waiting})` : 'Pending',
+        message: reason ? `Pending (${reason})` : 'Pending',
         ref: ref('pods', meta),
       })
     } else if (waiting && POD_ERROR_WAITING_REASONS.has(waiting)) {

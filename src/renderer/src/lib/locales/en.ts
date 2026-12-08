@@ -260,7 +260,7 @@ export const en = {
       },
       'pods-error-state': {
         title: 'Pods in error state',
-        desc: 'Pods that are Pending or Failed, or whose containers wait in a known error state (CrashLoopBackOff, ImagePullBackOff, ...).',
+        desc: 'Pods that Failed, are unschedulable or Pending for more than five minutes, or whose containers wait in a known error state (CrashLoopBackOff, ImagePullBackOff, ...).',
       },
       'frequent-restarts': {
         title: 'Frequent container restarts',

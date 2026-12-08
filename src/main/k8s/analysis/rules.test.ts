@@ -251,6 +251,38 @@ describe('podsInErrorState', () => {
   })
 })
 
+describe('podsInErrorState pending threshold', () => {
+  const now = Date.parse('2026-12-08T12:00:00Z')
+  const pending = (name: string, creationTimestamp: unknown, status: object = {}) => ({
+    metadata: { namespace: 'shop', name, creationTimestamp },
+    status: { phase: 'Pending', ...status },
+  })
+
+  it('skips freshly pending pods but flags stale, unschedulable and broken ones', () => {
+    const findings = podsInErrorState(
+      [
+        pending('starting', '2026-12-08T11:58:00Z'),
+        pending('stale', new Date('2026-12-08T11:50:00Z')),
+        pending('unschedulable', '2026-12-08T11:59:00Z', {
+          conditions: [{ type: 'PodScheduled', status: 'False', reason: 'Unschedulable' }],
+        }),
+        pending('bad-image', '2026-12-08T11:59:00Z', {
+          containerStatuses: [{ name: 'c', state: { waiting: { reason: 'ImagePullBackOff' } } }],
+        }),
+        pending('creating', '2026-12-08T11:59:00Z', {
+          containerStatuses: [{ name: 'c', state: { waiting: { reason: 'ContainerCreating' } } }],
+        }),
+      ],
+      now,
+    )
+    expect(findings.map((f) => `${f.name}: ${f.message}`)).toEqual([
+      'stale: Pending',
+      'unschedulable: Pending (Unschedulable)',
+      'bad-image: Pending (ImagePullBackOff)',
+    ])
+  })
+})
+
 describe('frequentRestarts', () => {
   it('flags OOMKilled containers and high restart counts only', () => {
     const p = (statuses: Record<string, unknown>[]) => ({
