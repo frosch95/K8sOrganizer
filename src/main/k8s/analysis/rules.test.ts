@@ -9,6 +9,7 @@ import {
   jobsWithoutTtl,
   labelSelectorCovers,
   latestImageTag,
+  loadBalancersWithoutAddress,
   missingHealthProbes,
   missingPdb,
   missingResourceLimits,
@@ -1093,6 +1094,29 @@ describe('riskyRbacBindings', () => {
       resourceType: 'rolebindings',
       namespace: 'shop',
       name: 'deployer-all',
+    })
+  })
+})
+
+describe('loadBalancersWithoutAddress', () => {
+  it('flags LoadBalancer services without ingress address only', () => {
+    const lb = (name: string, ingress?: object[]) => ({
+      metadata: { namespace: 'shop', name },
+      spec: { type: 'LoadBalancer' },
+      status: { loadBalancer: ingress ? { ingress } : {} },
+    })
+    const findings = loadBalancersWithoutAddress([
+      lb('pending'),
+      lb('empty', []),
+      lb('ip', [{ ip: '1.2.3.4' }]),
+      lb('host', [{ hostname: 'lb.example.com' }]),
+      service('shop', 'internal', { type: 'ClusterIP' }),
+    ])
+    expect(findings.map((f) => f.name)).toEqual(['pending', 'empty'])
+    expect(findings[0].ref).toEqual({
+      resourceType: 'services',
+      namespace: 'shop',
+      name: 'pending',
     })
   })
 })

@@ -1452,3 +1452,27 @@ export function riskyRbacBindings(input: {
   }
   return findings
 }
+
+/**
+ * Services of type LoadBalancer that have no external IP or hostname yet —
+ * the cloud/load-balancer controller did not (or cannot) provision them.
+ */
+export function loadBalancersWithoutAddress(services: unknown[]): AnalysisFinding[] {
+  const findings: AnalysisFinding[] = []
+  for (const service of services) {
+    const meta = metaOf(service)
+    if (!meta.name || !meta.namespace) continue
+    if (specOf(service).type !== 'LoadBalancer') continue
+    const ingress = asObject(statusOf(service).loadBalancer).ingress
+    const entries = Array.isArray(ingress) ? ingress.map(asObject) : []
+    if (!entries.some((e) => e.ip || e.hostname)) {
+      findings.push({
+        namespace: meta.namespace,
+        name: meta.name,
+        message: 'No external IP or hostname assigned (load balancer pending)',
+        ref: ref('services', meta),
+      })
+    }
+  }
+  return findings
+}

@@ -9,6 +9,7 @@ import {
   insecurePodSpec,
   jobsWithoutTtl,
   latestImageTag,
+  loadBalancersWithoutAddress,
   missingHealthProbes,
   missingPdb,
   missingResourceLimits,
@@ -243,5 +244,11 @@ export const ANALYSIS_PLUGINS: AnalysisPlugin[] = [
     severity: 5,
     inputs: ['rolebindings', 'clusterrolebindings', 'roles', 'clusterroles', 'serviceaccounts'],
     analyze: (input) => riskyRbacBindings(input),
+  },
+  {
+    id: 'loadbalancer-without-address',
+    severity: 4,
+    inputs: ['services'],
+    analyze: ({ services }) => loadBalancersWithoutAddress(services),
   },
 ]

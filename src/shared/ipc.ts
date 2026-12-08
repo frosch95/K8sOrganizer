@@ -297,6 +297,7 @@ export type AnalysisPluginId =
   | 'failed-jobs'
   | 'namespaces-without-networkpolicy'
   | 'risky-rbac-bindings'
+  | 'loadbalancer-without-address'
 
 /** Severity of an analysis: 1 = harmless, 5 = critical. */
 export type AnalysisSeverity = 1 | 2 | 3 | 4 | 5
