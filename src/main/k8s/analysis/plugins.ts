@@ -19,6 +19,7 @@ import {
   nodesNotReady,
   podsInErrorState,
   podsStuckTerminating,
+  podsWithoutController,
   pvcNotBound,
   rbacWildcard,
   releasedPersistentVolumes,
@@ -286,5 +287,11 @@ export const ANALYSIS_PLUGINS: AnalysisPlugin[] = [
     severity: 2,
     inputs: ['persistentvolumes'],
     analyze: ({ persistentvolumes }) => releasedPersistentVolumes(persistentvolumes),
+  },
+  {
+    id: 'pods-without-controller',
+    severity: 2,
+    inputs: ['pods'],
+    analyze: ({ pods }) => podsWithoutController(pods),
   },
 ]

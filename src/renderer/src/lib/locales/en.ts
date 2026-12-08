@@ -374,6 +374,10 @@ export const en = {
         title: 'Released or failed PersistentVolumes',
         desc: 'PersistentVolumes whose claim was deleted (Released) or whose reclamation failed — the storage stays allocated and keeps costing money.',
       },
+      'pods-without-controller': {
+        title: 'Pods without controller',
+        desc: 'Pods not managed by a Deployment, StatefulSet, Job or other controller — they are not recreated after deletion, eviction or a node failure.',
+      },
     },
   },
   actions: {
