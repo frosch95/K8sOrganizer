@@ -31,6 +31,7 @@ export interface AnalysisInput {
   rolebindings: unknown[]
   clusterrolebindings: unknown[]
   horizontalpodautoscalers: unknown[]
+  resourcequotas: unknown[]
   /** Full TLS secrets (type kubernetes.io/tls), for certificate expiry. */
   tlsSecrets: unknown[]
   events: unknown[]
@@ -1550,6 +1551,77 @@ export function hpaProblems(
         name: meta.name,
         message: problems.join('; '),
         ref: ref('horizontalpodautoscalers', meta),
+      })
+    }
+  }
+  return findings
+}
+
+const QUANTITY_SUFFIXES: Record<string, number> = {
+  n: 1e-9,
+  u: 1e-6,
+  m: 1e-3,
+  '': 1,
+  k: 1e3,
+  M: 1e6,
+  G: 1e9,
+  T: 1e12,
+  P: 1e15,
+  E: 1e18,
+  Ki: 2 ** 10,
+  Mi: 2 ** 20,
+  Gi: 2 ** 30,
+  Ti: 2 ** 40,
+  Pi: 2 ** 50,
+  Ei: 2 ** 60,
+}
+
+/**
+ * Parses a Kubernetes resource quantity ("500m", "1.5", "128Mi", "2G",
+ * "1e3") into a plain number. Returns undefined for anything unparsable.
+ */
+export function parseQuantity(value: unknown): number | undefined {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : undefined
+  if (typeof value !== 'string') return undefined
+  const match = /^([+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)([a-zA-Z]*)$/.exec(value.trim())
+  if (!match) return undefined
+  const factor = QUANTITY_SUFFIXES[match[2]]
+  if (factor === undefined) return undefined
+  return Number(match[1]) * factor
+}
+
+/** Quota usage (used/hard) from which a resource counts as nearly exhausted. */
+const QUOTA_USAGE_THRESHOLD = 0.9
+
+/**
+ * ResourceQuotas where at least one resource is at 90% or more of its hard
+ * limit — new pods, PVCs or objects in the namespace will soon be rejected.
+ */
+export function resourceQuotasNearLimit(resourcequotas: unknown[]): AnalysisFinding[] {
+  const findings: AnalysisFinding[] = []
+  for (const quota of resourcequotas) {
+    const meta = metaOf(quota)
+    if (!meta.name || !meta.namespace) continue
+    const status = statusOf(quota)
+    const hard = asObject(status.hard)
+    const used = asObject(status.used)
+    const exhausted: string[] = []
+    for (const [resource, hardValue] of Object.entries(hard)) {
+      const limit = parseQuantity(hardValue)
+      const usage = parseQuantity(used[resource])
+      if (limit === undefined || usage === undefined || limit <= 0) continue
+      if (usage / limit >= QUOTA_USAGE_THRESHOLD) {
+        exhausted.push(
+          `${resource} ${String(used[resource])}/${String(hardValue)} (${Math.round((usage / limit) * 100)}%)`,
+        )
+      }
+    }
+    if (exhausted.length > 0) {
+      findings.push({
+        namespace: meta.namespace,
+        name: meta.name,
+        message: `Nearly exhausted: ${exhausted.join(', ')}`,
+        ref: ref('resourcequotas', meta),
       })
     }
   }

@@ -62,6 +62,7 @@ export class AnalysisRunner {
         this.cluster.listResources({ resourceType: 'clusterrolebindings' }),
       horizontalpodautoscalers: () =>
         this.cluster.listResources({ resourceType: 'horizontalpodautoscalers' }),
+      resourcequotas: () => this.cluster.listResources({ resourceType: 'resourcequotas' }),
       tlsSecrets: () => this.cluster.listTlsSecrets(),
       events: () => this.cluster.listAllEvents(),
     }
@@ -90,6 +91,7 @@ export class AnalysisRunner {
       rolebindings: [],
       clusterrolebindings: [],
       horizontalpodautoscalers: [],
+      resourcequotas: [],
       tlsSecrets: [],
       events: [],
     }

@@ -73,6 +73,7 @@ const DOCS_URLS: Record<AnalysisPluginId, string> = {
   'loadbalancer-without-address':
     'https://kubernetes.io/docs/concepts/services-networking/service/#loadbalancer',
   'hpa-problems': 'https://kubernetes.io/docs/tasks/run-application/horizontal-pod-autoscale/',
+  'resourcequota-near-limit': 'https://kubernetes.io/docs/concepts/policy/resource-quotas/',
 }
 
 export interface AnalysisRenderContext {
@@ -151,6 +152,7 @@ const PLUGIN_ORDER: AnalysisPluginId[] = [
   'risky-rbac-bindings',
   'loadbalancer-without-address',
   'hpa-problems',
+  'resourcequota-near-limit',
 ]
 
 export const ANALYSIS_DISPLAY_PLUGINS: AnalysisDisplayPlugin[] = PLUGIN_ORDER.map((id) => ({

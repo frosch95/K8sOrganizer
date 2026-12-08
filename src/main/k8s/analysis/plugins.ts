@@ -19,6 +19,7 @@ import {
   podsInErrorState,
   pvcNotBound,
   rbacWildcard,
+  resourceQuotasNearLimit,
   riskyRbacBindings,
   selectorMismatch,
   servicesWithoutPods,
@@ -258,5 +259,11 @@ export const ANALYSIS_PLUGINS: AnalysisPlugin[] = [
     inputs: ['horizontalpodautoscalers', 'deployments', 'statefulsets', 'replicasets'],
     analyze: ({ horizontalpodautoscalers, deployments, statefulsets, replicasets }) =>
       hpaProblems(horizontalpodautoscalers, { deployments, statefulsets, replicasets }),
+  },
+  {
+    id: 'resourcequota-near-limit',
+    severity: 3,
+    inputs: ['resourcequotas'],
+    analyze: ({ resourcequotas }) => resourceQuotasNearLimit(resourcequotas),
   },
 ]
