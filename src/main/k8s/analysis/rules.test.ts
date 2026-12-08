@@ -21,6 +21,7 @@ import {
   podConfigReferences,
   podsInErrorState,
   podsStuckTerminating,
+  podsWithoutController,
   pvcNotBound,
   rbacWildcard,
   releasedPersistentVolumes,
@@ -1296,5 +1297,26 @@ describe('releasedPersistentVolumes', () => {
       'broken: Phase Failed',
     ])
     expect(findings[0].ref).toEqual({ resourceType: 'persistentvolumes', name: 'old' })
+  })
+})
+
+describe('podsWithoutController', () => {
+  it('flags active pods without owner, skipping mirror, system and finished pods', () => {
+    const findings = podsWithoutController([
+      pod('shop', 'naked', {}),
+      {
+        metadata: { namespace: 'shop', name: 'owned', ownerReferences: [{ kind: 'ReplicaSet' }] },
+      },
+      {
+        metadata: {
+          namespace: 'shop',
+          name: 'static',
+          annotations: { 'kubernetes.io/config.mirror': 'abc' },
+        },
+      },
+      pod('kube-system', 'etcd', {}),
+      { ...pod('shop', 'done', {}), status: { phase: 'Succeeded' } },
+    ])
+    expect(findings.map((f) => f.name)).toEqual(['naked'])
   })
 })

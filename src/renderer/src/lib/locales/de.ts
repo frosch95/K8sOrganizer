@@ -381,6 +381,10 @@ export const de: Messages = {
         title: 'Freigegebene oder fehlerhafte PersistentVolumes',
         desc: 'PersistentVolumes, deren Claim gelöscht wurde (Released) oder deren Freigabe fehlschlug — der Speicher bleibt belegt und verursacht weiter Kosten.',
       },
+      'pods-without-controller': {
+        title: 'Pods ohne Controller',
+        desc: 'Pods, die von keinem Deployment, StatefulSet, Job oder anderen Controller verwaltet werden — sie werden nach Löschung, Eviction oder Node-Ausfall nicht neu erstellt.',
+      },
     },
   },
   actions: {

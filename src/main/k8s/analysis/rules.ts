@@ -1699,3 +1699,26 @@ export function releasedPersistentVolumes(persistentvolumes: unknown[]): Analysi
   }
   return findings
 }
+
+/**
+ * Active pods without ownerReferences ("naked" pods): nothing recreates them
+ * when they are deleted, evicted or their node fails. Static/mirror pods
+ * (kubernetes.io/config.mirror) and control-plane namespaces are skipped.
+ */
+export function podsWithoutController(pods: unknown[]): AnalysisFinding[] {
+  const findings: AnalysisFinding[] = []
+  for (const pod of pods) {
+    const meta = metaOf(pod)
+    if (!meta.name || !meta.namespace || SYSTEM_NAMESPACES.has(meta.namespace)) continue
+    if (!isActivePod(pod) || meta.annotations['kubernetes.io/config.mirror']) continue
+    const owners = asObject(asObject(pod).metadata).ownerReferences
+    if (Array.isArray(owners) && owners.length > 0) continue
+    findings.push({
+      namespace: meta.namespace,
+      name: meta.name,
+      message: 'No owning controller — the pod is not recreated if it is deleted or its node fails',
+      ref: ref('pods', meta),
+    })
+  }
+  return findings
+}
