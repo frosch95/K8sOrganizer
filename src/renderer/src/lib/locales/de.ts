@@ -357,6 +357,10 @@ export const de: Messages = {
         title: 'Riskante RBAC-Bindings',
         desc: "Bindings, die volle Admin-Rechte (cluster-admin oder '*' auf '*') an Nicht-System-User, -Gruppen oder -ServiceAccounts vergeben oder auf eine fehlende Rolle bzw. einen fehlenden ServiceAccount verweisen.",
       },
+      'loadbalancer-without-address': {
+        title: 'LoadBalancer-Services ohne Adresse',
+        desc: 'Services vom Typ LoadBalancer ohne externe IP oder Hostnamen — sie sind von außerhalb des Clusters nicht erreichbar.',
+      },
     },
   },
   actions: {

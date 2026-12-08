@@ -350,6 +350,10 @@ export const en = {
         title: 'Risky RBAC bindings',
         desc: "Bindings that grant full admin rights (cluster-admin or '*' on '*') to non-system users, groups or ServiceAccounts, or that reference a missing role or ServiceAccount.",
       },
+      'loadbalancer-without-address': {
+        title: 'LoadBalancer Services without address',
+        desc: 'Services of type LoadBalancer that have no external IP or hostname — they are not reachable from outside the cluster.',
+      },
     },
   },
   actions: {
