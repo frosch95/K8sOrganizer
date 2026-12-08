@@ -244,7 +244,7 @@ export const en = {
     plugin: {
       'services-without-pods': {
         title: 'Services without Pods',
-        desc: 'Services whose selector matches no pod in the same namespace.',
+        desc: 'Services whose selector matches no pod in the same namespace, or whose matching pods are all not ready.',
       },
       'ingresses-without-service': {
         title: 'Ingress routes without service',

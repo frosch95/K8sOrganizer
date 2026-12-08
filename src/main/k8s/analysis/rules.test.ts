@@ -68,6 +68,8 @@ describe('selectorMatches', () => {
 })
 
 describe('servicesWithoutPods', () => {
+  const readyStatus = { conditions: [{ type: 'Ready', status: 'True' }] }
+
   it('flags services whose selector matches no pod in the namespace', () => {
     const findings = servicesWithoutPods(
       [
@@ -75,7 +77,7 @@ describe('servicesWithoutPods', () => {
         service('shop', 'db', { selector: { app: 'db' } }),
         service('other', 'web', { selector: { app: 'web' } }),
       ],
-      [pod('shop', 'web-1', { app: 'web' })],
+      [{ ...pod('shop', 'web-1', { app: 'web' }), status: readyStatus }],
     )
     expect(findings.map((f) => `${f.namespace}/${f.name}`)).toEqual(['shop/db', 'other/web'])
     expect(findings[0].ref).toEqual({
@@ -83,6 +85,27 @@ describe('servicesWithoutPods', () => {
       namespace: 'shop',
       name: 'db',
     })
+  })
+
+  it('flags services whose matching pods are all not ready', () => {
+    const findings = servicesWithoutPods(
+      [
+        service('shop', 'web', { selector: { app: 'web' } }),
+        service('shop', 'api', { selector: { app: 'api' } }),
+      ],
+      [
+        pod('shop', 'web-1', { app: 'web' }),
+        {
+          ...pod('shop', 'web-2', { app: 'web' }),
+          status: { conditions: [{ type: 'Ready', status: 'False' }] },
+        },
+        pod('shop', 'api-1', { app: 'api' }),
+        { ...pod('shop', 'api-2', { app: 'api' }), status: readyStatus },
+      ],
+    )
+    expect(findings.map((f) => `${f.name}: ${f.message}`)).toEqual([
+      'web: Selector matches 2 pods, none ready — no ready endpoints',
+    ])
   })
 
   it('ignores services without selector and ExternalName services', () => {

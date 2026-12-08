@@ -251,7 +251,7 @@ export const de: Messages = {
     plugin: {
       'services-without-pods': {
         title: 'Services ohne Pods',
-        desc: 'Services, deren Selektor auf keinen Pod im selben Namespace passt.',
+        desc: 'Services, deren Selektor auf keinen Pod im selben Namespace passt oder deren passende Pods alle nicht bereit sind.',
       },
       'ingresses-without-service': {
         title: 'Ingress-Routen ohne Service',
