@@ -304,6 +304,7 @@ export type AnalysisPluginId =
   | 'pods-stuck-terminating'
   | 'released-pvs'
   | 'pods-without-controller'
+  | 'ingress-conflicts'
 
 /** Severity of an analysis: 1 = harmless, 5 = critical. */
 export type AnalysisSeverity = 1 | 2 | 3 | 4 | 5

@@ -385,6 +385,10 @@ export const de: Messages = {
         title: 'Pods ohne Controller',
         desc: 'Pods, die von keinem Deployment, StatefulSet, Job oder anderen Controller verwaltet werden — sie werden nach Löschung, Eviction oder Node-Ausfall nicht neu erstellt.',
       },
+      'ingress-conflicts': {
+        title: 'Kollidierende Ingress-Routen',
+        desc: 'Ingresses derselben Klasse, die denselben Host und Pfad definieren — welches Backend den Traffic erhält, hängt vom Controller ab.',
+      },
     },
   },
   actions: {
