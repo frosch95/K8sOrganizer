@@ -353,6 +353,10 @@ export const de: Messages = {
         title: 'Namespaces ohne NetworkPolicy',
         desc: 'Namespaces, deren Pods Traffic von überall annehmen: gar keine NetworkPolicy oder Pods, die von keiner Ingress-Policy erfasst werden (ohne Control-Plane-Namespaces).',
       },
+      'risky-rbac-bindings': {
+        title: 'Riskante RBAC-Bindings',
+        desc: "Bindings, die volle Admin-Rechte (cluster-admin oder '*' auf '*') an Nicht-System-User, -Gruppen oder -ServiceAccounts vergeben oder auf eine fehlende Rolle bzw. einen fehlenden ServiceAccount verweisen.",
+      },
     },
   },
   actions: {

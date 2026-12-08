@@ -346,6 +346,10 @@ export const en = {
         title: 'Namespaces without NetworkPolicy',
         desc: 'Namespaces whose pods accept traffic from anywhere: no NetworkPolicy at all, or pods not selected by any ingress policy (control-plane namespaces excluded).',
       },
+      'risky-rbac-bindings': {
+        title: 'Risky RBAC bindings',
+        desc: "Bindings that grant full admin rights (cluster-admin or '*' on '*') to non-system users, groups or ServiceAccounts, or that reference a missing role or ServiceAccount.",
+      },
     },
   },
   actions: {
