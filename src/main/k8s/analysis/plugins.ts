@@ -12,6 +12,7 @@ import {
   missingHealthProbes,
   missingPdb,
   missingResourceLimits,
+  namespacesWithoutNetworkPolicy,
   nodesNotReady,
   podsInErrorState,
   pvcNotBound,
@@ -229,5 +230,11 @@ export const ANALYSIS_PLUGINS: AnalysisPlugin[] = [
     severity: 4,
     inputs: ['jobs', 'cronjobs'],
     analyze: ({ jobs, cronjobs }) => failedJobs(jobs, cronjobs),
+  },
+  {
+    id: 'namespaces-without-networkpolicy',
+    severity: 4,
+    inputs: ['pods', 'networkpolicies'],
+    analyze: ({ pods, networkpolicies }) => namespacesWithoutNetworkPolicy(pods, networkpolicies),
   },
 ]

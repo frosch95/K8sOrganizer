@@ -27,6 +27,7 @@ export interface AnalysisInput {
   roles: unknown[]
   clusterroles: unknown[]
   cronjobs: unknown[]
+  networkpolicies: unknown[]
   /** Full TLS secrets (type kubernetes.io/tls), for certificate expiry. */
   tlsSecrets: unknown[]
   events: unknown[]
@@ -1291,6 +1292,76 @@ export function failedJobs(jobs: unknown[], cronjobs: unknown[]): AnalysisFindin
         name: meta.name,
         message: problems.join(', '),
         ref: ref('cronjobs', meta),
+      })
+    }
+  }
+  return findings
+}
+
+/** Control-plane namespaces that are managed by the cluster itself. */
+const SYSTEM_NAMESPACES = new Set(['kube-system', 'kube-public', 'kube-node-lease'])
+
+/** Pods that are still running or about to run (not Succeeded/Failed). */
+function isActivePod(pod: unknown): boolean {
+  const phase = statusOf(pod).phase
+  return phase !== 'Succeeded' && phase !== 'Failed'
+}
+
+/** Whether a NetworkPolicy restricts ingress (policyTypes defaults to Ingress). */
+function restrictsIngress(policy: unknown): boolean {
+  const types = specOf(policy).policyTypes
+  return !Array.isArray(types) || types.length === 0 || types.includes('Ingress')
+}
+
+/**
+ * Namespaces (outside the control plane) whose pods accept traffic from
+ * anywhere: no NetworkPolicy at all, or pods not selected by any ingress
+ * policy. Host-network pods are skipped; NetworkPolicies don't apply to them.
+ */
+export function namespacesWithoutNetworkPolicy(
+  pods: unknown[],
+  networkpolicies: unknown[],
+): AnalysisFinding[] {
+  const podsByNamespace = new Map<string, Record<string, string>[]>()
+  for (const pod of pods) {
+    const meta = metaOf(pod)
+    if (!meta.name || !meta.namespace || SYSTEM_NAMESPACES.has(meta.namespace)) continue
+    if (!isActivePod(pod) || specOf(pod).hostNetwork === true) continue
+    const list = podsByNamespace.get(meta.namespace) ?? []
+    list.push(meta.labels)
+    podsByNamespace.set(meta.namespace, list)
+  }
+  const policiesByNamespace = new Map<string, unknown[]>()
+  for (const policy of networkpolicies) {
+    const meta = metaOf(policy)
+    if (!meta.namespace) continue
+    const list = policiesByNamespace.get(meta.namespace) ?? []
+    list.push(policy)
+    policiesByNamespace.set(meta.namespace, list)
+  }
+  const findings: AnalysisFinding[] = []
+  for (const [namespace, podLabels] of [...podsByNamespace].sort(([a], [b]) =>
+    a.localeCompare(b),
+  )) {
+    const policies = policiesByNamespace.get(namespace) ?? []
+    let message: string | undefined
+    if (policies.length === 0) {
+      const n = podLabels.length
+      message = `No NetworkPolicy — ${n} ${n === 1 ? 'pod accepts' : 'pods accept'} traffic from anywhere`
+    } else {
+      const selectors = policies.filter(restrictsIngress).map((p) => specOf(p).podSelector)
+      const uncovered = podLabels.filter(
+        (labels) => !selectors.some((sel) => labelSelectorCovers(sel, labels)),
+      ).length
+      if (uncovered > 0) {
+        message = `${uncovered} of ${podLabels.length} pods not selected by any ingress NetworkPolicy`
+      }
+    }
+    if (message) {
+      findings.push({
+        name: namespace,
+        message,
+        ref: { resourceType: 'namespaces', name: namespace },
       })
     }
   }

@@ -12,6 +12,7 @@ import {
   missingHealthProbes,
   missingPdb,
   missingResourceLimits,
+  namespacesWithoutNetworkPolicy,
   nodesNotReady,
   podConfigReferences,
   podsInErrorState,
@@ -984,5 +985,36 @@ describe('failedJobs', () => {
       'never: No successful run yet',
     ])
     expect(findings[0].ref?.resourceType).toBe('cronjobs')
+  })
+})
+
+describe('namespacesWithoutNetworkPolicy', () => {
+  const policy = (namespace: string, podSelector: object, policyTypes?: string[]) => ({
+    metadata: { namespace, name: 'np' },
+    spec: { podSelector, ...(policyTypes ? { policyTypes } : {}) },
+  })
+
+  it('flags namespaces without policies and pods not covered by an ingress policy', () => {
+    const findings = namespacesWithoutNetworkPolicy(
+      [
+        pod('open', 'a', { app: 'a' }),
+        pod('partial', 'web', { app: 'web' }),
+        pod('partial', 'db', { app: 'db' }),
+        pod('locked', 'x', { app: 'x' }),
+        pod('kube-system', 'dns', { app: 'dns' }),
+        pod('hostnet', 'agent', {}, { hostNetwork: true }),
+        { ...pod('done', 'job-1', {}), status: { phase: 'Succeeded' } },
+      ],
+      [
+        policy('partial', { matchLabels: { app: 'web' } }),
+        policy('partial', { matchLabels: { app: 'db' } }, ['Egress']),
+        policy('locked', {}),
+      ],
+    )
+    expect(findings.map((f) => `${f.name}: ${f.message}`)).toEqual([
+      'open: No NetworkPolicy — 1 pod accepts traffic from anywhere',
+      'partial: 1 of 2 pods not selected by any ingress NetworkPolicy',
+    ])
+    expect(findings[0].ref).toEqual({ resourceType: 'namespaces', name: 'open' })
   })
 })
