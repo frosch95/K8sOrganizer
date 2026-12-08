@@ -338,6 +338,10 @@ export const en = {
         title: 'Unhealthy rollouts',
         desc: 'Deployments, StatefulSets and DaemonSets with fewer ready pods than desired, or a rollout that exceeded its progress deadline.',
       },
+      'failed-jobs': {
+        title: 'Failed Jobs and CronJobs',
+        desc: 'Jobs that failed (e.g. backoff limit reached) and CronJobs that are suspended or whose last run did not succeed.',
+      },
     },
   },
   actions: {

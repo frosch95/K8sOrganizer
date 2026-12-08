@@ -65,6 +65,8 @@ const DOCS_URLS: Record<AnalysisPluginId, string> = {
     'https://kubernetes.io/docs/tasks/debug/debug-application/debug-application-introspection/',
   'unhealthy-rollouts':
     'https://kubernetes.io/docs/concepts/workloads/controllers/deployment/#deployment-status',
+  'failed-jobs':
+    'https://kubernetes.io/docs/concepts/workloads/controllers/job/#handling-pod-and-container-failures',
 }
 
 export interface AnalysisRenderContext {
@@ -138,6 +140,7 @@ const PLUGIN_ORDER: AnalysisPluginId[] = [
   'tls-cert-expiring',
   'warning-events',
   'unhealthy-rollouts',
+  'failed-jobs',
 ]
 
 export const ANALYSIS_DISPLAY_PLUGINS: AnalysisDisplayPlugin[] = PLUGIN_ORDER.map((id) => ({
