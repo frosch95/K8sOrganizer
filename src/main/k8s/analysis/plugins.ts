@@ -21,6 +21,7 @@ import {
   podsStuckTerminating,
   pvcNotBound,
   rbacWildcard,
+  releasedPersistentVolumes,
   resourceQuotasNearLimit,
   riskyRbacBindings,
   selectorMismatch,
@@ -279,5 +280,11 @@ export const ANALYSIS_PLUGINS: AnalysisPlugin[] = [
     severity: 3,
     inputs: ['pods'],
     analyze: ({ pods }) => podsStuckTerminating(pods),
+  },
+  {
+    id: 'released-pvs',
+    severity: 2,
+    inputs: ['persistentvolumes'],
+    analyze: ({ persistentvolumes }) => releasedPersistentVolumes(persistentvolumes),
   },
 ]

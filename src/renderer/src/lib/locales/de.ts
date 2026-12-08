@@ -377,6 +377,10 @@ export const de: Messages = {
         title: 'Hängende terminierende Pods',
         desc: 'Pods, die seit mehr als zehn Minuten terminieren — meist blockiert durch einen Finalizer oder einen nicht erreichbaren Node.',
       },
+      'released-pvs': {
+        title: 'Freigegebene oder fehlerhafte PersistentVolumes',
+        desc: 'PersistentVolumes, deren Claim gelöscht wurde (Released) oder deren Freigabe fehlschlug — der Speicher bleibt belegt und verursacht weiter Kosten.',
+      },
     },
   },
   actions: {

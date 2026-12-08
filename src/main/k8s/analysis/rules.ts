@@ -1672,3 +1672,30 @@ export function podsStuckTerminating(pods: unknown[], now = Date.now()): Analysi
   }
   return findings
 }
+
+/**
+ * PersistentVolumes in phase Released (their claim was deleted, the volume and
+ * its data are retained) or Failed (automatic reclamation failed). Both keep
+ * storage allocated until an admin cleans them up.
+ */
+export function releasedPersistentVolumes(persistentvolumes: unknown[]): AnalysisFinding[] {
+  const findings: AnalysisFinding[] = []
+  for (const pv of persistentvolumes) {
+    const meta = metaOf(pv)
+    if (!meta.name) continue
+    const phase = statusOf(pv).phase
+    if (phase !== 'Released' && phase !== 'Failed') continue
+    const claim = asObject(specOf(pv).claimRef)
+    const claimName =
+      typeof claim.name === 'string' ? `${String(claim.namespace ?? '')}/${claim.name}` : ''
+    const policy = specOf(pv).persistentVolumeReclaimPolicy
+    findings.push({
+      name: meta.name,
+      message: `Phase ${phase}${claimName ? `, former claim ${claimName}` : ''}${
+        typeof policy === 'string' ? `, reclaim policy ${policy}` : ''
+      }`,
+      ref: ref('persistentvolumes', meta),
+    })
+  }
+  return findings
+}
