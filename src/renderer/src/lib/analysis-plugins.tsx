@@ -70,6 +70,8 @@ const DOCS_URLS: Record<AnalysisPluginId, string> = {
   'namespaces-without-networkpolicy':
     'https://kubernetes.io/docs/concepts/services-networking/network-policies/#default-policies',
   'risky-rbac-bindings': 'https://kubernetes.io/docs/concepts/security/rbac-good-practices/',
+  'loadbalancer-without-address':
+    'https://kubernetes.io/docs/concepts/services-networking/service/#loadbalancer',
 }
 
 export interface AnalysisRenderContext {
@@ -146,6 +148,7 @@ const PLUGIN_ORDER: AnalysisPluginId[] = [
   'failed-jobs',
   'namespaces-without-networkpolicy',
   'risky-rbac-bindings',
+  'loadbalancer-without-address',
 ]
 
 export const ANALYSIS_DISPLAY_PLUGINS: AnalysisDisplayPlugin[] = PLUGIN_ORDER.map((id) => ({
