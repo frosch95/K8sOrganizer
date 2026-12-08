@@ -482,9 +482,14 @@ const DANGEROUS_CAPABILITIES = new Set([
   'SETGID',
 ])
 
+/** Seccomp profile types accepted by the Pod Security "restricted" level. */
+const RESTRICTED_SECCOMP_TYPES = new Set(['RuntimeDefault', 'Localhost'])
+
 /**
  * Pods with security-relevant spec problems: privileged containers, host
- * network/PID/IPC, runAsNonRoot not enforced, dangerous added capabilities.
+ * network/PID/IPC, runAsNonRoot not enforced, dangerous added capabilities,
+ * plus the Pod Security "restricted" requirements of a seccomp profile
+ * (RuntimeDefault/Localhost) and dropping all capabilities.
  * One finding per pod, listing the issues.
  */
 export function insecurePodSpec(pods: unknown[]): AnalysisFinding[] {
@@ -501,12 +506,20 @@ export function insecurePodSpec(pods: unknown[]): AnalysisFinding[] {
     const podNonRoot = podSec.runAsNonRoot === true
     const containers = allContainersOf(pod)
     let allNonRoot = containers.length > 0
+    const podSeccomp = RESTRICTED_SECCOMP_TYPES.has(String(asObject(podSec.seccompProfile).type))
+    let allSeccomp = containers.length > 0
+    const capsNotDropped: string[] = []
     for (const c of containers) {
       const name = typeof c.name === 'string' ? c.name : 'container'
       const sec = asObject(c.securityContext)
       if (sec.privileged === true) issues.push(`${name}: privileged`)
       if (sec.allowPrivilegeEscalation === true) issues.push(`${name}: allowPrivilegeEscalation`)
       if (sec.runAsNonRoot !== true) allNonRoot = false
+      if (!RESTRICTED_SECCOMP_TYPES.has(String(asObject(sec.seccompProfile).type))) {
+        allSeccomp = false
+      }
+      const drop = asObject(sec.capabilities).drop
+      if (!Array.isArray(drop) || !drop.includes('ALL')) capsNotDropped.push(name)
       const caps = asObject(asObject(sec.capabilities).add)
       const added = Array.isArray(caps) ? caps : []
       const dangerous = added.filter(
@@ -515,6 +528,10 @@ export function insecurePodSpec(pods: unknown[]): AnalysisFinding[] {
       if (dangerous.length > 0) issues.push(`${name}: capabilities ${dangerous.join(',')}`)
     }
     if (!podNonRoot && !allNonRoot) issues.push('runAsNonRoot not enforced')
+    if (!podSeccomp && !allSeccomp) issues.push('no seccompProfile (RuntimeDefault)')
+    if (capsNotDropped.length > 0) {
+      issues.push(`capabilities not dropped (drop: [ALL]): ${capsNotDropped.join(', ')}`)
+    }
     if (issues.length > 0) {
       findings.push({
         namespace: meta.namespace,
