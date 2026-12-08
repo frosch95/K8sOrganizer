@@ -81,6 +81,8 @@ const DOCS_URLS: Record<AnalysisPluginId, string> = {
   'released-pvs': 'https://kubernetes.io/docs/concepts/storage/persistent-volumes/#reclaiming',
   'pods-without-controller':
     'https://kubernetes.io/docs/concepts/configuration/overview/#naked-pods-vs-replicasets-deployments-and-jobs',
+  'ingress-conflicts':
+    'https://kubernetes.io/docs/concepts/services-networking/ingress/#ingress-rules',
 }
 
 export interface AnalysisRenderContext {
@@ -164,6 +166,7 @@ const PLUGIN_ORDER: AnalysisPluginId[] = [
   'pods-stuck-terminating',
   'released-pvs',
   'pods-without-controller',
+  'ingress-conflicts',
 ]
 
 export const ANALYSIS_DISPLAY_PLUGINS: AnalysisDisplayPlugin[] = PLUGIN_ORDER.map((id) => ({

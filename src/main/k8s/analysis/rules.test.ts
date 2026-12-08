@@ -5,6 +5,7 @@ import {
   failedJobs,
   frequentRestarts,
   hpaProblems,
+  ingressConflicts,
   ingressesWithoutService,
   ingressWithoutTls,
   insecurePodSpec,
@@ -1318,5 +1319,40 @@ describe('podsWithoutController', () => {
       { ...pod('shop', 'done', {}), status: { phase: 'Succeeded' } },
     ])
     expect(findings.map((f) => f.name)).toEqual(['naked'])
+  })
+})
+
+describe('ingressConflicts', () => {
+  const ingress = (
+    namespace: string,
+    name: string,
+    routes: [string | undefined, string | undefined][],
+    ingressClassName?: string,
+  ) => ({
+    metadata: { namespace, name },
+    spec: {
+      ...(ingressClassName ? { ingressClassName } : {}),
+      rules: routes.map(([host, path]) => ({ host, http: { paths: [{ path }] } })),
+    },
+  })
+
+  it('flags ingresses of the same class sharing host and path', () => {
+    const findings = ingressConflicts([
+      ingress('shop', 'a', [
+        ['shop.example.com', '/api'],
+        ['shop.example.com', '/'],
+      ]),
+      ingress('web', 'b', [['shop.example.com', '/api']]),
+      ingress('web', 'c', [['shop.example.com', '/api']], 'internal'),
+      ingress('web', 'd', [['other.example.com', '/api']]),
+      ingress('web', 'e', [[undefined, undefined]]),
+      ingress('web', 'f', [[undefined, '/']]),
+    ])
+    expect(findings.map((f) => `${f.namespace}/${f.name}: ${f.message}`)).toEqual([
+      'shop/a: shop.example.com/api also defined in web/b',
+      'web/b: shop.example.com/api also defined in shop/a',
+      'web/e: */ also defined in web/f',
+      'web/f: */ also defined in web/e',
+    ])
   })
 })

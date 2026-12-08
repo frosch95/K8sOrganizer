@@ -378,6 +378,10 @@ export const en = {
         title: 'Pods without controller',
         desc: 'Pods not managed by a Deployment, StatefulSet, Job or other controller — they are not recreated after deletion, eviction or a node failure.',
       },
+      'ingress-conflicts': {
+        title: 'Conflicting Ingress routes',
+        desc: 'Ingresses of the same class that define the same host and path — which backend receives the traffic depends on the controller.',
+      },
     },
   },
   actions: {

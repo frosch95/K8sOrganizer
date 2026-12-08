@@ -6,6 +6,7 @@ import {
   failedJobs,
   frequentRestarts,
   hpaProblems,
+  ingressConflicts,
   ingressesWithoutService,
   ingressWithoutTls,
   insecurePodSpec,
@@ -293,5 +294,11 @@ export const ANALYSIS_PLUGINS: AnalysisPlugin[] = [
     severity: 2,
     inputs: ['pods'],
     analyze: ({ pods }) => podsWithoutController(pods),
+  },
+  {
+    id: 'ingress-conflicts',
+    severity: 3,
+    inputs: ['ingresses'],
+    analyze: ({ ingresses }) => ingressConflicts(ingresses),
   },
 ]
