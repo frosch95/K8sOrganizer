@@ -18,6 +18,7 @@ import {
   namespacesWithoutNetworkPolicy,
   nodesNotReady,
   podsInErrorState,
+  podsStuckTerminating,
   pvcNotBound,
   rbacWildcard,
   resourceQuotasNearLimit,
@@ -272,5 +273,11 @@ export const ANALYSIS_PLUGINS: AnalysisPlugin[] = [
     severity: 3,
     inputs: ['nodes'],
     analyze: ({ nodes }) => cordonedNodes(nodes),
+  },
+  {
+    id: 'pods-stuck-terminating',
+    severity: 3,
+    inputs: ['pods'],
+    analyze: ({ pods }) => podsStuckTerminating(pods),
   },
 ]

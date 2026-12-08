@@ -301,6 +301,7 @@ export type AnalysisPluginId =
   | 'hpa-problems'
   | 'resourcequota-near-limit'
   | 'cordoned-nodes'
+  | 'pods-stuck-terminating'
 
 /** Severity of an analysis: 1 = harmless, 5 = critical. */
 export type AnalysisSeverity = 1 | 2 | 3 | 4 | 5

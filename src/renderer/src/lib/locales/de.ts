@@ -373,6 +373,10 @@ export const de: Messages = {
         title: 'Gesperrte Nodes (cordoned)',
         desc: 'Als unschedulable markierte Nodes, z. B. nach einer Wartung vergessen — sie verringern die Kapazität für neue Pods.',
       },
+      'pods-stuck-terminating': {
+        title: 'Hängende terminierende Pods',
+        desc: 'Pods, die seit mehr als zehn Minuten terminieren — meist blockiert durch einen Finalizer oder einen nicht erreichbaren Node.',
+      },
     },
   },
   actions: {

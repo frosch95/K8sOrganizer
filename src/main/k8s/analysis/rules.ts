@@ -1645,3 +1645,30 @@ export function cordonedNodes(nodes: unknown[]): AnalysisFinding[] {
   }
   return findings
 }
+
+/** Pods terminating longer than this are considered stuck. */
+const TERMINATING_GRACE_MS = 10 * 60 * 1000
+
+/**
+ * Pods that have been terminating for more than ten minutes (deletion
+ * timestamp set) — usually blocked by a finalizer or an unreachable node.
+ */
+export function podsStuckTerminating(pods: unknown[], now = Date.now()): AnalysisFinding[] {
+  const findings: AnalysisFinding[] = []
+  for (const pod of pods) {
+    const meta = metaOf(pod)
+    if (!meta.name || !meta.namespace) continue
+    const deletedAt = timeMs(asObject(asObject(pod).metadata).deletionTimestamp)
+    if (deletedAt === undefined || now - deletedAt < TERMINATING_GRACE_MS) continue
+    const minutes = Math.floor((now - deletedAt) / 60000)
+    const finalizers = asObject(asObject(pod).metadata).finalizers
+    const blockers = Array.isArray(finalizers) && finalizers.length > 0
+    findings.push({
+      namespace: meta.namespace,
+      name: meta.name,
+      message: `Terminating for ${minutes} min${blockers ? ` (finalizers: ${finalizers.join(', ')})` : ''}`,
+      ref: ref('pods', meta),
+    })
+  }
+  return findings
+}

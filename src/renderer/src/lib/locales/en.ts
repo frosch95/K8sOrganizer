@@ -366,6 +366,10 @@ export const en = {
         title: 'Cordoned nodes',
         desc: 'Nodes marked unschedulable, e.g. forgotten after maintenance — they reduce the capacity available for new pods.',
       },
+      'pods-stuck-terminating': {
+        title: 'Pods stuck terminating',
+        desc: 'Pods that have been terminating for more than ten minutes — usually blocked by a finalizer or an unreachable node.',
+      },
     },
   },
   actions: {
