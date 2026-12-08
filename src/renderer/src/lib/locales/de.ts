@@ -349,6 +349,10 @@ export const de: Messages = {
         title: 'Fehlgeschlagene Jobs und CronJobs',
         desc: 'Fehlgeschlagene Jobs (z. B. Backoff-Limit erreicht) sowie CronJobs, die pausiert sind oder deren letzter Lauf nicht erfolgreich war.',
       },
+      'namespaces-without-networkpolicy': {
+        title: 'Namespaces ohne NetworkPolicy',
+        desc: 'Namespaces, deren Pods Traffic von überall annehmen: gar keine NetworkPolicy oder Pods, die von keiner Ingress-Policy erfasst werden (ohne Control-Plane-Namespaces).',
+      },
     },
   },
   actions: {
