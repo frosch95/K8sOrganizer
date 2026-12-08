@@ -72,6 +72,7 @@ const DOCS_URLS: Record<AnalysisPluginId, string> = {
   'risky-rbac-bindings': 'https://kubernetes.io/docs/concepts/security/rbac-good-practices/',
   'loadbalancer-without-address':
     'https://kubernetes.io/docs/concepts/services-networking/service/#loadbalancer',
+  'hpa-problems': 'https://kubernetes.io/docs/tasks/run-application/horizontal-pod-autoscale/',
 }
 
 export interface AnalysisRenderContext {
@@ -149,6 +150,7 @@ const PLUGIN_ORDER: AnalysisPluginId[] = [
   'namespaces-without-networkpolicy',
   'risky-rbac-bindings',
   'loadbalancer-without-address',
+  'hpa-problems',
 ]
 
 export const ANALYSIS_DISPLAY_PLUGINS: AnalysisDisplayPlugin[] = PLUGIN_ORDER.map((id) => ({

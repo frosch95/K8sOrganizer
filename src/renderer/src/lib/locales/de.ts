@@ -361,6 +361,10 @@ export const de: Messages = {
         title: 'LoadBalancer-Services ohne Adresse',
         desc: 'Services vom Typ LoadBalancer ohne externe IP oder Hostnamen — sie sind von außerhalb des Clusters nicht erreichbar.',
       },
+      'hpa-problems': {
+        title: 'HPA-Probleme',
+        desc: 'HorizontalPodAutoscaler, deren Ziel fehlt, deren Skalierung inaktiv ist (z. B. Metriken nicht verfügbar), die bei maxReplicas festhängen oder deren Auslastungsziel keine Container-Requests hat.',
+      },
     },
   },
   actions: {
