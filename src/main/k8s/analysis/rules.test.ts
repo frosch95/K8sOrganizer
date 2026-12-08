@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import {
+  cordonedNodes,
   failedJobs,
   frequentRestarts,
   hpaProblems,
@@ -1235,5 +1236,16 @@ describe('resourceQuotasNearLimit', () => {
         ref: { resourceType: 'resourcequotas', namespace: 'shop', name: 'compute' },
       },
     ])
+  })
+})
+
+describe('cordonedNodes', () => {
+  it('flags unschedulable nodes only', () => {
+    const findings = cordonedNodes([
+      { metadata: { name: 'n1' }, spec: { unschedulable: true } },
+      { metadata: { name: 'n2' }, spec: {} },
+    ])
+    expect(findings.map((f) => f.name)).toEqual(['n1'])
+    expect(findings[0].ref).toEqual({ resourceType: 'nodes', name: 'n1' })
   })
 })

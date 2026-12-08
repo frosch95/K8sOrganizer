@@ -369,6 +369,10 @@ export const de: Messages = {
         title: 'ResourceQuotas fast ausgeschöpft',
         desc: 'ResourceQuotas, bei denen eine Ressource zu 90 % oder mehr ihres Limits genutzt ist — neue Pods, PVCs oder Objekte im Namespace werden bald abgelehnt.',
       },
+      'cordoned-nodes': {
+        title: 'Gesperrte Nodes (cordoned)',
+        desc: 'Als unschedulable markierte Nodes, z. B. nach einer Wartung vergessen — sie verringern die Kapazität für neue Pods.',
+      },
     },
   },
   actions: {

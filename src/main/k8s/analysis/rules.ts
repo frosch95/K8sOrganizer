@@ -1627,3 +1627,21 @@ export function resourceQuotasNearLimit(resourcequotas: unknown[]): AnalysisFind
   }
   return findings
 }
+
+/**
+ * Nodes marked unschedulable (cordoned), e.g. left over after maintenance —
+ * no new pods are placed on them.
+ */
+export function cordonedNodes(nodes: unknown[]): AnalysisFinding[] {
+  const findings: AnalysisFinding[] = []
+  for (const node of nodes) {
+    const meta = metaOf(node)
+    if (!meta.name || specOf(node).unschedulable !== true) continue
+    findings.push({
+      name: meta.name,
+      message: 'Node is cordoned (unschedulable) — no new pods are scheduled on it',
+      ref: ref('nodes', meta),
+    })
+  }
+  return findings
+}
