@@ -20,6 +20,7 @@ import {
   serviceTargetPortMismatch,
   singleReplica,
   tlsCertsExpiring,
+  unhealthyRollouts,
   unusedConfigMaps,
   unusedPvcs,
   unusedSecrets,
@@ -210,5 +211,16 @@ export const ANALYSIS_PLUGINS: AnalysisPlugin[] = [
     severity: 4,
     inputs: ['events'],
     analyze: ({ events }) => warningEvents(events),
+  },
+  {
+    id: 'unhealthy-rollouts',
+    severity: 5,
+    inputs: ['deployments', 'statefulsets', 'daemonsets'],
+    analyze: ({ deployments, statefulsets, daemonsets }) =>
+      unhealthyRollouts([
+        { resourceType: 'deployments', items: deployments },
+        { resourceType: 'statefulsets', items: statefulsets },
+        { resourceType: 'daemonsets', items: daemonsets },
+      ]),
   },
 ]

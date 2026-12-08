@@ -293,6 +293,7 @@ export type AnalysisPluginId =
   | 'rbac-wildcard'
   | 'tls-cert-expiring'
   | 'warning-events'
+  | 'unhealthy-rollouts'
 
 /** Severity of an analysis: 1 = harmless, 5 = critical. */
 export type AnalysisSeverity = 1 | 2 | 3 | 4 | 5

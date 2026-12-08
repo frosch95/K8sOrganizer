@@ -341,6 +341,10 @@ export const de: Messages = {
         title: 'Warning-Events',
         desc: 'Warning-Events mit Fehler-Reasons (FailedScheduling, BackOff, ...) — sie erklären, warum Ressourcen hängen.',
       },
+      'unhealthy-rollouts': {
+        title: 'Fehlerhafte Rollouts',
+        desc: 'Deployments, StatefulSets und DaemonSets mit weniger bereiten Pods als gewünscht oder einem Rollout, das seine Progress-Deadline überschritten hat.',
+      },
     },
   },
   actions: {

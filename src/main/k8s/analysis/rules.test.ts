@@ -22,6 +22,7 @@ import {
   serviceTargetPortMismatch,
   singleReplica,
   tlsCertsExpiring,
+  unhealthyRollouts,
   unusedConfigMaps,
   unusedPvcs,
   unusedSecrets,
@@ -867,5 +868,56 @@ describe('unusedSecrets', () => {
     )
     expect(findings.map((f) => f.name)).toEqual(['orphan-sec'])
     expect(findings[0].ref?.resourceType).toBe('secrets')
+  })
+})
+
+describe('unhealthyRollouts', () => {
+  const workload = (name: string, spec: object, status: object) => ({
+    metadata: { namespace: 'shop', name },
+    spec,
+    status,
+  })
+
+  it('flags workloads with fewer ready pods than desired and stuck rollouts', () => {
+    const findings = unhealthyRollouts([
+      {
+        resourceType: 'deployments',
+        items: [
+          workload('ok', { replicas: 2 }, { readyReplicas: 2 }),
+          workload('degraded', { replicas: 3 }, { readyReplicas: 1 }),
+          workload('default-replicas', {}, {}),
+          workload('scaled-down', { replicas: 0 }, {}),
+          workload(
+            'stuck',
+            { replicas: 1 },
+            {
+              readyReplicas: 1,
+              conditions: [
+                { type: 'Progressing', status: 'False', reason: 'ProgressDeadlineExceeded' },
+              ],
+            },
+          ),
+        ],
+      },
+      {
+        resourceType: 'statefulsets',
+        items: [workload('db', { replicas: 2 }, { readyReplicas: 0 })],
+      },
+      {
+        resourceType: 'daemonsets',
+        items: [
+          workload('agent', {}, { desiredNumberScheduled: 3, numberReady: 2 }),
+          workload('fine', {}, { desiredNumberScheduled: 3, numberReady: 3 }),
+        ],
+      },
+    ])
+    expect(findings.map((f) => `${f.name}: ${f.message}`)).toEqual([
+      'degraded: 1/3 replicas ready',
+      'default-replicas: 0/1 replicas ready',
+      'stuck: rollout exceeded its progress deadline',
+      'db: 0/2 replicas ready',
+      'agent: 2/3 pods ready',
+    ])
+    expect(findings[3].ref).toEqual({ resourceType: 'statefulsets', namespace: 'shop', name: 'db' })
   })
 })
