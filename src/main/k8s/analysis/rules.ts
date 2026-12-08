@@ -1722,3 +1722,56 @@ export function podsWithoutController(pods: unknown[]): AnalysisFinding[] {
   }
   return findings
 }
+
+/**
+ * Ingresses of the same ingress class that define the same host and path —
+ * which backend receives the traffic depends on the controller. One finding
+ * per involved Ingress, naming the routes and the other Ingresses.
+ */
+export function ingressConflicts(ingresses: unknown[]): AnalysisFinding[] {
+  const owners = new Map<string, Set<string>>()
+  for (const ingress of ingresses) {
+    const meta = metaOf(ingress)
+    if (!meta.name || !meta.namespace) continue
+    const spec = specOf(ingress)
+    const ingressClass =
+      typeof spec.ingressClassName === 'string'
+        ? spec.ingressClassName
+        : (meta.annotations['kubernetes.io/ingress.class'] ?? '')
+    const rules = Array.isArray(spec.rules) ? spec.rules.map(asObject) : []
+    for (const rule of rules) {
+      const host = typeof rule.host === 'string' && rule.host ? rule.host : '*'
+      const rawPaths = asObject(rule.http).paths
+      const paths = Array.isArray(rawPaths) ? rawPaths.map(asObject) : []
+      for (const p of paths) {
+        const path = typeof p.path === 'string' && p.path ? p.path : '/'
+        const key = `${ingressClass}\u0000${host}${path}`
+        const set = owners.get(key) ?? new Set<string>()
+        set.add(`${meta.namespace}/${meta.name}`)
+        owners.set(key, set)
+      }
+    }
+  }
+  const conflicts = new Map<string, { routes: string[]; others: Set<string> }>()
+  for (const [key, set] of owners) {
+    if (set.size < 2) continue
+    const route = key.split('\u0000')[1]
+    for (const id of set) {
+      const entry = conflicts.get(id) ?? { routes: [], others: new Set<string>() }
+      entry.routes.push(route)
+      for (const other of set) if (other !== id) entry.others.add(other)
+      conflicts.set(id, entry)
+    }
+  }
+  const findings: AnalysisFinding[] = []
+  for (const [id, { routes, others }] of [...conflicts].sort(([a], [b]) => a.localeCompare(b))) {
+    const [namespace, name] = id.split('/')
+    findings.push({
+      namespace,
+      name,
+      message: `${routes.join(', ')} also defined in ${[...others].join(', ')}`,
+      ref: { resourceType: 'ingresses', namespace, name },
+    })
+  }
+  return findings
+}
