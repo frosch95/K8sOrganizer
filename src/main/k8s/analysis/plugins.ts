@@ -2,6 +2,7 @@ import type { AnalysisFinding, AnalysisPluginId, AnalysisSeverity } from '@share
 
 import {
   type AnalysisInput,
+  failedJobs,
   frequentRestarts,
   ingressesWithoutService,
   ingressWithoutTls,
@@ -222,5 +223,11 @@ export const ANALYSIS_PLUGINS: AnalysisPlugin[] = [
         { resourceType: 'statefulsets', items: statefulsets },
         { resourceType: 'daemonsets', items: daemonsets },
       ]),
+  },
+  {
+    id: 'failed-jobs',
+    severity: 4,
+    inputs: ['jobs', 'cronjobs'],
+    analyze: ({ jobs, cronjobs }) => failedJobs(jobs, cronjobs),
   },
 ]
