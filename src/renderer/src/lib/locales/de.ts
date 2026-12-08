@@ -267,7 +267,7 @@ export const de: Messages = {
       },
       'pods-error-state': {
         title: 'Pods im Fehlerzustand',
-        desc: 'Pods mit Phase Pending oder Failed oder deren Container in einem bekannten Fehlerzustand warten (CrashLoopBackOff, ImagePullBackOff, ...).',
+        desc: 'Pods mit Phase Failed, nicht schedulbare oder seit mehr als fünf Minuten Pending-Pods oder Pods, deren Container in einem bekannten Fehlerzustand warten (CrashLoopBackOff, ImagePullBackOff, ...).',
       },
       'frequent-restarts': {
         title: 'Häufige Container-Neustarts',
