@@ -230,6 +230,13 @@ export const de: Messages = {
     sectionUnavailable: 'Nicht verfügbar ({count})',
     sectionWithFindings: 'Mit Befunden ({count})',
     sectionWithoutFindings: 'Ohne Befunde ({count})',
+    export: 'Exportieren',
+    exportHtml: 'Als HTML exportieren',
+    exportMarkdown: 'Als Markdown exportieren',
+    exportCluster: 'Cluster',
+    exportStartedAt: 'Gestartet',
+    exportDuration: 'Dauer',
+    exportTotal: 'Befunde gesamt',
     docsLink: 'Dokumentation',
     severity: {
       1: '1 - Harmlos',
