@@ -327,7 +327,7 @@ export const de: Messages = {
       },
       'insecure-pod-spec': {
         title: 'Unsichere Pod-Specs',
-        desc: 'Pods mit privilegierten Containern, hostNetwork/hostPID/hostIPC, nicht erzwungenem runAsNonRoot oder gefährlichen Capabilities.',
+        desc: 'Pods mit privilegierten Containern, hostNetwork/hostPID/hostIPC, nicht erzwungenem runAsNonRoot, gefährlichen Capabilities, fehlendem Seccomp-Profil oder nicht entfernten Capabilities (Pod Security "restricted").',
       },
       'rbac-wildcard': {
         title: 'RBAC-Wildcards',

@@ -721,8 +721,13 @@ describe('insecurePodSpec', () => {
       {
         metadata: { namespace: 'shop', name: 'good', labels: {} },
         spec: {
-          securityContext: { runAsNonRoot: true },
-          containers: [{ name: 'c', securityContext: { runAsNonRoot: true } }],
+          securityContext: { runAsNonRoot: true, seccompProfile: { type: 'RuntimeDefault' } },
+          containers: [
+            {
+              name: 'c',
+              securityContext: { runAsNonRoot: true, capabilities: { drop: ['ALL'] } },
+            },
+          ],
         },
       },
     ])
@@ -732,6 +737,41 @@ describe('insecurePodSpec', () => {
     expect(findings[0].message).toContain('SYS_ADMIN')
     expect(findings[0].message).not.toContain('CHOWN')
     expect(findings[0].message).toContain('runAsNonRoot not enforced')
+  })
+
+  it('requires a seccomp profile and dropping all capabilities', () => {
+    const hardened = { runAsNonRoot: true, capabilities: { drop: ['ALL'] } }
+    const findings = insecurePodSpec([
+      {
+        metadata: { namespace: 'shop', name: 'no-seccomp' },
+        spec: { containers: [{ name: 'c', securityContext: hardened }] },
+      },
+      {
+        metadata: { namespace: 'shop', name: 'container-seccomp' },
+        spec: {
+          containers: [
+            {
+              name: 'c',
+              securityContext: { ...hardened, seccompProfile: { type: 'Localhost' } },
+            },
+          ],
+        },
+      },
+      {
+        metadata: { namespace: 'shop', name: 'caps' },
+        spec: {
+          securityContext: { runAsNonRoot: true, seccompProfile: { type: 'RuntimeDefault' } },
+          containers: [
+            { name: 'app', securityContext: { capabilities: { drop: ['NET_RAW'] } } },
+            { name: 'side', securityContext: hardened },
+          ],
+        },
+      },
+    ])
+    expect(findings.map((f) => `${f.name}: ${f.message}`)).toEqual([
+      'no-seccomp: no seccompProfile (RuntimeDefault)',
+      'caps: capabilities not dropped (drop: [ALL]): app',
+    ])
   })
 })
 

@@ -320,7 +320,7 @@ export const en = {
       },
       'insecure-pod-spec': {
         title: 'Insecure pod specs',
-        desc: 'Pods with privileged containers, hostNetwork/hostPID/hostIPC, runAsNonRoot not enforced or dangerous capabilities.',
+        desc: 'Pods with privileged containers, hostNetwork/hostPID/hostIPC, runAsNonRoot not enforced, dangerous capabilities, no seccomp profile or capabilities not dropped (Pod Security "restricted").',
       },
       'rbac-wildcard': {
         title: 'RBAC wildcards',
