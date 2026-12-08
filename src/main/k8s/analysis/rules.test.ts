@@ -23,6 +23,7 @@ import {
   podsStuckTerminating,
   pvcNotBound,
   rbacWildcard,
+  releasedPersistentVolumes,
   resourceQuotasNearLimit,
   riskyRbacBindings,
   selectorMatches,
@@ -1271,5 +1272,29 @@ describe('podsStuckTerminating', () => {
       'stuck: Terminating for 60 min (finalizers: example.com/protect)',
       'stuck-date: Terminating for 15 min',
     ])
+  })
+})
+
+describe('releasedPersistentVolumes', () => {
+  it('flags Released and Failed volumes', () => {
+    const pv = (name: string, phase: string, spec: object = {}) => ({
+      metadata: { name },
+      spec,
+      status: { phase },
+    })
+    const findings = releasedPersistentVolumes([
+      pv('old', 'Released', {
+        claimRef: { namespace: 'shop', name: 'data' },
+        persistentVolumeReclaimPolicy: 'Retain',
+      }),
+      pv('broken', 'Failed'),
+      pv('bound', 'Bound'),
+      pv('free', 'Available'),
+    ])
+    expect(findings.map((f) => `${f.name}: ${f.message}`)).toEqual([
+      'old: Phase Released, former claim shop/data, reclaim policy Retain',
+      'broken: Phase Failed',
+    ])
+    expect(findings[0].ref).toEqual({ resourceType: 'persistentvolumes', name: 'old' })
   })
 })

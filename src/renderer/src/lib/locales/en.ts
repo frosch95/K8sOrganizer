@@ -370,6 +370,10 @@ export const en = {
         title: 'Pods stuck terminating',
         desc: 'Pods that have been terminating for more than ten minutes — usually blocked by a finalizer or an unreachable node.',
       },
+      'released-pvs': {
+        title: 'Released or failed PersistentVolumes',
+        desc: 'PersistentVolumes whose claim was deleted (Released) or whose reclamation failed — the storage stays allocated and keeps costing money.',
+      },
     },
   },
   actions: {
