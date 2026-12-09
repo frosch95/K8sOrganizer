@@ -1,34 +1,28 @@
 import type { HelmReleaseInfo } from '@shared/ipc'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ChevronDown, Inbox, Plus, Search, Trash2, X } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Inbox, Plus, Trash2 } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
 import { ageOf, dateOf, useAgeTicker } from '../lib/age'
 import { useBulkOperation } from '../lib/bulk'
-import {
-  getClusterNamespaces,
-  getViewSearch,
-  setClusterNamespaces,
-  setViewSearch,
-} from '../lib/cluster-state'
 import { filterByNameAndNamespace } from '../lib/filter'
+import { useHelmWatch } from '../lib/hooks/useHelmWatch'
+import { useListCursor } from '../lib/hooks/useListCursor'
+import { useNamespaces } from '../lib/hooks/useNamespaces'
+import { usePersistedTableState } from '../lib/hooks/usePersistedTableState'
+import { useRowSelection } from '../lib/hooks/useRowSelection'
+import { pruneSelection } from '../lib/selection'
 import { useT } from '../store/i18n'
 import { useUiStore } from '../store/ui'
 import { BulkStatus } from './BulkStatus'
 import { HelmInstallDialog } from './HelmInstallDialog'
+import { NamespaceFilterDropdown } from './NamespaceFilterDropdown'
+import { SearchFilterInput } from './SearchFilterInput'
+import { SelectionBar } from './SelectionBar'
 import { Badge } from './ui/badge'
 import { Button } from './ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog'
-import {
-  DropdownMenu,
-  DropdownMenuCheckboxItem,
-  DropdownMenuContent,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from './ui/dropdown-menu'
 import { EmptyState } from './ui/empty-state'
 import { ErrorMessage } from './ui/error-message'
-import { Input } from './ui/input'
 import { LoadingState } from './ui/loading'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from './ui/table'
 import { Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip'
@@ -55,68 +49,30 @@ export function HelmReleases() {
   const { connection, setHelmRelease, helmRelease } = useUiStore()
   const queryClient = useQueryClient()
   const [installOpen, setInstallOpen] = useState(false)
-  // Keyboard cursor for arrow-key navigation through release rows.
-  const [cursor, setCursor] = useState<number | null>(null)
-  // Multi-select: set of "namespace/name" keys, independent from the cursor.
-  const [selected, setSelected] = useState<Set<string>>(new Set())
-  const lastSelectedIdx = useRef<number | null>(null)
   // Releases being uninstalled; marked until the watch no longer reports them.
   const [uninstallingKeys, setUninstallingKeys] = useState<Set<string>>(new Set())
   const [bulkUninstallOpen, setBulkUninstallOpen] = useState(false)
 
-  // Live updates: watch owner=helm secrets in the main process. The payload
-  // is the full release list, so it goes straight into the cache; only the
-  // open release's detail (a small, name-filtered request) is refetched.
   const contextName = connection?.contextName ?? null
 
-  // Filters are remembered per cluster, like those of the resource tables;
-  // the namespace filter is the one shared by all views of the cluster.
-  const [search, setSearch] = useState(() => getViewSearch(contextName, HELM_FILTER_KEY))
-  const [namespaceFilter, setNamespaceFilter] = useState<string[]>(() =>
-    getClusterNamespaces(contextName),
-  )
-  const [lastContext, setLastContext] = useState(contextName)
-  if (lastContext !== contextName) {
-    setLastContext(contextName)
-    setSearch(getViewSearch(contextName, HELM_FILTER_KEY))
-    setNamespaceFilter(getClusterNamespaces(contextName))
-    setSelected(new Set())
-    setCursor(null)
-    lastSelectedIdx.current = null
-  }
-  useEffect(() => {
-    setViewSearch(contextName, HELM_FILTER_KEY, search)
-  }, [contextName, search])
-  useEffect(() => {
-    setClusterNamespaces(contextName, namespaceFilter)
-  }, [contextName, namespaceFilter])
-  const toggleNamespace = (ns: string) =>
-    setNamespaceFilter((prev) => (prev.includes(ns) ? prev.filter((n) => n !== ns) : [...prev, ns]))
-
-  useEffect(() => {
-    if (!connection) return
-    window.k8sorganizer.startHelmWatch()
-    const off = window.k8sorganizer.onHelmReleasesChanged((releases) => {
-      queryClient.setQueryData(['helm-releases', connection.contextName], releases)
-      queryClient.invalidateQueries({ queryKey: ['helm-detail'] })
+  // Search and the namespace filter are remembered per cluster.
+  const { search, setSearch, namespaceFilter, setNamespaceFilter, toggleNamespace } =
+    usePersistedTableState({
+      contextName,
+      viewKey: contextName ?? '',
+      searchView: HELM_FILTER_KEY,
+      withTable: false,
     })
-    return () => {
-      off()
-      window.k8sorganizer.stopHelmWatch()
-    }
-  }, [connection, queryClient])
+
+  useHelmWatch()
+
   const { data, error, isLoading } = useQuery({
     queryKey: ['helm-releases', contextName],
     queryFn: () => window.k8sorganizer.listHelmReleases(),
     enabled: !!connection,
   })
-  // The selector always lists all namespaces of the cluster, even if a
-  // namespace has no releases.
-  const { data: namespaces } = useQuery({
-    queryKey: ['namespaces', contextName],
-    queryFn: () => window.k8sorganizer.listNamespaces(),
-    enabled: !!connection,
-  })
+  const { data: namespaces } = useNamespaces()
+
   // Keeps the Age column counting (every second for releases under 10 minutes).
   useAgeTicker((data ?? []).map((r) => r.updated))
 
@@ -132,30 +88,24 @@ export function HelmReleases() {
       ),
     [data, search, namespaceFilter],
   )
-  const namespaceOptions = namespaces ?? []
 
-  // Drop selections and uninstall markers of releases that are gone or hidden.
+  const selection = useRowSelection(releases, releaseKey)
+  const { selected, setSelected, toggleRow, toggleSelectAll, allSelected, selectedItems } =
+    selection
+  const selectedReleases = selectedItems
+
+  // Drop uninstall markers of releases that are gone or hidden.
   useEffect(() => {
-    const present = new Set(releases.map(releaseKey))
-    const prune = (prev: Set<string>) => {
-      const next = new Set([...prev].filter((k) => present.has(k)))
-      return next.size === prev.size ? prev : next
-    }
-    setSelected(prune)
-    setUninstallingKeys(prune)
+    setUninstallingKeys((prev) => pruneSelection(prev, new Set(releases.map(releaseKey))))
   }, [releases])
 
-  const selectedReleases = releases.filter((r) => selected.has(releaseKey(r)))
-  const allSelected = releases.length > 0 && releases.every((r) => selected.has(releaseKey(r)))
-  const toggleRow = (key: string) =>
-    setSelected((prev) => {
-      const next = new Set(prev)
-      if (next.has(key)) next.delete(key)
-      else next.add(key)
-      return next
-    })
-  const toggleSelectAll = () =>
-    setSelected(allSelected ? new Set() : new Set(releases.map(releaseKey)))
+  const cursor = useListCursor({
+    items: releases,
+    keyOf: releaseKey,
+    setSelected,
+    toggleRow,
+    onOpen: (r) => setHelmRelease({ name: r.name, namespace: r.namespace }),
+  })
 
   const bulk = useBulkOperation<HelmReleaseInfo>(
     `${contextName ?? ''}|${HELM_FILTER_KEY}`,
@@ -197,36 +147,6 @@ export function HelmReleases() {
     )
   }
 
-  const onTableKeyDown = (e: React.KeyboardEvent) => {
-    if (releases.length === 0) return
-    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-      e.preventDefault()
-      setCursor((c) => {
-        const next = e.key === 'ArrowDown' ? (c ?? -1) + 1 : (c ?? releases.length) - 1
-        const clamped = Math.max(0, Math.min(releases.length - 1, next))
-        // Shift+Arrow extends the selection as a range from the last anchor.
-        if (e.shiftKey) {
-          const anchor = lastSelectedIdx.current ?? c ?? 0
-          const [lo, hi] = anchor <= clamped ? [anchor, clamped] : [clamped, anchor]
-          setSelected((prev) => {
-            const nextSel = new Set(prev)
-            for (let i = lo; i <= hi; i++) nextSel.add(releaseKey(releases[i]))
-            return nextSel
-          })
-        }
-        lastSelectedIdx.current = clamped
-        return clamped
-      })
-    } else if (e.key === ' ' && cursor !== null && releases[cursor]) {
-      e.preventDefault()
-      lastSelectedIdx.current = cursor
-      toggleRow(releaseKey(releases[cursor]))
-    } else if (e.key === 'Enter' && cursor !== null && releases[cursor]) {
-      const r = releases[cursor]
-      setHelmRelease({ name: r.name, namespace: r.namespace })
-    }
-  }
-
   return (
     <div className="flex h-full flex-col">
       <div className="flex items-center gap-2 border-b border-line px-4 py-2">
@@ -247,67 +167,13 @@ export function HelmReleases() {
         </Tooltip>
       </div>
       <div className="flex items-center gap-2 border-b border-line px-4 py-2">
-        <div className="relative w-60">
-          <Search className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-2" />
-          <Input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder={t('table.filterByName')}
-            aria-label={t('table.filterByName')}
-            className="pl-7 pr-6"
-          />
-          {search && (
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              aria-label={t('table.clearNameFilter')}
-              onClick={() => setSearch('')}
-              className="absolute right-1 top-1/2 -translate-y-1/2"
-            >
-              <X className="h-3 w-3" />
-            </Button>
-          )}
-        </div>
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button
-              variant="secondary"
-              size="md"
-              aria-label={t('table.filterByNamespace')}
-              className="gap-1.5 px-2.5 font-normal"
-            >
-              <span className="max-w-48 truncate">
-                {namespaceFilter.length === 0
-                  ? t('table.allNamespaces')
-                  : namespaceFilter.length === 1
-                    ? `${t('table.namespace')}: ${namespaceFilter[0]}`
-                    : t('table.nNamespaces', { count: namespaceFilter.length })}
-              </span>
-              <ChevronDown className="h-3.5 w-3.5 shrink-0 text-ink-2" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent>
-            <DropdownMenuLabel>{t('table.namespaces')}</DropdownMenuLabel>
-            <DropdownMenuCheckboxItem
-              checked={namespaceFilter.length === 0}
-              onCheckedChange={() => setNamespaceFilter([])}
-              onSelect={(event) => event.preventDefault()}
-            >
-              {t('table.allNamespaces')}
-            </DropdownMenuCheckboxItem>
-            <DropdownMenuSeparator />
-            {namespaceOptions.map((ns) => (
-              <DropdownMenuCheckboxItem
-                key={ns}
-                checked={namespaceFilter.includes(ns)}
-                onCheckedChange={() => toggleNamespace(ns)}
-                onSelect={(event) => event.preventDefault()}
-              >
-                {ns}
-              </DropdownMenuCheckboxItem>
-            ))}
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <SearchFilterInput value={search} onChange={setSearch} />
+        <NamespaceFilterDropdown
+          namespaces={namespaces ?? []}
+          selected={namespaceFilter}
+          onToggle={toggleNamespace}
+          onClear={() => setNamespaceFilter([])}
+        />
         <span className="ml-auto text-xs text-ink-2 tabular">
           {releases.length === all.length
             ? t('helm.releasesCount', { count: all.length })
@@ -315,10 +181,7 @@ export function HelmReleases() {
         </span>
       </div>
       {selected.size > 0 && (
-        <div className="flex items-center gap-2 border-b border-line bg-active px-4 py-1.5">
-          <span className="text-xs font-medium text-ink">
-            {t('table.selectedCount', { count: selected.size })}
-          </span>
+        <SelectionBar count={selected.size} onClear={() => setSelected(new Set())}>
           <Button
             variant="danger"
             size="sm"
@@ -328,16 +191,7 @@ export function HelmReleases() {
             <Trash2 className="h-3.5 w-3.5" />
             {t('helm.uninstall')}
           </Button>
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            aria-label={t('table.clearSelection')}
-            onClick={() => setSelected(new Set())}
-            className="ml-auto"
-          >
-            <X className="h-3 w-3" />
-          </Button>
-        </div>
+        </SelectionBar>
       )}
       <BulkStatus bulk={bulk} />
       <HelmInstallDialog open={installOpen} onOpenChange={setInstallOpen} mode="install" />
@@ -359,7 +213,7 @@ export function HelmReleases() {
             tabIndex={0}
             role="grid"
             aria-label={t('helm.releasesTitle')}
-            onKeyDown={onTableKeyDown}
+            onKeyDown={cursor.onKeyDown}
           >
             <TableHeader>
               <tr>
@@ -387,10 +241,10 @@ export function HelmReleases() {
                   <TableRow
                     key={key}
                     onClick={() => {
-                      setCursor(i)
+                      cursor.setCursor(i)
                       setHelmRelease({ name: r.name, namespace: r.namespace })
                     }}
-                    className={`${isActive ? 'bg-active' : ''} ${!isActive && cursor === i ? 'bg-hover' : ''} ${cursor === i ? 'cursor-ring' : ''}`}
+                    className={`${isActive ? 'bg-active' : ''} ${!isActive && cursor.cursor === i ? 'bg-hover' : ''} ${cursor.cursor === i ? 'cursor-ring' : ''}`}
                   >
                     <TableCell className="w-8 px-2">
                       <input

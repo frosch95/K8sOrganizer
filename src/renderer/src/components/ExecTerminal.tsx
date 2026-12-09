@@ -1,11 +1,11 @@
 import { FitAddon } from '@xterm/addon-fit'
 import { Terminal } from '@xterm/xterm'
 import '@xterm/xterm/css/xterm.css'
-import { Box, RotateCcw } from 'lucide-react'
+import { RotateCcw } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useT } from '../store/i18n'
+import { ContainerSelector } from './ContainerSelector'
 import { Button } from './ui/button'
-import { Select } from './ui/select'
 
 type ExecStatus = 'connecting' | 'connected' | 'disconnected' | 'error'
 
@@ -161,21 +161,7 @@ export function ExecTerminal({
     <div className="flex h-full flex-col">
       <div className="flex items-center gap-2 border-b border-line px-4 py-2">
         {containers && containers.length > 1 && onContainerChange && (
-          <div className="flex shrink-0 items-center gap-1.5">
-            <Box className="h-3.5 w-3.5 text-ink-2" />
-            <Select
-              aria-label={t('logs.container')}
-              value={container}
-              onChange={(e) => onContainerChange(e.target.value)}
-              className="h-7 max-w-48"
-            >
-              {containers.map((c) => (
-                <option key={c} value={c}>
-                  {c}
-                </option>
-              ))}
-            </Select>
-          </div>
+          <ContainerSelector containers={containers} value={container} onChange={onContainerChange} />
         )}
         <span className="text-xs text-ink-2">
           {status === 'connecting' && t('terminal.connecting')}

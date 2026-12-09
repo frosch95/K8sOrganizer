@@ -5,35 +5,32 @@ import {
   ArrowDown,
   ArrowUp,
   ArrowUpDown,
-  ChevronDown,
   Columns3,
   Inbox,
   Plus,
-  Search,
   Trash2,
-  X,
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { type ActionId, type ActionOptions, runAction } from '../lib/actions'
 import { useAgeTicker } from '../lib/age'
 import { useBulkOperation } from '../lib/bulk'
-import {
-  getClusterNamespaces,
-  getClusterTableState,
-  getViewSearch,
-  setClusterNamespaces,
-  setClusterTableState,
-  setViewSearch,
-} from '../lib/cluster-state'
 import { type Column, columnsFor, compareSort } from '../lib/columns'
 import { filterResources } from '../lib/filter'
+import { useListCursor } from '../lib/hooks/useListCursor'
+import { useNamespaces } from '../lib/hooks/useNamespaces'
+import { usePersistedTableState } from '../lib/hooks/usePersistedTableState'
+import { useResourceWatch } from '../lib/hooks/useResourceWatch'
+import { useRowSelection } from '../lib/hooks/useRowSelection'
 import type { K8sObject } from '../lib/k8s/types'
-import type { TableViewState } from '../lib/settings'
+import { pruneSelection } from '../lib/selection'
 import { useT } from '../store/i18n'
 import { tabKey, useUiStore } from '../store/ui'
 import { BulkStatus } from './BulkStatus'
 import { NamespaceContentList } from './NamespaceContentList'
+import { NamespaceFilterDropdown } from './NamespaceFilterDropdown'
 import { ResourceActions } from './ResourceActions'
+import { SearchFilterInput } from './SearchFilterInput'
+import { SelectionBar } from './SelectionBar'
 import { Badge } from './ui/badge'
 import { Button } from './ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog'
@@ -47,7 +44,6 @@ import {
 } from './ui/dropdown-menu'
 import { EmptyState } from './ui/empty-state'
 import { ErrorMessage } from './ui/error-message'
-import { Input } from './ui/input'
 import { LoadingState } from './ui/loading'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from './ui/table'
 import { Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip'
@@ -64,39 +60,33 @@ const CLUSTER_SCOPED_TYPES: ReadonlySet<string> = new Set([
   'certificatesigningrequests',
 ])
 
-type SortState = TableViewState['sort']
-
 export function ResourceTable() {
   const t = useT()
   const { connection, selectedResourceType, activeTab, openResource, startDraft, crds } =
     useUiStore()
   const queryClient = useQueryClient()
-  // Search, sort and columns are remembered per cluster and resource type,
-  // the namespace filter per cluster (shared by all views).
   const contextName = connection?.contextName ?? null
-  const [search, setSearch] = useState(() => getViewSearch(contextName, selectedResourceType))
-  const [namespaceFilter, setNamespaceFilter] = useState<string[]>(() =>
-    getClusterNamespaces(contextName),
-  )
-  // Text filter inside the namespace dropdown; reset when the dropdown closes.
-  const [namespaceQuery, setNamespaceQuery] = useState('')
-  const [sort, setSort] = useState<SortState>(
-    () => getClusterTableState(contextName, selectedResourceType).sort,
-  )
-  // Per-column visibility overrides; optional columns start hidden.
-  const [colOverride, setColOverride] = useState<Record<string, boolean>>(
-    () => getClusterTableState(contextName, selectedResourceType).columns,
-  )
+
+  // Search, namespace filter, sort and column layout are remembered per
+  // cluster and resource type.
+  const viewKey = `${contextName ?? ''}|${selectedResourceType}`
+  const {
+    search,
+    setSearch,
+    namespaceFilter,
+    setNamespaceFilter,
+    sort,
+    setSort,
+    colOverride,
+    setColOverride,
+    toggleNamespace,
+  } = usePersistedTableState({ contextName, viewKey, searchView: selectedResourceType })
+
   const rowRefs = useRef(new Map<string, HTMLTableRowElement>())
-  // Keyboard cursor for arrow-key navigation through the rows.
-  const [cursor, setCursor] = useState<number | null>(null)
-  // Multi-select: set of "namespace/name" keys. Independent from cursor.
-  const [selected, setSelected] = useState<Set<string>>(new Set())
   // Keys currently being deleted; rows stay visible (marked "Deleting...")
   // until the watch confirms the cluster no longer returns them.
   const [deletingKeys, setDeletingKeys] = useState<Set<string>>(new Set())
   const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false)
-  const lastSelectedIdx = useRef<number | null>(null)
 
   // Keep the row of the resource shown in the detail view scrolled into view.
   useEffect(() => {
@@ -110,96 +100,23 @@ export function ResourceTable() {
   )
 
   const { data, error, isLoading, refetch } = useQuery({
-    queryKey: ['resources', connection?.contextName ?? null, query],
+    queryKey: ['resources', contextName, query],
     queryFn: () => window.k8sorganizer.listResources(query),
     enabled: !!connection,
   })
 
-  const { data: namespaces } = useQuery({
-    queryKey: ['namespaces', connection?.contextName ?? null],
-    queryFn: () => window.k8sorganizer.listNamespaces(),
-    enabled: !!connection,
-  })
-
-  // Substring filter for the namespace dropdown list.
-  const filteredNamespaces = useMemo(() => {
-    const q = namespaceQuery.trim().toLowerCase()
-    const all = namespaces ?? []
-    if (!q) return all
-    return all.filter((ns) => ns.toLowerCase().includes(q))
-  }, [namespaces, namespaceQuery])
+  const { data: namespaces } = useNamespaces()
 
   // Only the namespaces table shows the Objects/Pods columns, so the stats
   // are fetched only for that view.
   const isNamespaceView = selectedResourceType === 'namespaces'
   const { data: namespaceStats } = useQuery({
-    queryKey: ['namespace-stats', connection?.contextName ?? null],
+    queryKey: ['namespace-stats', contextName],
     queryFn: () => window.k8sorganizer.listNamespaceStats(),
     enabled: !!connection && isNamespaceView,
   })
 
-  // Switching cluster or resource type loads that combination's remembered
-  // filters, sort and columns (state adjustment during render, per React's
-  // recommended pattern, so the persist effects below never see a mix).
-  const viewKey = `${contextName ?? ''}|${selectedResourceType}`
-  const [lastViewKey, setLastViewKey] = useState(viewKey)
-  if (lastViewKey !== viewKey) {
-    setLastViewKey(viewKey)
-    setSearch(getViewSearch(contextName, selectedResourceType))
-    setNamespaceFilter(getClusterNamespaces(contextName))
-    const persisted = getClusterTableState(contextName, selectedResourceType)
-    setSort(persisted.sort)
-    setColOverride(persisted.columns)
-    setCursor(null)
-    setSelected(new Set())
-    lastSelectedIdx.current = null
-  }
-
-  // Persist sort + column layout across cluster switches and restarts.
-  useEffect(() => {
-    setClusterTableState(contextName, selectedResourceType, { sort, columns: colOverride })
-  }, [contextName, selectedResourceType, sort, colOverride])
-
-  // Persist the filters the same way.
-  useEffect(() => {
-    setViewSearch(contextName, selectedResourceType, search)
-  }, [contextName, selectedResourceType, search])
-  useEffect(() => {
-    setClusterNamespaces(contextName, namespaceFilter)
-  }, [contextName, namespaceFilter])
-
-  const toggleNamespace = (ns: string) =>
-    setNamespaceFilter((prev) => (prev.includes(ns) ? prev.filter((n) => n !== ns) : [...prev, ns]))
-
-  useEffect(() => {
-    if (!connection) return
-    window.k8sorganizer.startWatch(query)
-    const off = window.k8sorganizer.onResourcesChanged((payload) => {
-      if (payload.resourceType !== selectedResourceType) return
-      // The payload is the full fresh list: use it directly instead of
-      // invalidating, which would fetch the same (possibly multi-MB) list again.
-      queryClient.setQueryData(['resources', connection.contextName, query], payload.items)
-      window.dispatchEvent(new CustomEvent('k8s:refresh'))
-      if (payload.resourceType === 'namespaces') {
-        queryClient.invalidateQueries({ queryKey: ['namespaces'] })
-        queryClient.invalidateQueries({ queryKey: ['namespace-stats'] })
-      }
-      // The watch payload carries the full fresh snapshot: close tabs whose
-      // resource no longer exists in the cluster (e.g. deleted externally).
-      const items = payload.items as K8sObject[]
-      const present = new Set(
-        items.map((i) => `${i.metadata?.namespace ?? ''}/${i.metadata?.name ?? ''}`),
-      )
-      const { tabs, closeTab } = useUiStore.getState()
-      for (const tab of tabs) {
-        if (!present.has(tabKey(tab))) closeTab(tab)
-      }
-    })
-    return () => {
-      off()
-      window.k8sorganizer.stopWatch()
-    }
-  }, [connection, selectedResourceType, query, queryClient])
+  useResourceWatch(selectedResourceType)
 
   const items = (data ?? []) as K8sObject[]
   // Keeps the Age column counting (every second for rows under 10 minutes).
@@ -253,39 +170,31 @@ export function ResourceTable() {
     [],
   )
 
-  // Drop selections and deleting markers for resources that no longer exist
-  // after a watch update.
+  const selection = useRowSelection(filtered, rowKey)
+  const { selected, setSelected, toggleRow, toggleSelectAll, allSelected, selectedItems } =
+    selection
+
+  // Drop deleting markers for resources that no longer exist after a watch update.
   useEffect(() => {
-    setSelected((prev) => {
-      const present = new Set(filtered.map(rowKey))
-      const next = new Set([...prev].filter((k) => present.has(k)))
-      return next.size === prev.size ? prev : next
-    })
-    setDeletingKeys((prev) => {
-      const present = new Set(filtered.map(rowKey))
-      const next = new Set([...prev].filter((k) => present.has(k)))
-      return next.size === prev.size ? prev : next
-    })
+    setDeletingKeys((prev) => pruneSelection(prev, new Set(filtered.map(rowKey))))
   }, [filtered, rowKey])
 
-  const toggleRow = (key: string) =>
-    setSelected((prev) => {
-      const next = new Set(prev)
-      if (next.has(key)) next.delete(key)
-      else next.add(key)
-      return next
-    })
+  const cursor = useListCursor({
+    items: rows,
+    keyOf: rowKey,
+    setSelected,
+    toggleRow,
+    onOpen: (item) =>
+      openResource({ namespace: item.metadata?.namespace, name: item.metadata?.name ?? '' }),
+  })
 
-  const allFilteredSelected =
-    filtered.length > 0 && filtered.every((item) => selected.has(rowKey(item)))
-
-  const toggleSelectAll = () =>
-    setSelected(() => {
-      if (allFilteredSelected) return new Set()
-      return new Set(filtered.map(rowKey))
-    })
-
-  const selectedItems = filtered.filter((item) => selected.has(rowKey(item)))
+  // Keep the cursor row scrolled into view.
+  useEffect(() => {
+    if (cursor.cursor === null) return
+    const item = rows[cursor.cursor]
+    if (!item) return
+    rowRefs.current.get(rowKey(item))?.scrollIntoView({ block: 'nearest' })
+  }, [cursor.cursor, rows, rowKey])
 
   // Bulk delete of namespaces: object counts per kind for each selected
   // namespace, shown in the confirmation dialog (kinds without objects are
@@ -353,45 +262,6 @@ export function ResourceTable() {
   const bulkAction = (id: ActionId, options: ActionOptions) =>
     void runBulk((item) => runAction(id, selectedResourceType, item, options))
 
-  // Keep the cursor row scrolled into view.
-  useEffect(() => {
-    if (cursor === null) return
-    const item = rows[cursor]
-    if (!item) return
-    rowRefs.current.get(rowKey(item))?.scrollIntoView({ block: 'nearest' })
-  }, [cursor, rows, rowKey])
-
-  const onTableKeyDown = (e: React.KeyboardEvent) => {
-    if (rows.length === 0) return
-    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-      e.preventDefault()
-      setCursor((c) => {
-        const next = e.key === 'ArrowDown' ? (c ?? -1) + 1 : (c ?? rows.length) - 1
-        const clamped = Math.max(0, Math.min(rows.length - 1, next))
-        // Shift+Arrow extends selection as a range from the last anchor.
-        if (e.shiftKey) {
-          const anchor = lastSelectedIdx.current ?? c ?? 0
-          const [lo, hi] = anchor <= clamped ? [anchor, clamped] : [clamped, anchor]
-          setSelected((prev) => {
-            const nextSel = new Set(prev)
-            for (let i = lo; i <= hi; i++) nextSel.add(rowKey(rows[i]))
-            return nextSel
-          })
-        }
-        lastSelectedIdx.current = clamped
-        return clamped
-      })
-    } else if (e.key === ' ' && cursor !== null && rows[cursor]) {
-      e.preventDefault()
-      const key = rowKey(rows[cursor])
-      lastSelectedIdx.current = cursor
-      toggleRow(key)
-    } else if (e.key === 'Enter' && cursor !== null && rows[cursor]) {
-      const item = rows[cursor]
-      openResource({ namespace: item.metadata?.namespace, name: item.metadata?.name ?? '' })
-    }
-  }
-
   if (!connection) {
     return (
       <EmptyState
@@ -428,92 +298,15 @@ export function ResourceTable() {
         )}
       </div>
       <div className="flex items-center gap-2 border-b border-line px-4 py-2">
-        <div className="relative w-60">
-          <Search className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-2" />
-          <Input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder={t('table.filterByName')}
-            aria-label={t('table.filterByName')}
-            className="pl-7 pr-6"
-          />
-          {search && (
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              aria-label={t('table.clearNameFilter')}
-              onClick={() => setSearch('')}
-              className="absolute right-1 top-1/2 -translate-y-1/2"
-            >
-              <X className="h-3 w-3" />
-            </Button>
-          )}
-        </div>
+        <SearchFilterInput value={search} onChange={setSearch} />
         {showNamespaceFilter && (
-          <DropdownMenu onOpenChange={(open) => !open && setNamespaceQuery('')}>
-            <DropdownMenuTrigger asChild>
-              <Button
-                variant="secondary"
-                size="md"
-                aria-label={t('table.filterByNamespace')}
-                className="gap-1.5 px-2.5 font-normal"
-              >
-                <span className="max-w-48 truncate">
-                  {namespaceFilter.length === 0
-                    ? t('table.allNamespaces')
-                    : namespaceFilter.length === 1
-                      ? `${t('table.namespace')}: ${namespaceFilter[0]}`
-                      : t('table.nNamespaces', { count: namespaceFilter.length })}
-                </span>
-                <ChevronDown className="h-3.5 w-3.5 shrink-0 text-ink-2" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent>
-              <div className="sticky top-0 z-10 bg-elevated px-1 pb-1">
-                <DropdownMenuLabel className="px-1 pb-1 pt-1">
-                  {t('table.namespaces')}
-                </DropdownMenuLabel>
-                <div className="relative">
-                  <Search className="pointer-events-none absolute left-2 top-1/2 h-3 w-3 -translate-y-1/2 text-ink-3" />
-                  <Input
-                    value={namespaceQuery}
-                    onChange={(e) => setNamespaceQuery(e.target.value)}
-                    onKeyDown={(e) => {
-                      // Keep typing from triggering the menu's typeahead; Escape
-                      // still closes the dropdown.
-                      if (e.key !== 'Escape') e.stopPropagation()
-                    }}
-                    placeholder={t('table.filterNamespaces')}
-                    aria-label={t('table.filterNamespaces')}
-                    className="h-7 pl-7"
-                  />
-                </div>
-              </div>
-              <DropdownMenuCheckboxItem
-                checked={namespaceFilter.length === 0}
-                onCheckedChange={() => setNamespaceFilter([])}
-                onSelect={(event) => event.preventDefault()}
-              >
-                {t('table.allNamespaces')}
-              </DropdownMenuCheckboxItem>
-              <DropdownMenuSeparator />
-              {filteredNamespaces.map((ns) => (
-                <DropdownMenuCheckboxItem
-                  key={ns}
-                  checked={namespaceFilter.includes(ns)}
-                  onCheckedChange={() => toggleNamespace(ns)}
-                  onSelect={(event) => event.preventDefault()}
-                >
-                  {ns}
-                </DropdownMenuCheckboxItem>
-              ))}
-              {filteredNamespaces.length === 0 && (
-                <p className="px-2 py-1.5 text-xs text-ink-2">
-                  {t('table.noMatchingNamespaces')}
-                </p>
-              )}
-            </DropdownMenuContent>
-          </DropdownMenu>
+          <NamespaceFilterDropdown
+            namespaces={namespaces ?? []}
+            selected={namespaceFilter}
+            onToggle={toggleNamespace}
+            onClear={() => setNamespaceFilter([])}
+            searchable
+          />
         )}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
@@ -548,10 +341,7 @@ export function ResourceTable() {
         </span>
       </div>
       {selected.size > 0 && (
-        <div className="flex items-center gap-2 border-b border-line bg-active px-4 py-1.5">
-          <span className="text-xs font-medium text-ink">
-            {t('table.selectedCount', { count: selected.size })}
-          </span>
+        <SelectionBar count={selected.size} onClear={() => setSelected(new Set())}>
           <Button
             variant="danger"
             size="sm"
@@ -568,16 +358,7 @@ export function ResourceTable() {
             disabled={bulkRunning}
             variant="button"
           />
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            aria-label={t('table.clearSelection')}
-            onClick={() => setSelected(new Set())}
-            className="ml-auto"
-          >
-            <X className="h-3 w-3" />
-          </Button>
-        </div>
+        </SelectionBar>
       )}
       <BulkStatus bulk={bulk} />
       {isLoading && <LoadingState label={t('common.loading')} />}
@@ -605,14 +386,14 @@ export function ResourceTable() {
             tabIndex={0}
             role="grid"
             aria-label={t('table.tableAria', { type: selectedResourceType })}
-            onKeyDown={onTableKeyDown}
+            onKeyDown={cursor.onKeyDown}
           >
             <TableHeader>
               <tr>
                 <TableHead className="w-8 px-2">
                   <input
                     type="checkbox"
-                    checked={allFilteredSelected}
+                    checked={allSelected}
                     onChange={toggleSelectAll}
                     aria-label={t('table.selectAll')}
                     className="h-3.5 w-3.5 cursor-pointer accent-accent"
@@ -663,13 +444,13 @@ export function ResourceTable() {
                       else rowRefs.current.delete(key)
                     }}
                     onClick={() => {
-                      setCursor(i)
+                      cursor.setCursor(i)
                       openResource({
                         namespace: item.metadata?.namespace,
                         name: item.metadata?.name ?? '',
                       })
                     }}
-                    className={`${isActiveTab ? 'bg-active' : ''} ${!isActiveTab && cursor === i ? 'bg-hover' : ''} ${cursor === i ? 'cursor-ring' : ''}`}
+                    className={`${isActiveTab ? 'bg-active' : ''} ${!isActiveTab && cursor.cursor === i ? 'bg-hover' : ''} ${cursor.cursor === i ? 'cursor-ring' : ''}`}
                   >
                     <TableCell className="w-8 px-2">
                       <input

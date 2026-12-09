@@ -1,7 +1,7 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
+import { useNamespaces } from '../lib/hooks/useNamespaces'
 import { useT } from '../store/i18n'
-import { useContextName } from '../store/ui'
 import { Button } from './ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog'
 import { ErrorMessage } from './ui/error-message'
@@ -43,11 +43,7 @@ export function HelmInstallDialog({
     }
   }, [open, initial])
 
-  const contextName = useContextName()
-  const { data: namespaces } = useQuery({
-    queryKey: ['namespaces', contextName],
-    queryFn: () => window.k8sorganizer.listNamespaces(),
-  })
+  const { data: namespaces } = useNamespaces()
 
   const mutation = useMutation({
     mutationFn: (args: { name: string; namespace: string; chart: string; valuesYaml?: string }) =>
