@@ -2,6 +2,7 @@ node_modules/
 .pnpm-store/
 dist/
 out/
+coverage/
 *.log
 .DS_Store
 Thumbs.db
