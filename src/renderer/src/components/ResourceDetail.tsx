@@ -13,7 +13,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { parse as parseYaml } from 'yaml'
 import { type ActionId, type ActionOptions, runAction } from '../lib/actions'
 import type { K8sObject } from '../lib/columns'
@@ -28,6 +28,7 @@ import { EventList } from './EventList'
 import { ExecTerminal } from './ExecTerminal'
 import { LogViewer } from './LogViewer'
 import { NamespaceContentList } from './NamespaceContentList'
+import { PodEnvironment } from './PodEnvironment'
 import { PortForwardPanel } from './PortForwardPanel'
 import { ResourceActions } from './ResourceActions'
 import { Badge } from './ui/badge'
@@ -549,35 +550,42 @@ export function ResourceDetail() {
               </section>
             )}
             {sections.map((section) => (
-              <section key={section.title} className="rounded-xl border border-line bg-app p-4">
-                <h4 className="pb-3 text-[11px] font-semibold uppercase tracking-wider text-ink-2">
-                  {section.title}
-                </h4>
-                <dl>
-                  {section.entries.map((e) => (
-                    <div key={e.label} className="flex gap-2 py-2.5 text-xs">
-                      <dt className="w-40 shrink-0 truncate text-ink-2" title={e.label}>
-                        {e.label}
-                      </dt>
-                      <dd className="group min-w-0 flex-1 truncate text-ink">
-                        <button
-                          type="button"
-                          className="max-w-full cursor-pointer truncate text-left hover:text-accent"
-                          title={t('table.copyValue')}
-                          onClick={() => void copyValue(e.label, e.value)}
-                        >
-                          {e.value}
-                          {copiedKey === e.label ? (
-                            <Check className="ml-1 inline h-3 w-3 align-[-2px] text-ok" />
-                          ) : (
-                            <Copy className="ml-1 inline h-3 w-3 align-[-2px] text-ink-3 opacity-0 transition-opacity group-hover:opacity-100" />
-                          )}
-                        </button>
-                      </dd>
-                    </div>
-                  ))}
-                </dl>
-              </section>
+              <Fragment key={section.title}>
+                <section className="rounded-xl border border-line bg-app p-4">
+                  <h4 className="pb-3 text-[11px] font-semibold uppercase tracking-wider text-ink-2">
+                    {section.title}
+                  </h4>
+                  <dl>
+                    {section.entries.map((e) => (
+                      <div key={e.label} className="flex gap-2 py-2.5 text-xs">
+                        <dt className="w-40 shrink-0 truncate text-ink-2" title={e.label}>
+                          {e.label}
+                        </dt>
+                        <dd className="group min-w-0 flex-1 truncate text-ink">
+                          <button
+                            type="button"
+                            className="max-w-full cursor-pointer truncate text-left hover:text-accent"
+                            title={t('table.copyValue')}
+                            onClick={() => void copyValue(e.label, e.value)}
+                          >
+                            {e.value}
+                            {copiedKey === e.label ? (
+                              <Check className="ml-1 inline h-3 w-3 align-[-2px] text-ok" />
+                            ) : (
+                              <Copy className="ml-1 inline h-3 w-3 align-[-2px] text-ink-3 opacity-0 transition-opacity group-hover:opacity-100" />
+                            )}
+                          </button>
+                        </dd>
+                      </div>
+                    ))}
+                  </dl>
+                </section>
+                {/* The pod's environment variables sit directly under Details. */}
+                {section.title === 'Details' &&
+                  selectedResourceType === 'pods' &&
+                  !draft &&
+                  !!data && <PodEnvironment pod={data} namespace={activeTab?.namespace} />}
+              </Fragment>
             ))}
           </div>
         </TabsContent>
