@@ -1,21 +1,14 @@
 import { isCrKey } from '@shared/cr'
 import type { NamespaceContentCount, ResourceQuery } from '@shared/ipc'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import {
-  ArrowDown,
-  ArrowUp,
-  ArrowUpDown,
-  Columns3,
-  Inbox,
-  Plus,
-  Trash2,
-} from 'lucide-react'
+import { ArrowDown, ArrowUp, ArrowUpDown, Columns3, Inbox, Plus, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { type ActionId, type ActionOptions, runAction } from '../lib/actions'
 import { useAgeTicker } from '../lib/age'
 import { useBulkOperation } from '../lib/bulk'
 import { type Column, columnsFor, compareSort } from '../lib/columns'
 import { filterResources } from '../lib/filter'
+import { useCrds } from '../lib/hooks/useCrds'
 import { useListCursor } from '../lib/hooks/useListCursor'
 import { useNamespaces } from '../lib/hooks/useNamespaces'
 import { usePersistedTableState } from '../lib/hooks/usePersistedTableState'
@@ -62,8 +55,8 @@ const CLUSTER_SCOPED_TYPES: ReadonlySet<string> = new Set([
 
 export function ResourceTable() {
   const t = useT()
-  const { connection, selectedResourceType, activeTab, openResource, startDraft, crds } =
-    useUiStore()
+  const { connection, selectedResourceType, activeTab, openResource, startDraft } = useUiStore()
+  const crds = useCrds()
   const queryClient = useQueryClient()
   const contextName = connection?.contextName ?? null
 

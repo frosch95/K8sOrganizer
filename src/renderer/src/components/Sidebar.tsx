@@ -1,6 +1,4 @@
-import { formatCrKey } from '@shared/cr'
 import type { KubeContextInfo, ResourceType } from '@shared/ipc'
-import { useQuery } from '@tanstack/react-query'
 import {
   type Box,
   Boxes,
@@ -18,11 +16,13 @@ import {
   Stethoscope,
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
+import type { CrdEntry } from '../lib/crds'
+import { useCrds } from '../lib/hooks/useCrds'
 import type { FlatKey } from '../lib/i18n'
 import { buildNavEntries, collapseKeyFor, isCollapsed } from '../lib/nav'
 import { iconForResourceType } from '../lib/resource-icons'
 import { useT } from '../store/i18n'
-import { type CrdEntry, useContextName, useUiStore } from '../store/ui'
+import { useUiStore } from '../store/ui'
 import { ContextSelector } from './ContextSelector'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
@@ -125,43 +125,12 @@ export function Sidebar({ contexts }: { contexts: KubeContextInfo[] }) {
     setConnection,
     setConnectingContext,
     setConnectError,
-    setCrds,
-    crds,
   } = useUiStore()
 
-  // Load installed CRDs once connected; they become the custom-resource
-  // entries in the sidebar (grouped by apiVersion, then kind). Without
-  // permission to list CRDs the main process returns none.
-  const contextName = useContextName()
-  const { data: crdItems } = useQuery({
-    queryKey: ['crds', contextName],
-    queryFn: () => window.k8sorganizer.listCrds(),
-    enabled: !!connection,
-  })
-
-  useEffect(() => {
-    const entries: CrdEntry[] = ((crdItems ?? []) as Record<string, unknown>[]).map((crd) => {
-      const spec = (crd.spec ?? {}) as {
-        group?: string
-        names?: { kind?: string; plural?: string }
-        scope?: string
-        versions?: { name?: string; storage?: boolean; served?: boolean }[]
-      }
-      const version =
-        spec.versions?.find((v) => v.storage)?.name ?? spec.versions?.[0]?.name ?? 'v1'
-      const group = spec.group ?? ''
-      const plural = spec.names?.plural ?? ''
-      return {
-        key: formatCrKey(group, version, plural),
-        group,
-        version,
-        plural,
-        kind: spec.names?.kind ?? plural,
-        scope: spec.scope ?? 'Namespaced',
-      }
-    })
-    setCrds(entries)
-  }, [crdItems, setCrds])
+  // Installed CRDs become the custom-resource entries in the sidebar
+  // (grouped by apiVersion, then kind). Without permission to list CRDs the
+  // main process returns none.
+  const crds = useCrds()
 
   // Custom resources grouped by apiVersion (group/version), then kind.
   const crByApiVersion = useMemo(() => {
