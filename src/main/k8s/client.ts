@@ -34,8 +34,15 @@ import { parse as parseYaml, stringify as stringifyYaml } from 'yaml'
 import { isAccessDenied } from './api-error'
 import { type ApiResourceInfo, findApiResource, splitApiVersion } from './discovery'
 import { HelmManager } from './helm'
+import { k8sRequest } from './http-client'
 import { createWatchFn, type ManagedWatch, startManagedWatch } from './managed-watch'
 import { type ListPage, type ListResult, listAllPages, type PageParams } from './paging'
+import {
+  kindDescriptor,
+  NAMESPACED_RESOURCE_TYPES,
+  RESOURCE_TYPE_TO_KIND,
+  resourceTypeToPath,
+} from './resource-descriptors'
 
 /** listAllPages for the generated clients, whose list results are page-shaped. */
 const paged = <T>(fetchPage: (params: PageParams) => Promise<ListPage<T>>): Promise<ListResult> =>
@@ -322,40 +329,12 @@ export class K8sClientManager {
    * representation, so the request is made directly.
    */
   private async listMetadataOnly(path: string): Promise<ListResult> {
-    const cluster = this.kc.getCurrentCluster()
-    if (!cluster) throw new Error('Not connected to a cluster')
     return listAllPages(async ({ limit, _continue }) => {
-      const url = new URL(path, cluster.server)
-      url.searchParams.set('limit', String(limit))
-      if (_continue) url.searchParams.set('continue', _continue)
-      const options: https.RequestOptions = {
+      const { body } = await k8sRequest(this.kc, {
         method: 'GET',
-        headers: {
-          Accept:
-            'application/json;as=PartialObjectMetadataList;g=meta.k8s.io;v=v1,application/json',
-        },
-      }
-      await this.kc.applyToHTTPSOptions(options)
-      const body = await new Promise<string>((resolve, reject) => {
-        const req = https.request(url, options, (res) => {
-          const chunks: Buffer[] = []
-          res.on('data', (chunk: Buffer) => chunks.push(chunk))
-          res.on('error', reject)
-          res.on('end', () => {
-            if (!res.complete) {
-              reject(new Error(`List ${path} was cut off before the response completed`))
-              return
-            }
-            const text = Buffer.concat(chunks).toString('utf8')
-            if (res.statusCode && res.statusCode >= 400) {
-              reject(new Error(`List ${path} failed (${res.statusCode}): ${text}`))
-            } else {
-              resolve(text)
-            }
-          })
-        })
-        req.on('error', reject)
-        req.end()
+        path,
+        accept: 'application/json;as=PartialObjectMetadataList;g=meta.k8s.io;v=v1,application/json',
+        searchParams: { limit: String(limit), ...(_continue ? { continue: _continue } : {}) },
       })
       return JSON.parse(body) as ListPage<unknown>
     })
@@ -1066,91 +1045,15 @@ export class K8sClientManager {
   }
 
   private watchPath(query: ResourceQuery): string {
-    const ns = query.namespace
-    const core = (p: string) => (ns ? `/api/v1/namespaces/${ns}/${p}` : `/api/v1/${p}`)
-    switch (query.resourceType) {
-      case 'pods':
-        return core('pods')
-      case 'deployments':
-        return ns ? `/apis/apps/v1/namespaces/${ns}/deployments` : '/apis/apps/v1/deployments'
-      case 'replicasets':
-        return ns ? `/apis/apps/v1/namespaces/${ns}/replicasets` : '/apis/apps/v1/replicasets'
-      case 'daemonsets':
-        return ns ? `/apis/apps/v1/namespaces/${ns}/daemonsets` : '/apis/apps/v1/daemonsets'
-      case 'statefulsets':
-        return ns ? `/apis/apps/v1/namespaces/${ns}/statefulsets` : '/apis/apps/v1/statefulsets'
-      case 'jobs':
-        return ns ? `/apis/batch/v1/namespaces/${ns}/jobs` : '/apis/batch/v1/jobs'
-      case 'cronjobs':
-        return ns ? `/apis/batch/v1/namespaces/${ns}/cronjobs` : '/apis/batch/v1/cronjobs'
-      case 'replicationcontrollers':
-        return core('replicationcontrollers')
-      case 'ingresses':
-        return ns
-          ? `/apis/networking.k8s.io/v1/namespaces/${ns}/ingresses`
-          : '/apis/networking.k8s.io/v1/ingresses'
-      case 'networkpolicies':
-        return ns
-          ? `/apis/networking.k8s.io/v1/namespaces/${ns}/networkpolicies`
-          : '/apis/networking.k8s.io/v1/networkpolicies'
-      case 'endpoints':
-        return core('endpoints')
-      case 'serviceaccounts':
-        return core('serviceaccounts')
-      case 'persistentvolumes':
-        return '/api/v1/persistentvolumes'
-      case 'storageclasses':
-        return '/apis/storage.k8s.io/v1/storageclasses'
-      case 'resourcequotas':
-        return core('resourcequotas')
-      case 'limitranges':
-        return core('limitranges')
-      case 'roles':
-        return ns
-          ? `/apis/rbac.authorization.k8s.io/v1/namespaces/${ns}/roles`
-          : '/apis/rbac.authorization.k8s.io/v1/roles'
-      case 'rolebindings':
-        return ns
-          ? `/apis/rbac.authorization.k8s.io/v1/namespaces/${ns}/rolebindings`
-          : '/apis/rbac.authorization.k8s.io/v1/rolebindings'
-      case 'clusterroles':
-        return '/apis/rbac.authorization.k8s.io/v1/clusterroles'
-      case 'clusterrolebindings':
-        return '/apis/rbac.authorization.k8s.io/v1/clusterrolebindings'
-      case 'horizontalpodautoscalers':
-        return ns
-          ? `/apis/autoscaling/v2/namespaces/${ns}/horizontalpodautoscalers`
-          : '/apis/autoscaling/v2/horizontalpodautoscalers'
-      case 'poddisruptionbudgets':
-        return ns
-          ? `/apis/policy/v1/namespaces/${ns}/poddisruptionbudgets`
-          : '/apis/policy/v1/poddisruptionbudgets'
-      case 'customresourcedefinitions':
-        return '/apis/apiextensions.k8s.io/v1/customresourcedefinitions'
-      case 'certificatesigningrequests':
-        return '/apis/certificates.k8s.io/v1/certificatesigningrequests'
-      case 'services':
-        return core('services')
-      case 'configmaps':
-        return core('configmaps')
-      case 'secrets':
-        return core('secrets')
-      case 'persistentvolumeclaims':
-        return core('persistentvolumeclaims')
-      case 'nodes':
-        return '/api/v1/nodes'
-      case 'namespaces':
-        return '/api/v1/namespaces'
-      default: {
-        if (!isCrKey(query.resourceType)) {
-          throw new Error(`Watch not supported for: ${query.resourceType}`)
-        }
-        const { group, version, plural } = parseCrKey(query.resourceType)
-        const base = `/apis/${group}/${version}/${plural}`
-        // The UI only sets a namespace for namespaced (CR) types.
-        return ns ? `/apis/${group}/${version}/namespaces/${ns}/${plural}` : base
-      }
+    if (isCrKey(query.resourceType)) {
+      const { group, version, plural } = parseCrKey(query.resourceType)
+      const base = `/apis/${group}/${version}/${plural}`
+      // The UI only sets a namespace for namespaced (CR) types.
+      return query.namespace
+        ? `/apis/${group}/${version}/namespaces/${query.namespace}/${plural}`
+        : base
     }
+    return resourceTypeToPath(query.resourceType, query.namespace)
   }
 
   stopWatch(key: string): void {
@@ -1553,30 +1456,7 @@ export class K8sClientManager {
     contentType: string,
     body: unknown,
   ): Promise<void> {
-    const cluster = this.kc.getCurrentCluster()
-    if (!cluster) throw new Error('Not connected to a cluster')
-    const url = new URL(path, cluster.server)
-    const options: https.RequestOptions = { method, headers: { 'Content-Type': contentType } }
-    await this.kc.applyToHTTPSOptions(options)
-    await new Promise<void>((resolve, reject) => {
-      const req = https.request(url, options, (res) => {
-        let text = ''
-        res.on('data', (chunk: Buffer) => (text += chunk.toString('utf8')))
-        res.on('end', () => {
-          const code = res.statusCode ?? 0
-          if (code >= 400) {
-            reject(
-              Object.assign(new Error(`${method} ${path} failed (${code})`), { code, body: text }),
-            )
-          } else {
-            resolve()
-          }
-        })
-      })
-      req.on('error', reject)
-      req.write(JSON.stringify(body))
-      req.end()
-    })
+    await k8sRequest(this.kc, { method, path, contentType, body: JSON.stringify(body) })
   }
 
   /**
@@ -1586,9 +1466,6 @@ export class K8sClientManager {
    * the UI supports.
    */
   async applyYaml(yaml: string): Promise<void> {
-    const cluster = this.kc.getCurrentCluster()
-    if (!cluster) throw new Error('Not connected to a cluster')
-
     const doc = parseYaml(yaml) as {
       apiVersion?: string
       kind?: string
@@ -1608,31 +1485,12 @@ export class K8sClientManager {
       throw new Error('YAML must contain apiVersion, kind and metadata.name')
     }
 
-    const url = new URL(await this.resourcePath(apiVersion, kind, name, namespace), cluster.server)
-    url.searchParams.set('fieldManager', 'k8sorganizer')
-    url.searchParams.set('force', 'true')
-
-    const options: https.RequestOptions = {
+    await k8sRequest(this.kc, {
       method: 'PATCH',
-      headers: { 'Content-Type': 'application/apply-patch+yaml' },
-    }
-    await this.kc.applyToHTTPSOptions(options)
-
-    await new Promise<void>((resolve, reject) => {
-      const req = https.request(url, options, (res) => {
-        let body = ''
-        res.on('data', (chunk: Buffer) => (body += chunk.toString('utf8')))
-        res.on('end', () => {
-          if (res.statusCode && res.statusCode >= 400) {
-            reject(new Error(`Apply failed (${res.statusCode}): ${body}`))
-          } else {
-            resolve()
-          }
-        })
-      })
-      req.on('error', reject)
-      req.write(yaml)
-      req.end()
+      path: await this.resourcePath(apiVersion, kind, name, namespace),
+      contentType: 'application/apply-patch+yaml',
+      body: yaml,
+      searchParams: { fieldManager: 'k8sorganizer', force: 'true' },
     })
   }
 
@@ -1688,8 +1546,8 @@ export class K8sClientManager {
     version: string,
     kind: string,
   ): Promise<{ plural: string; namespaced: boolean }> {
-    const known = KIND_TO_PLURAL[kind]
-    if (known) return { plural: known, namespaced: !CLUSTER_SCOPED_KINDS.includes(kind) }
+    const known = kindDescriptor(kind)
+    if (known) return { plural: known.plural, namespaced: known.namespaced }
     const info = findApiResource(await this.discoverResources(group, version), { kind })
     if (!info) {
       const apiVersion = group ? `${group}/${version}` : version
@@ -1700,124 +1558,11 @@ export class K8sClientManager {
 
   /** GETs a resource path: true on 200, false on 404. */
   private async resourceExists(path: string): Promise<boolean> {
-    const cluster = this.kc.getCurrentCluster()
-    if (!cluster) throw new Error('Not connected to a cluster')
-    const url = new URL(path, cluster.server)
-    const options: https.RequestOptions = { method: 'GET' }
-    await this.kc.applyToHTTPSOptions(options)
-    return await new Promise<boolean>((resolve, reject) => {
-      const req = https.request(url, options, (res) => {
-        res.resume()
-        if (res.statusCode === 200) resolve(true)
-        else if (res.statusCode === 404) resolve(false)
-        else reject(new Error(`Existence check failed (${res.statusCode})`))
-      })
-      req.on('error', reject)
-      req.end()
-    })
+    const { status } = await k8sRequest(this.kc, { method: 'GET', path, throwOnError: false })
+    if (status === 200) return true
+    if (status === 404) return false
+    const err = new Error(`Existence check failed (${status})`) as Error & { code: number }
+    err.code = status
+    throw err
   }
-}
-
-/** Built-in resource types that live inside a namespace. */
-const NAMESPACED_RESOURCE_TYPES: ResourceType[] = [
-  'pods',
-  'services',
-  'configmaps',
-  'secrets',
-  'persistentvolumeclaims',
-  'deployments',
-  'replicasets',
-  'daemonsets',
-  'statefulsets',
-  'jobs',
-  'cronjobs',
-  'replicationcontrollers',
-  'ingresses',
-  'networkpolicies',
-  'endpoints',
-  'serviceaccounts',
-  'resourcequotas',
-  'limitranges',
-  'roles',
-  'rolebindings',
-  'horizontalpodautoscalers',
-  'poddisruptionbudgets',
-]
-
-/** Built-in kinds (lowercase) that are not namespaced. */
-const CLUSTER_SCOPED_KINDS = [
-  'node',
-  'namespace',
-  'persistentvolume',
-  'storageclass',
-  'clusterrole',
-  'clusterrolebinding',
-  'customresourcedefinition',
-  'certificatesigningrequest',
-]
-
-const KIND_TO_PLURAL: Record<string, string> = {
-  pod: 'pods',
-  deployment: 'deployments',
-  replicaset: 'replicasets',
-  daemonset: 'daemonsets',
-  statefulset: 'statefulsets',
-  job: 'jobs',
-  cronjob: 'cronjobs',
-  replicationcontroller: 'replicationcontrollers',
-  ingress: 'ingresses',
-  networkpolicy: 'networkpolicies',
-  endpoints: 'endpoints',
-  serviceaccount: 'serviceaccounts',
-  persistentvolume: 'persistentvolumes',
-  storageclass: 'storageclasses',
-  resourcequota: 'resourcequotas',
-  limitrange: 'limitranges',
-  role: 'roles',
-  rolebinding: 'rolebindings',
-  clusterrole: 'clusterroles',
-  clusterrolebinding: 'clusterrolebindings',
-  horizontalpodautoscaler: 'horizontalpodautoscalers',
-  poddisruptionbudget: 'poddisruptionbudgets',
-  customresourcedefinition: 'customresourcedefinitions',
-  certificatesigningrequest: 'certificatesigningrequests',
-  service: 'services',
-  configmap: 'configmaps',
-  secret: 'secrets',
-  persistentvolumeclaim: 'persistentvolumeclaims',
-  node: 'nodes',
-  namespace: 'namespaces',
-}
-
-const RESOURCE_TYPE_TO_KIND: Record<ResourceType, string> = {
-  pods: 'Pod',
-  deployments: 'Deployment',
-  replicasets: 'ReplicaSet',
-  daemonsets: 'DaemonSet',
-  statefulsets: 'StatefulSet',
-  jobs: 'Job',
-  cronjobs: 'CronJob',
-  replicationcontrollers: 'ReplicationController',
-  ingresses: 'Ingress',
-  networkpolicies: 'NetworkPolicy',
-  endpoints: 'Endpoints',
-  serviceaccounts: 'ServiceAccount',
-  persistentvolumes: 'PersistentVolume',
-  storageclasses: 'StorageClass',
-  resourcequotas: 'ResourceQuota',
-  limitranges: 'LimitRange',
-  roles: 'Role',
-  rolebindings: 'RoleBinding',
-  clusterroles: 'ClusterRole',
-  clusterrolebindings: 'ClusterRoleBinding',
-  horizontalpodautoscalers: 'HorizontalPodAutoscaler',
-  poddisruptionbudgets: 'PodDisruptionBudget',
-  customresourcedefinitions: 'CustomResourceDefinition',
-  certificatesigningrequests: 'CertificateSigningRequest',
-  services: 'Service',
-  configmaps: 'ConfigMap',
-  secrets: 'Secret',
-  persistentvolumeclaims: 'PersistentVolumeClaim',
-  nodes: 'Node',
-  namespaces: 'Namespace',
 }
