@@ -87,6 +87,8 @@ export const de: Messages = {
     namespaces: 'Namespaces',
     allNamespaces: 'Alle Namespaces',
     nNamespaces: '{count} Namespaces',
+    filterNamespaces: 'Namespaces filtern...',
+    noMatchingNamespaces: 'Keine passenden Namespaces',
     items: '{count} Einträge',
     itemsFiltered: '{shown} von {total} Einträgen',
     noResources: 'Keine Ressourcen',
