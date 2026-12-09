@@ -19,8 +19,12 @@ export interface EnvVar {
   value?: string
   configMapKeyRef?: EnvVarRef
   secretKeyRef?: EnvVarRef
+  /** fieldRef fieldPath, e.g. 'metadata.name'. */
   fieldRef?: string
+  /** resourceFieldRef resource, e.g. 'limits.cpu'. */
   resourceFieldRef?: string
+  /** resourceFieldRef divisor, e.g. '1000' for milli-units. */
+  resourceDivisor?: string
 }
 
 export interface EnvFrom {
@@ -34,6 +38,8 @@ export interface PodEnvContainer {
   isInit: boolean
   env: EnvVar[]
   envFrom: EnvFrom[]
+  /** Raw resource quantities of the container, for resourceFieldRef resolution. */
+  resources?: { limits?: Record<string, string>; requests?: Record<string, string> }
 }
 
 interface RawEnvVar {
@@ -57,6 +63,7 @@ interface RawContainer {
   name?: string
   env?: RawEnvVar[]
   envFrom?: RawEnvFrom[]
+  resources?: { limits?: Record<string, string>; requests?: Record<string, string> }
 }
 
 const toEnvVar = (raw: RawEnvVar): EnvVar | null => {
@@ -73,6 +80,7 @@ const toEnvVar = (raw: RawEnvVar): EnvVar | null => {
     secretKeyRef: ref(raw.valueFrom?.secretKeyRef, 'secrets'),
     fieldRef: raw.valueFrom?.fieldRef?.fieldPath,
     resourceFieldRef: raw.valueFrom?.resourceFieldRef?.resource,
+    resourceDivisor: raw.valueFrom?.resourceFieldRef?.divisor,
   }
 }
 
@@ -93,6 +101,7 @@ export function podEnvContainers(pod: unknown): PodEnvContainer[] {
         ? { name: e.secretRef.name, optional: e.secretRef.optional }
         : undefined,
     })),
+    resources: c.resources,
   })
   return [
     ...(spec.containers ?? []).map((c) => build(c, false)),
@@ -143,4 +152,84 @@ export function secretValue(secret: unknown, key: string): string | null {
   const data = (secret as { data?: Record<string, string> })?.data ?? {}
   if (!(key in data)) return null
   return base64Decode(data[key])
+}
+
+/** Splits a fieldRef path like `metadata.labels['app']` into lookup segments. */
+function fieldPathSegments(fieldPath: string): string[] {
+  const segments: string[] = []
+  const re = /([^.[\]]+)|\[\s*'([^']*)'\s*\]|\[\s*"([^"]*)"\s*\]/g
+  let m: RegExpExecArray | null
+  while ((m = re.exec(fieldPath)) !== null) {
+    segments.push(m[1] ?? m[2] ?? m[3])
+  }
+  return segments
+}
+
+/**
+ * Resolves a fieldRef path (e.g. 'metadata.name', "metadata.labels['app']",
+ * 'status.podIP') against the pod object. Returns null when any segment is
+ * missing; objects/arrays are JSON-stringified.
+ */
+export function resolveFieldRef(pod: unknown, fieldPath: string): string | null {
+  let cur: unknown = pod
+  for (const seg of fieldPathSegments(fieldPath)) {
+    if (cur === null || typeof cur !== 'object') return null
+    cur = (cur as Record<string, unknown>)[seg]
+  }
+  if (cur === undefined || cur === null) return null
+  if (typeof cur === 'object') return JSON.stringify(cur)
+  return String(cur)
+}
+
+const QUANTITY_RE = /^([+-]?\d+(?:\.\d+)?)(m|Ki|Mi|Gi|Ti|Pi|k|M|G|T|P)?$/
+const SUFFIX_MULTIPLIER: Record<string, number> = {
+  m: 1e-3,
+  Ki: 1024,
+  Mi: 1024 ** 2,
+  Gi: 1024 ** 3,
+  Ti: 1024 ** 4,
+  Pi: 1024 ** 5,
+  k: 1e3,
+  M: 1e6,
+  G: 1e9,
+  T: 1e12,
+  P: 1e15,
+}
+
+/** Parses a Kubernetes quantity ('100m', '128Mi', '2') into base units; null when unparsable. */
+function parseQuantity(q: string): number | null {
+  const m = QUANTITY_RE.exec(q.trim())
+  if (!m) return null
+  const n = Number(m[1])
+  if (!Number.isFinite(n)) return null
+  return n * (SUFFIX_MULTIPLIER[m[2] ?? ''] ?? 1)
+}
+
+/** Formats base units back into a compact quantity string ('100m', '2', '128Mi'). */
+function formatQuantity(n: number): string {
+  if (Number.isInteger(n)) return String(n)
+  const milli = n * 1000
+  if (Number.isInteger(milli)) return `${milli}m`
+  return String(Math.round(n * 1e6) / 1e6)
+}
+
+/**
+ * Resolves a resourceFieldRef ('limits.cpu', 'requests.memory') against a
+ * container's resources, applying the optional divisor (e.g. '1000' turns
+ * '100m' into '0.1' → shown as '100m/1000'). Returns null when the resource
+ * is not set; unparsable quantities are returned raw.
+ */
+export function resolveResourceFieldRef(
+  resources: PodEnvContainer['resources'],
+  resource: string,
+  divisor?: string,
+): string | null {
+  const [group, ...rest] = resource.split('.')
+  const name = rest.join('.')
+  const raw = group === 'limits' ? resources?.limits?.[name] : resources?.requests?.[name]
+  if (raw === undefined) return null
+  const parsed = parseQuantity(raw)
+  const div = divisor !== undefined ? Number(divisor) : NaN
+  if (parsed === null || !Number.isFinite(div) || div === 0) return raw
+  return formatQuantity(parsed / div)
 }

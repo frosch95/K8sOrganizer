@@ -7,6 +7,8 @@ import {
   envRefs,
   envVarRef,
   podEnvContainers,
+  resolveFieldRef,
+  resolveResourceFieldRef,
   secretValue,
 } from './pod-env'
 
@@ -132,5 +134,63 @@ describe('secretValue', () => {
   it('returns null for missing keys or invalid base64', () => {
     expect(secretValue({ data: { a: 'x' } }, 'b')).toBeNull()
     expect(secretValue({ data: { a: '!!!not-base64!!!' } }, 'a')).toBeNull()
+  })
+})
+
+describe('resolveFieldRef', () => {
+  const pod = {
+    metadata: {
+      name: 'web-1',
+      namespace: 'prod',
+      labels: { app: 'web', 'app.kubernetes.io/name': 'web' },
+    },
+    spec: { nodeName: 'node-7' },
+    status: { podIP: '10.0.0.5', podIPs: [{ ip: '10.0.0.5' }] },
+  }
+
+  it('resolves plain paths', () => {
+    expect(resolveFieldRef(pod, 'metadata.name')).toBe('web-1')
+    expect(resolveFieldRef(pod, 'spec.nodeName')).toBe('node-7')
+    expect(resolveFieldRef(pod, 'status.podIP')).toBe('10.0.0.5')
+  })
+
+  it("resolves label/annotation index paths with quoted keys", () => {
+    expect(resolveFieldRef(pod, "metadata.labels['app']")).toBe('web')
+    expect(resolveFieldRef(pod, 'metadata.labels["app.kubernetes.io/name"]')).toBe('web')
+  })
+
+  it('stringifies object values', () => {
+    expect(resolveFieldRef(pod, 'status.podIPs')).toBe('[{"ip":"10.0.0.5"}]')
+  })
+
+  it('returns null for missing segments', () => {
+    expect(resolveFieldRef(pod, 'metadata.uid')).toBeNull()
+    expect(resolveFieldRef(pod, 'status.hostIP')).toBeNull()
+    expect(resolveFieldRef(pod, 'metadata.labels.name.too.deep')).toBeNull()
+    expect(resolveFieldRef({}, 'metadata.name')).toBeNull()
+  })
+})
+
+describe('resolveResourceFieldRef', () => {
+  const resources = {
+    limits: { cpu: '100m', memory: '128Mi' },
+    requests: { cpu: '50m' },
+  }
+
+  it('reads raw quantities without a divisor', () => {
+    expect(resolveResourceFieldRef(resources, 'limits.cpu')).toBe('100m')
+    expect(resolveResourceFieldRef(resources, 'requests.cpu')).toBe('50m')
+    expect(resolveResourceFieldRef(resources, 'limits.memory')).toBe('128Mi')
+  })
+
+  it('applies the divisor to numeric quantities', () => {
+    expect(resolveResourceFieldRef({ limits: { cpu: '1' } }, 'limits.cpu', '1000')).toBe('1m')
+    expect(resolveResourceFieldRef({ limits: { cpu: '2' } }, 'limits.cpu', '2')).toBe('1')
+  })
+
+  it('returns null when the resource is not set', () => {
+    expect(resolveResourceFieldRef(resources, 'limits.gpu')).toBeNull()
+    expect(resolveResourceFieldRef(undefined, 'limits.cpu')).toBeNull()
+    expect(resolveResourceFieldRef(resources, 'requests.memory')).toBeNull()
   })
 })
