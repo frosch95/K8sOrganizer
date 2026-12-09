@@ -25,8 +25,9 @@ import {
   setClusterTableState,
   setViewSearch,
 } from '../lib/cluster-state'
-import { type Column, columnsFor, compareSort, type K8sObject } from '../lib/columns'
+import { type Column, columnsFor, compareSort } from '../lib/columns'
 import { filterResources } from '../lib/filter'
+import type { K8sObject } from '../lib/k8s/types'
 import type { TableViewState } from '../lib/settings'
 import { useT } from '../store/i18n'
 import { tabKey, useUiStore } from '../store/ui'

@@ -1,18 +1,14 @@
-import type { NamespaceStats } from '@shared/ipc'
+import type { NamespaceStats, ResourceType } from '@shared/ipc'
 
 import type { ReactNode } from 'react'
 
 import { Badge } from '../components/ui/badge'
 import { ageOf, dateOf } from './age'
+import { NODE_ROLE_PREFIX } from './k8s/constants'
+import { nameOf, nodeAddresses, nsOf, numOf, portsOf, str, tsOf } from './k8s/fields'
+import { statusBadge } from './k8s/status'
+import type { K8sObject } from './k8s/types'
 import { type ContainerHealth, describeContainer, podContainerSummary } from './pod-containers'
-
-export interface K8sObject {
-  metadata?: { name?: string; namespace?: string; creationTimestamp?: string }
-  status?: Record<string, unknown>
-  spec?: Record<string, unknown>
-}
-
-type BadgeVariant = 'ok' | 'warn' | 'error' | 'info' | 'neutral'
 
 /**
  * One table column. `cell` renders the display value (string or a Badge),
@@ -27,103 +23,6 @@ export interface Column {
   sort: (item: K8sObject) => string | number
   optional?: boolean
 }
-
-export function statusBadge(
-  resourceType: string,
-  item: K8sObject,
-): { variant: BadgeVariant; label: string } {
-  if (resourceType === 'pods') {
-    const phase = (item.status as { phase?: string } | undefined)?.phase ?? 'Unknown'
-    if (phase === 'Running') return { variant: 'ok', label: phase }
-    if (phase === 'Pending') return { variant: 'warn', label: phase }
-    if (phase === 'Failed') return { variant: 'error', label: phase }
-    return { variant: 'info', label: phase }
-  }
-  if (
-    resourceType === 'deployments' ||
-    resourceType === 'replicasets' ||
-    resourceType === 'statefulsets' ||
-    resourceType === 'replicationcontrollers'
-  ) {
-    const s = item.status ?? {}
-    const ready = Number(s.readyReplicas ?? 0)
-    const replicas = Number(s.replicas ?? 0)
-    if (replicas > 0 && ready === replicas) return { variant: 'ok', label: 'Ready' }
-    return { variant: 'warn', label: ready > 0 ? 'Progressing' : 'Unavailable' }
-  }
-  if (resourceType === 'daemonsets') {
-    const s = item.status ?? {}
-    const ready = Number(s.numberReady ?? 0)
-    const desired = Number(s.desiredNumberScheduled ?? 0)
-    if (desired > 0 && ready === desired) return { variant: 'ok', label: 'Ready' }
-    return { variant: 'warn', label: ready > 0 ? 'Progressing' : 'Unavailable' }
-  }
-  if (resourceType === 'jobs') {
-    const conditions =
-      (item.status as { conditions?: { type: string; status: string }[] } | undefined)
-        ?.conditions ?? []
-    if (conditions.some((c) => c.type === 'Complete' && c.status === 'True')) {
-      return { variant: 'ok', label: 'Complete' }
-    }
-    if (conditions.some((c) => c.type === 'Failed' && c.status === 'True')) {
-      return { variant: 'error', label: 'Failed' }
-    }
-    const active = Number((item.status as { active?: number } | undefined)?.active ?? 0)
-    if (active > 0) return { variant: 'info', label: 'Active' }
-    return { variant: 'warn', label: 'Pending' }
-  }
-  if (resourceType === 'services') {
-    return { variant: 'ok', label: 'Active' }
-  }
-  if (resourceType === 'persistentvolumeclaims') {
-    const phase = (item.status as { phase?: string } | undefined)?.phase ?? 'Unknown'
-    if (phase === 'Bound') return { variant: 'ok', label: phase }
-    if (phase === 'Pending') return { variant: 'warn', label: phase }
-    return { variant: 'info', label: phase }
-  }
-  if (resourceType === 'nodes') {
-    const ready = (
-      item.status as { conditions?: { type: string; status: string }[] } | undefined
-    )?.conditions?.find((c) => c.type === 'Ready')
-    return ready?.status === 'True'
-      ? { variant: 'ok', label: 'Ready' }
-      : { variant: 'error', label: 'NotReady' }
-  }
-  if (resourceType === 'persistentvolumes') {
-    const phase = (item.status as { phase?: string } | undefined)?.phase ?? 'Unknown'
-    if (phase === 'Bound') return { variant: 'ok', label: phase }
-    if (phase === 'Available') return { variant: 'info', label: phase }
-    if (phase === 'Failed') return { variant: 'error', label: phase }
-    return { variant: 'warn', label: phase }
-  }
-  if (resourceType === 'certificatesigningrequests') {
-    const conditions =
-      (item.status as { conditions?: { type: string; status: string }[] } | undefined)
-        ?.conditions ?? []
-    if (conditions.some((c) => c.type === 'Approved' && c.status === 'True')) {
-      return { variant: 'ok', label: 'Approved' }
-    }
-    if (conditions.some((c) => c.type === 'Denied' && c.status === 'True')) {
-      return { variant: 'error', label: 'Denied' }
-    }
-    return { variant: 'warn', label: 'Pending' }
-  }
-  if (resourceType === 'namespaces') {
-    const phase = (item.status as { phase?: string } | undefined)?.phase ?? 'Unknown'
-    return phase === 'Active' ? { variant: 'ok', label: phase } : { variant: 'warn', label: phase }
-  }
-  return { variant: 'neutral', label: '—' }
-}
-
-const str = (v: unknown, fallback = '-'): string =>
-  v === undefined || v === null || v === '' ? fallback : String(v)
-
-const nameOf = (i: K8sObject): string => i.metadata?.name ?? ''
-const nsOf = (i: K8sObject): string => i.metadata?.namespace ?? '-'
-
-/** Milliseconds since creation, for age sorting (oldest = smallest). */
-const tsOf = (i: K8sObject): number =>
-  i.metadata?.creationTimestamp ? new Date(i.metadata.creationTimestamp).getTime() : 0
 
 /** Age column; hovering shows the creation date and time. */
 function ageCol(): Column {
@@ -142,12 +41,6 @@ function ageCol(): Column {
   }
 }
 
-/** Extract the first number in a string for numeric-ish sorting ("3/5" -> 3). */
-const numOf = (s: string): number => {
-  const m = s.match(/-?\d+(\.\d+)?/)
-  return m ? Number.parseFloat(m[0]) : Number.NEGATIVE_INFINITY
-}
-
 function text(
   id: string,
   label: string,
@@ -158,7 +51,7 @@ function text(
   return { id, label, cell: (i) => get(i), sort: sort ?? ((i) => get(i)), optional }
 }
 
-function statusCol(id: string, label: string, resourceType: string): Column {
+function statusCol(id: string, label: string, resourceType: ResourceType): Column {
   return {
     id,
     label,
@@ -213,44 +106,13 @@ function containersCol(): Column {
   }
 }
 
-function portsOf(item: K8sObject): string {
-  const spec = (item.spec ?? {}) as {
-    ports?: { port?: number; targetPort?: number | string; protocol?: string }[]
-    containers?: { ports?: { containerPort?: number; protocol?: string }[] }[]
-  }
-  if (Array.isArray(spec.ports)) {
-    return (
-      spec.ports
-        .map((p) => {
-          const proto = p.protocol ?? 'TCP'
-          const tp = p.targetPort !== undefined ? `:${p.targetPort}` : ''
-          return `${p.port ?? ''}/${proto}${tp}`
-        })
-        .join(',') || '-'
-    )
-  }
-  if (Array.isArray(spec.containers)) {
-    const all = spec.containers.flatMap((c) => c.ports ?? [])
-    return all.map((p) => `${p.containerPort ?? ''}/${p.protocol ?? 'TCP'}`).join(',') || '-'
-  }
-  return '-'
-}
-
-function nodeAddresses(item: K8sObject, type: string): string {
-  const addrs =
-    (item.status as { addresses?: { type?: string; address?: string }[] } | undefined)?.addresses ??
-    []
-  const found = addrs.find((a) => a.type === type)?.address
-  return found ?? '-'
-}
-
 /**
  * All columns for a resource type. Optional ones start hidden.
  * `namespaceStats` is only used by the namespaces table (object/pod counts);
  * every other view ignores it.
  */
 export function columnsFor(
-  resourceType: string,
+  resourceType: ResourceType,
   namespaceStats?: Record<string, NamespaceStats>,
 ): Column[] {
   const name = text('name', 'Name', nameOf)
@@ -614,7 +476,7 @@ export function columnsFor(
             (i.metadata as { labels?: Record<string, string> } | undefined)?.labels ?? {}
           return (
             Object.keys(labels)
-              .filter((k) => k.startsWith('node-role.kubernetes.io/'))
+              .filter((k) => k.startsWith(NODE_ROLE_PREFIX))
               .join(',') || '-'
           )
         }),
