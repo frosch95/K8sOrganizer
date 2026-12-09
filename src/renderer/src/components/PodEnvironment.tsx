@@ -9,9 +9,12 @@ import { useMemo, useState } from 'react'
 import {
   configMapValue,
   type EnvVar,
+  type PodEnvContainer,
   envRefId,
   envRefs,
   podEnvContainers,
+  resolveFieldRef,
+  resolveResourceFieldRef,
   secretValue,
 } from '../lib/pod-env'
 
@@ -61,16 +64,21 @@ function RefLinkButton({
   )
 }
 
-/** One env entry: name on the left, resolved value and source actions on the right. */
+/**
+ * One env entry: key, resolved value and action buttons on the first line,
+ * a small caption underneath saying where the value comes from.
+ */
 function EnvRow({
-  containerName,
+  pod,
+  container,
   env,
   namespace,
   refObjects,
   revealed,
   onToggleReveal,
 }: {
-  containerName: string
+  pod: unknown
+  container: PodEnvContainer
   env: EnvVar
   namespace: string
   refObjects: Record<string, RefResult> | undefined
@@ -79,7 +87,7 @@ function EnvRow({
 }) {
   const t = useT()
   let value: React.ReactNode
-  let source: React.ReactNode = null
+  let source: string | null = null
   let link: React.ReactNode = null
 
   if (env.value !== undefined) {
@@ -98,12 +106,7 @@ function EnvRow({
       ) : (
         resolved
       )
-    source = (
-      <span className="text-ink-2">
-        {t('env.fromConfigMap', { name, key })}
-        {optional ? ` (${t('env.optional')})` : ''}
-      </span>
-    )
+    source = t('env.fromConfigMap', { name, key }) + (optional ? ` (${t('env.optional')})` : '')
     link = <RefLinkButton kind="configmaps" name={name} namespace={namespace} />
   } else if (env.secretKeyRef) {
     const { name, key, optional } = env.secretKeyRef
@@ -111,12 +114,7 @@ function EnvRow({
     const resolved = result?.ok ? secretValue(result.obj, key) : null
     const canReveal = result?.ok === true && resolved !== null
     value = revealed && canReveal ? resolved : '********'
-    source = (
-      <span className="text-ink-2">
-        {t('env.fromSecret', { name, key })}
-        {optional ? ` (${t('env.optional')})` : ''}
-      </span>
-    )
+    source = t('env.fromSecret', { name, key }) + (optional ? ` (${t('env.optional')})` : '')
     link = (
       <>
         {canReveal && (
@@ -138,30 +136,41 @@ function EnvRow({
       </>
     )
   } else if (env.fieldRef) {
-    value = <span className="text-ink-2">{t('env.fromFieldRef', { path: env.fieldRef })}</span>
+    const resolved = resolveFieldRef(pod, env.fieldRef)
+    value = resolved ?? <span className="text-ink-2">-</span>
+    source = t('env.fromFieldRef', { path: env.fieldRef })
   } else if (env.resourceFieldRef) {
-    value = (
-      <span className="text-ink-2">{t('env.fromResourceFieldRef', { resource: env.resourceFieldRef })}</span>
-    )
+    const resolved = resolveResourceFieldRef(container.resources, env.resourceFieldRef, env.resourceDivisor)
+    value = resolved ?? <span className="text-ink-2">-</span>
+    source = t('env.fromResourceFieldRef', { resource: env.resourceFieldRef })
   } else {
     value = '-'
   }
 
   return (
-    <div className="flex items-center gap-2 py-1.5">
-      <dt className="w-40 shrink-0 truncate font-mono text-xs text-ink-2" title={env.name}>
-        {env.name}
-      </dt>
-      <dd className="flex min-w-0 flex-1 items-center gap-1.5">
-        <span
-          className="min-w-0 flex-1 truncate font-mono text-xs text-ink"
-          title={typeof value === 'string' ? value : undefined}
-        >
-          {value}
-        </span>
-        {source}
-        <span className="ml-auto flex shrink-0 items-center">{link}</span>
-      </dd>
+    <div className="py-1.5">
+      <div className="flex items-center gap-2">
+        <dt className="w-40 shrink-0 truncate font-mono text-xs text-ink-2" title={env.name}>
+          {env.name}
+        </dt>
+        <dd className="flex min-w-0 flex-1 items-center gap-1.5">
+          <span
+            className="min-w-0 flex-1 truncate font-mono text-xs text-ink"
+            title={typeof value === 'string' ? value : undefined}
+          >
+            {value}
+          </span>
+          <span className="ml-auto flex shrink-0 items-center">{link}</span>
+        </dd>
+      </div>
+      {source && (
+        <div className="flex gap-2">
+          <div className="w-40 shrink-0" aria-hidden="true" />
+          <p className="min-w-0 flex-1 truncate text-[11px] text-ink-3" title={source}>
+            {source}
+          </p>
+        </div>
+      )}
     </div>
   )
 }
@@ -230,7 +239,8 @@ export function PodEnvironment({ pod, namespace }: { pod: unknown; namespace?: s
               {c.env.map((e) => (
                 <EnvRow
                   key={e.name}
-                  containerName={c.name}
+                  pod={pod}
+                  container={c}
                   env={e}
                   namespace={ns}
                   refObjects={refObjects}
@@ -241,25 +251,33 @@ export function PodEnvironment({ pod, namespace }: { pod: unknown; namespace?: s
               {c.envFrom.map((f, i) => {
                 const cm = f.configMapRef
                 const sec = f.secretRef
+                const caption = cm
+                  ? t('env.envFromConfigMap', { name: cm.name })
+                  : sec
+                    ? t('env.envFromSecret', { name: sec.name })
+                    : null
                 return (
-                  <div key={i} className="flex items-center gap-2 py-1.5">
-                    <dt className="w-40 shrink-0 truncate font-mono text-xs text-ink-2">
-                      {f.prefix ? `${f.prefix}*` : 'envFrom'}
-                    </dt>
-                    <dd className="flex min-w-0 flex-1 items-center gap-1.5">
-                      <span className="min-w-0 flex-1 truncate text-xs text-ink-2">
-                        {cm
-                          ? t('env.envFromConfigMap', { name: cm.name })
-                          : sec
-                            ? t('env.envFromSecret', { name: sec.name })
-                            : '-'}
-                        {f.prefix ? ` · ${t('env.prefix', { prefix: f.prefix })}` : ''}
-                      </span>
-                      <span className="ml-auto flex shrink-0 items-center">
-                        {cm && <RefLinkButton kind="configmaps" name={cm.name} namespace={ns} />}
-                        {sec && <RefLinkButton kind="secrets" name={sec.name} namespace={ns} />}
-                      </span>
-                    </dd>
+                  <div key={i} className="py-1.5">
+                    <div className="flex items-center gap-2">
+                      <dt className="w-40 shrink-0 truncate font-mono text-xs text-ink-2">
+                        {f.prefix ? `${f.prefix}*` : 'envFrom'}
+                      </dt>
+                      <dd className="flex min-w-0 flex-1 items-center gap-1.5">
+                        <span className="ml-auto flex shrink-0 items-center">
+                          {cm && <RefLinkButton kind="configmaps" name={cm.name} namespace={ns} />}
+                          {sec && <RefLinkButton kind="secrets" name={sec.name} namespace={ns} />}
+                        </span>
+                      </dd>
+                    </div>
+                    {caption && (
+                      <div className="flex gap-2">
+                        <div className="w-40 shrink-0" aria-hidden="true" />
+                        <p className="min-w-0 flex-1 truncate text-[11px] text-ink-3" title={caption}>
+                          {caption}
+                          {f.prefix ? ` · ${t('env.prefix', { prefix: f.prefix })}` : ''}
+                        </p>
+                      </div>
+                    )}
                   </div>
                 )
               })}
