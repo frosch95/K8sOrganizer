@@ -104,7 +104,6 @@ export function mapError(rawMessage: string): MappedError {
     return { category: 'conflict', summary: 'errors.conflict', raw }
   }
   if (code === 422 || code === 400 || lower.includes('invalid') || lower.includes('bad request')) {
-    const reason = extractReason(message)
     return { category: 'invalid', summary: 'errors.invalid', raw }
   }
   if (
