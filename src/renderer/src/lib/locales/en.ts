@@ -81,6 +81,8 @@ export const en = {
     namespaces: 'Namespaces',
     allNamespaces: 'All namespaces',
     nNamespaces: '{count} namespaces',
+    filterNamespaces: 'Filter namespaces...',
+    noMatchingNamespaces: 'No matching namespaces',
     items: '{count} items',
     itemsFiltered: '{shown} of {total} items',
     noResources: 'No resources',

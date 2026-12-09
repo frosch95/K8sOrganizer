@@ -77,6 +77,8 @@ export function ResourceTable() {
   const [namespaceFilter, setNamespaceFilter] = useState<string[]>(() =>
     getClusterNamespaces(contextName),
   )
+  // Text filter inside the namespace dropdown; reset when the dropdown closes.
+  const [namespaceQuery, setNamespaceQuery] = useState('')
   const [sort, setSort] = useState<SortState>(
     () => getClusterTableState(contextName, selectedResourceType).sort,
   )
@@ -117,6 +119,14 @@ export function ResourceTable() {
     queryFn: () => window.k8sorganizer.listNamespaces(),
     enabled: !!connection,
   })
+
+  // Substring filter for the namespace dropdown list.
+  const filteredNamespaces = useMemo(() => {
+    const q = namespaceQuery.trim().toLowerCase()
+    const all = namespaces ?? []
+    if (!q) return all
+    return all.filter((ns) => ns.toLowerCase().includes(q))
+  }, [namespaces, namespaceQuery])
 
   // Only the namespaces table shows the Objects/Pods columns, so the stats
   // are fetched only for that view.
@@ -439,7 +449,7 @@ export function ResourceTable() {
           )}
         </div>
         {showNamespaceFilter && (
-          <DropdownMenu>
+          <DropdownMenu onOpenChange={(open) => !open && setNamespaceQuery('')}>
             <DropdownMenuTrigger asChild>
               <Button
                 variant="secondary"
@@ -458,7 +468,26 @@ export function ResourceTable() {
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent>
-              <DropdownMenuLabel>{t('table.namespaces')}</DropdownMenuLabel>
+              <div className="sticky top-0 z-10 bg-elevated px-1 pb-1">
+                <DropdownMenuLabel className="px-1 pb-1 pt-1">
+                  {t('table.namespaces')}
+                </DropdownMenuLabel>
+                <div className="relative">
+                  <Search className="pointer-events-none absolute left-2 top-1/2 h-3 w-3 -translate-y-1/2 text-ink-3" />
+                  <Input
+                    value={namespaceQuery}
+                    onChange={(e) => setNamespaceQuery(e.target.value)}
+                    onKeyDown={(e) => {
+                      // Keep typing from triggering the menu's typeahead; Escape
+                      // still closes the dropdown.
+                      if (e.key !== 'Escape') e.stopPropagation()
+                    }}
+                    placeholder={t('table.filterNamespaces')}
+                    aria-label={t('table.filterNamespaces')}
+                    className="h-7 pl-7"
+                  />
+                </div>
+              </div>
               <DropdownMenuCheckboxItem
                 checked={namespaceFilter.length === 0}
                 onCheckedChange={() => setNamespaceFilter([])}
@@ -467,7 +496,7 @@ export function ResourceTable() {
                 {t('table.allNamespaces')}
               </DropdownMenuCheckboxItem>
               <DropdownMenuSeparator />
-              {(namespaces ?? []).map((ns) => (
+              {filteredNamespaces.map((ns) => (
                 <DropdownMenuCheckboxItem
                   key={ns}
                   checked={namespaceFilter.includes(ns)}
@@ -477,6 +506,11 @@ export function ResourceTable() {
                   {ns}
                 </DropdownMenuCheckboxItem>
               ))}
+              {filteredNamespaces.length === 0 && (
+                <p className="px-2 py-1.5 text-xs text-ink-2">
+                  {t('table.noMatchingNamespaces')}
+                </p>
+              )}
             </DropdownMenuContent>
           </DropdownMenu>
         )}
