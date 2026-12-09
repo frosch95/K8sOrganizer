@@ -1,6 +1,6 @@
 import type { ResourceType } from '@shared/ipc'
 
-import type { CrdEntry } from '../store/ui'
+import type { CrdEntry } from '../lib/crds'
 
 /** Static resource group as rendered in the sidebar (the icon is render-only). */
 export interface NavGroup {
@@ -48,7 +48,8 @@ export function buildNavEntries(
   for (const group of groups) {
     entries.push({ kind: 'group', key: `group:${group.label}`, label: group.label })
     if (!isCollapsed(collapsed, group.label)) {
-      for (const t of group.types) entries.push({ kind: 'type', key: `type:${t.type}`, type: t.type })
+      for (const t of group.types)
+        entries.push({ kind: 'type', key: `type:${t.type}`, type: t.type })
     }
   }
   entries.push({ kind: 'helmGroup', key: 'helmGroup:helm', label: 'Helm' })

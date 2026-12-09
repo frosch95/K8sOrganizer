@@ -1,6 +1,7 @@
 import type { ResourcePatch, ResourceRef, ResourceType } from '@shared/ipc'
 import { stringify as stringifyYaml } from 'yaml'
-import type { K8sObject } from './columns'
+import { DEPLOYMENT_REVISION_KEY, MIRROR_POD_KEY, POD_TEMPLATE_HASH_KEY } from './k8s/constants'
+import type { K8sObject } from './k8s/types'
 
 /**
  * Actions beyond edit and delete, per resource kind, the way kubectl offers
@@ -116,8 +117,6 @@ export const pausePatch = (paused: boolean) => ({ spec: { paused } })
 export const suspendPatch = (suspend: boolean) => ({ spec: { suspend } })
 export const cordonPatch = (unschedulable: boolean) => ({ spec: { unschedulable } })
 
-const REVISION = 'deployment.kubernetes.io/revision'
-
 interface Owned {
   metadata?: {
     uid?: string
@@ -127,7 +126,8 @@ interface Owned {
   spec?: { template?: { metadata?: { labels?: Record<string, string> } } }
 }
 
-const revisionOf = (o: Owned): number => Number(o.metadata?.annotations?.[REVISION] ?? Number.NaN)
+const revisionOf = (o: Owned): number =>
+  Number(o.metadata?.annotations?.[DEPLOYMENT_REVISION_KEY] ?? Number.NaN)
 
 /**
  * kubectl rollout undo: the pod template of the deployment's ReplicaSet with
@@ -143,7 +143,7 @@ export function previousTemplate(deployment: Owned, replicaSets: readonly Owned[
     .sort((a, b) => revisionOf(b) - revisionOf(a))[0]
   const template = older?.spec?.template
   if (!template) return null
-  const { 'pod-template-hash': _, ...labels } = template.metadata?.labels ?? {}
+  const { [POD_TEMPLATE_HASH_KEY]: _, ...labels } = template.metadata?.labels ?? {}
   return { ...template, metadata: { ...template.metadata, labels } }
 }
 
@@ -209,7 +209,7 @@ export function podsToDrain<P extends PodLike>(nodeName: string, pods: readonly 
     (p) =>
       p.spec?.nodeName === nodeName &&
       !p.metadata?.ownerReferences?.some((o) => o.kind === 'DaemonSet') &&
-      !p.metadata?.annotations?.['kubernetes.io/config.mirror'],
+      !p.metadata?.annotations?.[MIRROR_POD_KEY],
   )
 }
 

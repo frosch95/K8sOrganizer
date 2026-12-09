@@ -1,8 +1,9 @@
 import type { PortForwardInfo } from '@shared/ipc'
-import { Box, Trash2 } from 'lucide-react'
+import { Trash2 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useT } from '../store/i18n'
 import { useContextName } from '../store/ui'
+import { ContainerSelector } from './ContainerSelector'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
 import { Select } from './ui/select'
@@ -119,21 +120,7 @@ export function PortForwardPanel({
     <div className="flex h-full flex-col">
       <div className="flex items-center gap-2 border-b border-line px-4 py-2">
         {containers.length > 1 && (
-          <div className="flex shrink-0 items-center gap-1.5">
-            <Box className="h-3.5 w-3.5 text-ink-2" />
-            <Select
-              aria-label={t('logs.container')}
-              value={container}
-              onChange={(e) => onContainerChange(e.target.value)}
-              className="h-7 max-w-48"
-            >
-              {containers.map((c) => (
-                <option key={c} value={c}>
-                  {c}
-                </option>
-              ))}
-            </Select>
-          </div>
+          <ContainerSelector containers={containers} value={container} onChange={onContainerChange} />
         )}
         <div className="flex items-center gap-2">
           <Input

@@ -1,3 +1,7 @@
+import { NODE_ROLE_PREFIX } from './k8s/constants'
+import { str } from './k8s/fields'
+import type { K8sObject } from './k8s/types'
+
 /**
  * Builds the sections shown in the "Overview" tab of the detail panel:
  * quick key facts per resource without reading the raw YAML.
@@ -11,26 +15,6 @@ export interface OverviewEntry {
 export interface OverviewSection {
   title: string
   entries: OverviewEntry[]
-}
-
-interface K8sObject {
-  metadata?: {
-    name?: string
-    namespace?: string
-    creationTimestamp?: string
-    labels?: Record<string, string>
-    annotations?: Record<string, string>
-  }
-  spec?: Record<string, unknown>
-  status?: Record<string, unknown>
-}
-
-const str = (v: unknown): string => {
-  if (v === undefined || v === null || v === '') return '-'
-  // @kubernetes/client-node deserializes date-time fields into real Date
-  // objects; React cannot render them, so convert explicitly.
-  if (v instanceof Date) return v.toISOString()
-  return typeof v === 'object' ? (JSON.stringify(v) ?? String(v)) : String(v)
 }
 
 const entry = (label: string, v: unknown): OverviewEntry | null => {
@@ -222,7 +206,7 @@ function typeSection(resourceType: string, item: K8sObject): OverviewSection | n
       push(
         'Roles',
         Object.keys(item.metadata?.labels ?? {})
-          .filter((k) => k.startsWith('node-role.kubernetes.io/'))
+          .filter((k) => k.startsWith(NODE_ROLE_PREFIX))
           .map((k) => k.split('/')[1])
           .join(', '),
       )
@@ -324,104 +308,6 @@ function typeSection(resourceType: string, item: K8sObject): OverviewSection | n
       return null
   }
   return entries.length > 0 ? { title: 'Details', entries } : null
-}
-
-export interface ContainerStatusInfo {
-  name: string
-  image: string
-  ready: boolean
-  restartCount: number
-  state: 'waiting' | 'running' | 'terminated' | 'unknown'
-  reason?: string
-  message?: string
-  exitCode?: number
-  startedAt?: string
-  finishedAt?: string
-  lastState?: string
-  lastReason?: string
-}
-
-/** Coerce a value that may be a Date (from the k8s client deserializer) to string. */
-const dateStr = (v: unknown): string | undefined => {
-  if (v === undefined || v === null) return undefined
-  if (v instanceof Date) return v.toISOString()
-  return String(v)
-}
-
-/** Per-container status extracted from a pod's status.containerStatuses. */
-export function containerStatusesOf(item: unknown): ContainerStatusInfo[] {
-  const pod = item as {
-    spec?: { containers?: { name?: string; image?: string }[] }
-    status?: {
-      containerStatuses?: {
-        name?: string
-        image?: string
-        ready?: boolean
-        restartCount?: number
-        state?: Record<string, unknown>
-        lastState?: Record<string, unknown>
-      }[]
-    }
-  }
-  const specs = pod.spec?.containers ?? []
-  const statuses = pod.status?.containerStatuses ?? []
-  return specs.map((spec) => {
-    const s = statuses.find((cs) => cs.name === spec.name)
-    const state = s?.state ?? {}
-    const lastState = s?.lastState ?? {}
-    let stateKey: ContainerStatusInfo['state'] = 'unknown'
-    let reason: string | undefined
-    let message: string | undefined
-    let exitCode: number | undefined
-    let startedAt: string | undefined
-    let finishedAt: string | undefined
-    if (state.running) {
-      stateKey = 'running'
-      startedAt = dateStr((state.running as { startedAt?: unknown }).startedAt)
-    } else if (state.waiting) {
-      stateKey = 'waiting'
-      reason = (state.waiting as { reason?: string }).reason
-      message = (state.waiting as { message?: string }).message
-    } else if (state.terminated) {
-      stateKey = 'terminated'
-      const term = state.terminated as {
-        reason?: string
-        message?: string
-        exitCode?: number
-        startedAt?: unknown
-        finishedAt?: unknown
-      }
-      reason = term.reason
-      message = term.message
-      exitCode = term.exitCode
-      startedAt = dateStr(term.startedAt)
-      finishedAt = dateStr(term.finishedAt)
-    }
-    let lastStateLabel: string | undefined
-    let lastReason: string | undefined
-    if (lastState.running) lastStateLabel = 'running'
-    else if (lastState.waiting) {
-      lastStateLabel = 'waiting'
-      lastReason = (lastState.waiting as { reason?: string }).reason
-    } else if (lastState.terminated) {
-      lastStateLabel = 'terminated'
-      lastReason = (lastState.terminated as { reason?: string }).reason
-    }
-    return {
-      name: spec.name ?? '',
-      image: s?.image ?? spec.image ?? '',
-      ready: s?.ready ?? false,
-      restartCount: s?.restartCount ?? 0,
-      state: stateKey,
-      reason,
-      message,
-      exitCode,
-      startedAt,
-      finishedAt,
-      lastState: lastStateLabel,
-      lastReason,
-    }
-  })
 }
 
 /** Sections for the overview tab: metadata first, then type-specific details. */

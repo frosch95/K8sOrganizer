@@ -3,10 +3,8 @@ import { randomUUID } from 'node:crypto'
 import type { AnalysisRun, ConnectionInfo, ResourceQuery } from '@shared/ipc'
 
 import { ANALYSIS_PLUGINS } from './plugins'
-
-import type { AnalysisInput } from './rules'
-
 import type { AnalysisRunStore } from './store'
+import type { AnalysisInput } from './types'
 
 /** The slice of the client manager the runner needs (kept minimal for tests). */
 export interface AnalysisClusterAccess {
@@ -68,33 +66,8 @@ export class AnalysisRunner {
     }
     const inputKeys = Object.keys(loaders) as (keyof AnalysisInput)[]
     const settled = await Promise.allSettled(inputKeys.map((key) => loaders[key]()))
-    const input: AnalysisInput = {
-      pods: [],
-      services: [],
-      ingresses: [],
-      configmaps: [],
-      secrets: [],
-      deployments: [],
-      statefulsets: [],
-      daemonsets: [],
-      replicasets: [],
-      serviceaccounts: [],
-      persistentvolumeclaims: [],
-      persistentvolumes: [],
-      nodes: [],
-      poddisruptionbudgets: [],
-      jobs: [],
-      roles: [],
-      clusterroles: [],
-      cronjobs: [],
-      networkpolicies: [],
-      rolebindings: [],
-      clusterrolebindings: [],
-      horizontalpodautoscalers: [],
-      resourcequotas: [],
-      tlsSecrets: [],
-      events: [],
-    }
+    const input = {} as AnalysisInput
+    for (const key of inputKeys) input[key] = []
     const inputErrors = new Map<keyof AnalysisInput, string>()
     settled.forEach((result, index) => {
       const key = inputKeys[index]

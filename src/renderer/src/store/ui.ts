@@ -3,17 +3,6 @@ import { create } from 'zustand'
 import { type ClusterView, getClusterView, setClusterView } from '../lib/cluster-state'
 import { templateFor } from '../lib/templates'
 
-/** Metadata of one installed CRD, used to render custom resources in the sidebar. */
-export interface CrdEntry {
-  /** Dynamic resource key cr:<group>/<version>/<plural>. */
-  key: string
-  group: string
-  version: string
-  plural: string
-  kind: string
-  scope: string
-}
-
 export interface ResourceTab {
   namespace?: string
   name: string
@@ -54,8 +43,6 @@ interface UiState {
   view: 'resources' | 'helm' | 'analysis'
   selectedResourceType: ResourceType
   helmRelease: HelmReleaseRef | null
-  crds: CrdEntry[]
-  setCrds: (crds: CrdEntry[]) => void
   tabs: ResourceTab[]
   activeTab: ResourceTab | null
   draft: ResourceDraft | null
@@ -87,8 +74,6 @@ export const useUiStore = create<UiState>((set, get) => ({
   view: 'resources',
   selectedResourceType: 'pods',
   helmRelease: null,
-  crds: [],
-  setCrds: (crds) => set({ crds }),
   tabs: [],
   activeTab: null,
   draft: null,

@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process'
-import { writeFileSync } from 'node:fs'
+import { unlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
@@ -11,6 +11,9 @@ import { createWatchFn, type ManagedWatch, startManagedWatch } from './managed-w
 import { type ListResult, listAllPages } from './paging'
 
 const HELM_SELECTOR = 'owner=helm'
+
+/** helm output can be large (release manifests); allow up to 32 MB. */
+const MAX_CLI_OUTPUT = 32 * 1024 * 1024
 
 /**
  * Label selector for Helm release secrets. Release names are DNS-1123 labels
@@ -228,7 +231,7 @@ export class HelmManager {
     if (!context) throw new Error('Not connected to a cluster')
     try {
       const { stdout } = await execFileAsync('helm', [...args, '--kube-context', context], {
-        maxBuffer: 32 * 1024 * 1024,
+        maxBuffer: MAX_CLI_OUTPUT,
       })
       return stdout
     } catch (err) {
@@ -242,41 +245,50 @@ export class HelmManager {
     }
   }
 
-  private valuesFile(valuesYaml?: string): string[] {
-    if (!valuesYaml?.trim()) return []
+  /** Writes the values YAML to a temp file; returns the args and a cleanup fn. */
+  private valuesFile(valuesYaml?: string): { args: string[]; cleanup: () => void } {
+    if (!valuesYaml?.trim()) return { args: [], cleanup: () => {} }
     const path = join(tmpdir(), `k8sorganizer-helm-values-${Date.now()}.yaml`)
     writeFileSync(path, valuesYaml)
-    return ['--values', path]
+    return {
+      args: ['--values', path],
+      cleanup: () => {
+        try {
+          unlinkSync(path)
+        } catch {
+          // temp file already gone — ignore
+        }
+      },
+    }
+  }
+
+  /** Shared install/upgrade: the CLI verb differs, everything else is identical. */
+  private async mutate(verb: 'install' | 'upgrade', args: HelmInstallArgs): Promise<unknown> {
+    const values = this.valuesFile(args.valuesYaml)
+    try {
+      const stdout = await this.runHelm([
+        verb,
+        args.name,
+        args.chart,
+        '--namespace',
+        args.namespace,
+        '--wait',
+        '-o',
+        'json',
+        ...values.args,
+      ])
+      return JSON.parse(stdout || '{}')
+    } finally {
+      values.cleanup()
+    }
   }
 
   async install(args: HelmInstallArgs): Promise<unknown> {
-    const stdout = await this.runHelm([
-      'install',
-      args.name,
-      args.chart,
-      '--namespace',
-      args.namespace,
-      '--wait',
-      '-o',
-      'json',
-      ...this.valuesFile(args.valuesYaml),
-    ])
-    return JSON.parse(stdout || '{}')
+    return this.mutate('install', args)
   }
 
   async upgrade(args: HelmInstallArgs): Promise<unknown> {
-    const stdout = await this.runHelm([
-      'upgrade',
-      args.name,
-      args.chart,
-      '--namespace',
-      args.namespace,
-      '--wait',
-      '-o',
-      'json',
-      ...this.valuesFile(args.valuesYaml),
-    ])
-    return JSON.parse(stdout || '{}')
+    return this.mutate('upgrade', args)
   }
 
   /**

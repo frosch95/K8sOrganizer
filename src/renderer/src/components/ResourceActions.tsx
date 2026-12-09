@@ -1,7 +1,7 @@
 import { Zap } from 'lucide-react'
 import { useState } from 'react'
 import { type ActionDef, type ActionId, type ActionOptions, actionsFor } from '../lib/actions'
-import type { K8sObject } from '../lib/columns'
+import type { K8sObject } from '../lib/k8s/types'
 import { useT } from '../store/i18n'
 import { Button } from './ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog'

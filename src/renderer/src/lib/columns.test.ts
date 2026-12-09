@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
-import { type Column, columnsFor, compareSort, type K8sObject } from './columns'
+import { type Column, columnsFor, compareSort } from './columns'
+import type { K8sObject } from './k8s/types'
 
 function colOf(cols: Column[], id: string): Column {
   const c = cols.find((x) => x.id === id)
@@ -20,7 +21,13 @@ const item = (
 
 describe('columnsFor', () => {
   it('always includes Name and Age', () => {
-    for (const type of ['pods', 'services', 'nodes', 'deployments', 'customresourcedefinitions']) {
+    for (const type of [
+      'pods',
+      'services',
+      'nodes',
+      'deployments',
+      'customresourcedefinitions',
+    ] as const) {
       const ids = columnsFor(type).map((c) => c.id)
       expect(ids).toContain('name')
       expect(ids).toContain('age')
@@ -61,7 +68,7 @@ describe('columnsFor', () => {
   it('adds Objects and Pods columns only for namespaces', () => {
     const nsCols = columnsFor('namespaces').map((c) => c.id)
     expect(nsCols).toEqual(['name', 'objects', 'pods', 'status', 'age'])
-    for (const type of ['pods', 'services', 'nodes', 'deployments']) {
+    for (const type of ['pods', 'services', 'nodes', 'deployments'] as const) {
       const ids = columnsFor(type).map((c) => c.id)
       expect(ids).not.toContain('objects')
       expect(ids).not.toContain('pods')

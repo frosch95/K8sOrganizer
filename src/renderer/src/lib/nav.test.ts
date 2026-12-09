@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import type { CrdEntry } from '../store/ui'
+import type { CrdEntry } from '../lib/crds'
 
 import { buildNavEntries, collapseKeyFor, isCollapsed, type NavEntry, type NavGroup } from './nav'
 
@@ -117,11 +117,13 @@ describe('collapseKeyFor', () => {
     const leaf: NavEntry = { kind: 'helm', key: 'helm' }
     expect(collapseKeyFor(leaf)).toBeNull()
     expect(collapseKeyFor({ kind: 'analysis', key: 'analysis' })).toBeNull()
+    expect(collapseKeyFor({ kind: 'type', key: 'type:pods', type: 'pods' })).toBeNull()
     expect(
-      collapseKeyFor({ kind: 'type', key: 'type:pods', type: 'pods' }),
-    ).toBeNull()
-    expect(
-      collapseKeyFor({ kind: 'cr', key: 'cr:x', crd: crd('example.com', 'v1', 'Widget', 'widgets') }),
+      collapseKeyFor({
+        kind: 'cr',
+        key: 'cr:x',
+        crd: crd('example.com', 'v1', 'Widget', 'widgets'),
+      }),
     ).toBeNull()
   })
 })
