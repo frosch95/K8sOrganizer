@@ -1,47 +1,53 @@
 import { describe, expect, it } from 'vitest'
 
+import { labelSelectorCovers, parseQuantity, podConfigReferences, selectorMatches } from './helpers'
+
+import { warningEvents } from './rules/events'
+import { failedJobs, hpaProblems, jobsWithoutTtl } from './rules/jobs'
 import {
-  cordonedNodes,
-  failedJobs,
-  frequentRestarts,
-  hpaProblems,
   ingressConflicts,
   ingressesWithoutService,
   ingressWithoutTls,
-  insecurePodSpec,
-  jobsWithoutTtl,
-  labelSelectorCovers,
-  latestImageTag,
   loadBalancersWithoutAddress,
-  missingHealthProbes,
-  missingPdb,
-  missingResourceLimits,
   namespacesWithoutNetworkPolicy,
+  servicesWithoutPods,
+  serviceTargetPortMismatch,
+} from './rules/networking'
+import {
+  cordonedNodes,
   nodeOvercommit,
   nodesNotReady,
-  parseQuantity,
-  podConfigReferences,
+  resourceQuotasNearLimit,
+} from './rules/nodes'
+import {
+  frequentRestarts,
+  latestImageTag,
+  missingResourceLimits,
   podsInErrorState,
   podsStuckTerminating,
   podsWithoutController,
-  pvcNotBound,
+} from './rules/pods'
+import {
+  insecurePodSpec,
   rbacWildcard,
-  releasedPersistentVolumes,
-  resourceQuotasNearLimit,
   riskyRbacBindings,
-  selectorMatches,
-  selectorMismatch,
-  servicesWithoutPods,
-  serviceTargetPortMismatch,
-  singleReplica,
   tlsCertsExpiring,
-  unhealthyRollouts,
+} from './rules/security'
+import {
+  pvcNotBound,
+  releasedPersistentVolumes,
   unusedConfigMaps,
   unusedPvcs,
   unusedSecrets,
   unusedServiceAccounts,
-  warningEvents,
-} from './rules'
+} from './rules/storage'
+import {
+  missingHealthProbes,
+  missingPdb,
+  selectorMismatch,
+  singleReplica,
+  unhealthyRollouts,
+} from './rules/workloads'
 
 const pod = (namespace: string, name: string, labels: Record<string, string>, spec = {}) => ({
   metadata: { namespace, name, labels },
