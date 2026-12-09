@@ -69,7 +69,7 @@ describe('preload api', () => {
 
   it('subscribes to events and returns an unsubscribe function', () => {
     const cb = vi.fn()
-    const off = api().onConnectionChanged(cb)
+    const off = api().onConnectionChanged(cb) as () => void
 
     expect(mocks.on).toHaveBeenCalledWith(IpcEvent.ConnectionChanged, expect.any(Function))
 

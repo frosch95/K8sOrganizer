@@ -14,6 +14,8 @@ const mocks = vi.hoisted(() => {
       isPackaged: true,
     },
     autoUpdater: {
+      autoDownload: true,
+      autoInstallOnAppQuit: false,
       on: vi.fn((event: string, cb: (arg?: unknown) => void) => listeners.set(event, cb)),
       checkForUpdates: vi.fn(async () => ({})),
       downloadUpdate: vi.fn(async () => ({})),

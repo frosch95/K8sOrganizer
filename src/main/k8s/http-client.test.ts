@@ -34,7 +34,11 @@ function requestMock(statusCode = 200) {
       return req
     }),
   }
-  const request = vi.spyOn(https, 'request').mockImplementation(((_url, _opts, callback) => {
+  const request = vi.spyOn(https, 'request').mockImplementation(((
+    _url: unknown,
+    _opts: unknown,
+    callback: (res: unknown) => void,
+  ) => {
     const listeners: Record<string, (value?: unknown) => void> = {}
     const res = {
       statusCode,
@@ -48,7 +52,7 @@ function requestMock(statusCode = 200) {
       end: () => listeners.end?.(),
       error: (err) => listeners.error?.(err),
     }
-    callback(res as never)
+    callback(res)
     return req as never
   }) as never)
   return {

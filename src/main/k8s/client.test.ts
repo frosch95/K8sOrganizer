@@ -1,5 +1,6 @@
 import https from 'node:https'
 import { KubeConfig } from '@kubernetes/client-node'
+import type { ResourceType } from '@shared/ipc'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { K8sClientManager } from './client'
 
@@ -154,7 +155,7 @@ describe('listResources', () => {
     })
 
     const items = await manager.listResources({
-      resourceType: 'cr:example.com/v1/widgets',
+      resourceType: 'cr:example.com/v1/widgets' as ResourceType,
       namespace: 'shop',
     })
 
@@ -178,7 +179,7 @@ describe('listResources', () => {
       listClusterCustomObject,
     })
 
-    await manager.listResources({ resourceType: 'cr:example.com/v1/clusterwidgets' })
+    await manager.listResources({ resourceType: 'cr:example.com/v1/clusterwidgets' as ResourceType })
 
     expect(listClusterCustomObject).toHaveBeenCalledWith({
       group: 'example.com',
@@ -218,7 +219,7 @@ describe('getResource', () => {
       getClusterCustomObject,
     })
 
-    await manager.getResource({ resourceType: 'cr:example.com/v1/clusterwidgets', name: 'cw1' })
+    await manager.getResource({ resourceType: 'cr:example.com/v1/clusterwidgets' as ResourceType, name: 'cw1' })
 
     expect(getClusterCustomObject).toHaveBeenCalledWith({
       group: 'example.com',
@@ -580,7 +581,11 @@ describe('log streaming', () => {
         return req
       }),
     }
-    const request = vi.spyOn(https, 'request').mockImplementation(((_url, _opts, callback) => {
+    const request = vi.spyOn(https, 'request').mockImplementation(((
+      _url: unknown,
+      _opts: unknown,
+      callback: (res: unknown) => void,
+    ) => {
       const res = {
         statusCode,
         on: (event: string, listener: (value?: unknown) => void) => {
@@ -588,7 +593,7 @@ describe('log streaming', () => {
           return res
         },
       }
-      callback(res as never)
+      callback(res)
       return req as never
     }) as never)
     return { manager, handlers, req, request }
