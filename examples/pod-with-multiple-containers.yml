@@ -46,3 +46,60 @@ spec:
       services:
         - name: web-demo-service
           port: 80
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: web-demo-config
+data:
+  CONFIG_VALUE: "some-config-value"
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: web-demo-secret
+type: Opaque
+stringData:
+  SECRET_VALUE: "some-secret-value"
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: simple-multi-container-pod-with-env
+  labels:
+    app: web-demo
+spec:
+  containers:
+    - name: nginx-container
+      image: nginx:alpine
+      ports:
+        - containerPort: 80
+      env:
+        - name: CONFIG_VALUE
+          valueFrom:
+            configMapKeyRef:
+              name: web-demo-config
+              key: CONFIG_VALUE
+        - name: SECRET_VALUE
+          valueFrom:
+            secretKeyRef:
+              name: web-demo-secret
+              key: SECRET_VALUE
+    - name: helper-container
+      image: busybox:1.36
+      command: ["/bin/sh", "-c"]
+      args:
+        - while true; do echo "Helper is running..."; sleep 10; done
+      env:
+        - name: CONFIG_VALUE
+          valueFrom:
+            configMapKeyRef:
+              name: web-demo-config
+              key: CONFIG_VALUE
+        - name: SECRET_VALUE
+          valueFrom:
+            secretKeyRef:
+              name: web-demo-secret
+              key: SECRET_VALUE
+        - name: ANOTHER_CONFIG_VALUE
+          value: "another-config-value"
