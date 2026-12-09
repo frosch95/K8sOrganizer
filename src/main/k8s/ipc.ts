@@ -1,6 +1,7 @@
 import type {
   ExecArgs,
   HelmInstallArgs,
+  LogsArgs,
   PortForwardArgs,
   ResourcePatch,
   ResourceQuery,
@@ -95,16 +96,7 @@ export function registerK8sIpc(
 
   handle(
     IpcChannel.GetLogs,
-    async (
-      _e,
-      args: {
-        pod: string
-        namespace: string
-        container?: string
-        streamId: string
-        previous?: boolean
-      },
-    ) => {
+    async (_e, args: LogsArgs) => {
       await manager.startLogs(
         args,
         (data) =>
@@ -190,16 +182,16 @@ export function registerK8sIpc(
   )
 
   // Resource watches push snapshots to the renderer.
-  ipcMain.on('k8s:watch:start', (_e, query: ResourceQuery) => {
+  ipcMain.on(IpcChannel.WatchStart, (_e, query: ResourceQuery) => {
     manager.startWatch(query, (payload) => send(IpcEvent.ResourcesChanged, payload))
   })
-  ipcMain.on('k8s:watch:stop', () => manager.stopAllWatches())
+  ipcMain.on(IpcChannel.WatchStop, () => manager.stopAllWatches())
 
   // Helm release watch pushes the release list on owner=helm secret changes.
-  ipcMain.on('k8s:helm-watch:start', () => {
+  ipcMain.on(IpcChannel.HelmWatchStart, () => {
     manager.helmManager().startWatch((releases) => send(IpcEvent.HelmReleasesChanged, releases))
   })
-  ipcMain.on('k8s:helm-watch:stop', () => manager.helmManager().stopWatch())
+  ipcMain.on(IpcChannel.HelmWatchStop, () => manager.helmManager().stopWatch())
 
   // Cluster analysis: runs only on explicit request, results persist in the
   // run store (userData) per kubeconfig context, so the history survives

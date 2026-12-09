@@ -42,6 +42,11 @@ export const IpcChannel = {
   ListAnalysisRuns: 'k8s:analysis-list-runs',
   GetAnalysisRun: 'k8s:analysis-get-run',
   DeleteAnalysisRun: 'k8s:analysis-delete-run',
+  // Fire-and-forget commands sent from the renderer (ipcRenderer.send).
+  WatchStart: 'k8s:watch:start',
+  WatchStop: 'k8s:watch:stop',
+  HelmWatchStart: 'k8s:helm-watch:start',
+  HelmWatchStop: 'k8s:helm-watch:stop',
 } as const
 
 /** Events pushed from main to renderer (watch streams, log streams). */
@@ -189,7 +194,7 @@ export interface ExecDataPayload {
   /** Base64-encoded binary chunk from stdout/stderr (channel 1/2). */
   data: string
   /** Which channel the data came from: 1 = stdout, 2 = stderr. */
-  channel: number
+  channel: 1 | 2
 }
 
 export interface ExecEndedPayload {
@@ -214,6 +219,15 @@ export interface ExecArgs {
   container: string
   command: string[]
   tty: boolean
+}
+
+/** Arguments for starting a pod log stream. */
+export interface LogsArgs {
+  pod: string
+  namespace: string
+  container?: string
+  streamId: string
+  previous?: boolean
 }
 
 export interface PortForwardArgs {

@@ -1250,7 +1250,7 @@ export class K8sClientManager {
       command: string[]
       tty: boolean
     },
-    onData: (data: Uint8Array, channel: number) => void,
+    onData: (data: Uint8Array, channel: 1 | 2) => void,
     onEnd: (exitCode?: number, error?: string) => void,
   ): Promise<void> {
     this.stopExec(args.streamId)
@@ -1296,7 +1296,7 @@ export class K8sClientManager {
         console.error('[exec] pre-flight pod read failed, continuing:', err)
       }
 
-      const output = (channel: number) =>
+      const output = (channel: 1 | 2) =>
         new Writable({
           write(chunk: Buffer, _encoding, callback) {
             if (isCurrent()) onData(chunk, channel)
