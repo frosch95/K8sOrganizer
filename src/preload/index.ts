@@ -1,6 +1,7 @@
 import type {
   AnalysisRun,
   AnalysisRunSummary,
+  AppInfo,
   ConnectionInfo,
   ExecArgs,
   ExecDataPayload,
@@ -15,7 +16,6 @@ import type {
   LogsArgs,
   LogsChunkPayload,
   LogsEndedPayload,
-  MenuAction,
   NamespaceContentCount,
   NamespaceStats,
   PortForwardArgs,
@@ -125,8 +125,10 @@ const api = {
     subscribe(IpcEvent.ExecEnded, cb),
   onPortForwardStatus: (cb: (payload: PortForwardStatusPayload) => void): (() => void) =>
     subscribe(IpcEvent.PortForwardStatus, cb),
-  onMenuAction: (cb: (action: MenuAction) => void): (() => void) =>
-    subscribe(IpcEvent.MenuAction, cb),
+  getAppInfo: (): Promise<AppInfo> => ipcRenderer.invoke(IpcChannel.GetAppInfo),
+  getAutoUpdateEnabled: (): Promise<boolean> => ipcRenderer.invoke(IpcChannel.GetAutoUpdateEnabled),
+  setAutoUpdateEnabled: (enabled: boolean): Promise<boolean> =>
+    ipcRenderer.invoke(IpcChannel.SetAutoUpdateEnabled, enabled),
   runAnalysis: (): Promise<AnalysisRun> => ipcRenderer.invoke(IpcChannel.RunAnalysis),
   listAnalysisRuns: (): Promise<AnalysisRunSummary[]> =>
     ipcRenderer.invoke(IpcChannel.ListAnalysisRuns),

@@ -39,6 +39,9 @@ export const IpcChannel = {
   HelmInstall: 'k8s:helm-install',
   HelmUpgrade: 'k8s:helm-upgrade',
   HelmUninstall: 'k8s:helm-uninstall',
+  GetAppInfo: 'k8s:get-app-info',
+  GetAutoUpdateEnabled: 'k8s:get-auto-update-enabled',
+  SetAutoUpdateEnabled: 'k8s:set-auto-update-enabled',
   CheckForUpdates: 'k8s:check-for-updates',
   DownloadUpdate: 'k8s:download-update',
   InstallUpdate: 'k8s:install-update',
@@ -65,18 +68,20 @@ export const IpcEvent = {
   PortForwardStatus: 'k8s:portforward-status',
   PortForwardsChanged: 'k8s:portforwards-changed',
   HelmReleasesChanged: 'k8s:helm-releases-changed',
-  MenuAction: 'k8s:menu-action',
   UpdateStatus: 'k8s:update-status',
   KubeConfigChanged: 'k8s:kubeconfig-changed',
 } as const
 
-/** Actions the application menu can trigger in the renderer. */
-export type MenuAction =
-  | 'toggle-theme'
-  | 'toggle-locale'
-  | 'command-palette'
-  | 'disconnect'
-  | 'check-for-updates'
+/** Static app metadata shown in the Settings dialog (About section). */
+export interface AppInfo {
+  version: string
+  license: string
+  repositoryUrl: string
+  /** Short git commit hash of the build ('unknown' when not stamped). */
+  commit: string
+  /** ISO build timestamp ('dev' when not stamped). */
+  buildDate: string
+}
 
 export type UpdateStatusState =
   | 'idle'
