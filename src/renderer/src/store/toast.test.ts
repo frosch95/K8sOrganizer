@@ -19,7 +19,9 @@ describe('useToastStore', () => {
     vi.spyOn(globalThis.crypto, 'randomUUID').mockReturnValue(ID_A)
     useToastStore.getState().push('hello', 'error')
 
-    expect(useToastStore.getState().toasts).toEqual([{ id: ID_A, message: 'hello', variant: 'error' }])
+    expect(useToastStore.getState().toasts).toEqual([
+      { id: ID_A, message: 'hello', variant: 'error' },
+    ])
   })
 
   it('push defaults the variant to info', () => {

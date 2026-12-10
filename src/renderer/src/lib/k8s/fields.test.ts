@@ -53,9 +53,9 @@ describe('numOf', () => {
 
 describe('portsOf', () => {
   it('renders service ports with target ports', () => {
-    expect(
-      portsOf({ spec: { ports: [{ port: 80, targetPort: 8080, protocol: 'TCP' }] } }),
-    ).toBe('80/TCP:8080')
+    expect(portsOf({ spec: { ports: [{ port: 80, targetPort: 8080, protocol: 'TCP' }] } })).toBe(
+      '80/TCP:8080',
+    )
   })
 
   it('defaults the protocol to TCP and omits a missing target port', () => {
@@ -64,7 +64,13 @@ describe('portsOf', () => {
 
   it('renders pod container ports', () => {
     expect(
-      portsOf({ spec: { containers: [{ ports: [{ containerPort: 8080 }, { containerPort: 9090, protocol: 'UDP' }] }] } }),
+      portsOf({
+        spec: {
+          containers: [
+            { ports: [{ containerPort: 8080 }, { containerPort: 9090, protocol: 'UDP' }] },
+          ],
+        },
+      }),
     ).toBe('8080/TCP,9090/UDP')
   })
 
@@ -75,7 +81,14 @@ describe('portsOf', () => {
 })
 
 describe('nodeAddresses', () => {
-  const node = { status: { addresses: [{ type: 'InternalIP', address: '10.0.0.1' }, { type: 'Hostname', address: 'node1' }] } }
+  const node = {
+    status: {
+      addresses: [
+        { type: 'InternalIP', address: '10.0.0.1' },
+        { type: 'Hostname', address: 'node1' },
+      ],
+    },
+  }
 
   it('finds the address of the requested type', () => {
     expect(nodeAddresses(node, 'InternalIP')).toBe('10.0.0.1')

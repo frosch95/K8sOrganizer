@@ -128,7 +128,10 @@ describe('listResources', () => {
     const manager = connected()
     k8sRequest.mockResolvedValue({
       status: 200,
-      body: JSON.stringify({ items: [{ metadata: { name: 'tls' } }], metadata: { resourceVersion: '7' } }),
+      body: JSON.stringify({
+        items: [{ metadata: { name: 'tls' } }],
+        metadata: { resourceVersion: '7' },
+      }),
     })
 
     const items = await manager.listResources({ resourceType: 'secrets', namespace: 'shop' })
@@ -179,7 +182,9 @@ describe('listResources', () => {
       listClusterCustomObject,
     })
 
-    await manager.listResources({ resourceType: 'cr:example.com/v1/clusterwidgets' as ResourceType })
+    await manager.listResources({
+      resourceType: 'cr:example.com/v1/clusterwidgets' as ResourceType,
+    })
 
     expect(listClusterCustomObject).toHaveBeenCalledWith({
       group: 'example.com',
@@ -192,7 +197,9 @@ describe('listResources', () => {
 
 describe('getResource', () => {
   it('reads a namespaced resource with an explicit namespace', async () => {
-    const readNamespacedPod = vi.fn(async (opts: { name: string }) => ({ metadata: { name: opts.name } }))
+    const readNamespacedPod = vi.fn(async (opts: { name: string }) => ({
+      metadata: { name: opts.name },
+    }))
     const manager = setClient(new K8sClientManager(), 'core', { readNamespacedPod })
 
     await manager.getResource({ resourceType: 'pods', namespace: 'shop', name: 'web' })
@@ -219,7 +226,10 @@ describe('getResource', () => {
       getClusterCustomObject,
     })
 
-    await manager.getResource({ resourceType: 'cr:example.com/v1/clusterwidgets' as ResourceType, name: 'cw1' })
+    await manager.getResource({
+      resourceType: 'cr:example.com/v1/clusterwidgets' as ResourceType,
+      name: 'cw1',
+    })
 
     expect(getClusterCustomObject).toHaveBeenCalledWith({
       group: 'example.com',
@@ -297,7 +307,11 @@ describe('evictPod', () => {
       method: 'POST',
       path: '/api/v1/namespaces/shop/pods/web/eviction',
       contentType: 'application/json',
-      body: JSON.stringify({ apiVersion: 'policy/v1', kind: 'Eviction', metadata: { name: 'web', namespace: 'shop' } }),
+      body: JSON.stringify({
+        apiVersion: 'policy/v1',
+        kind: 'Eviction',
+        metadata: { name: 'web', namespace: 'shop' },
+      }),
     })
   })
 })
@@ -306,7 +320,8 @@ describe('applyYaml', () => {
   it('server-side applies a YAML document with the force field manager', async () => {
     const manager = new K8sClientManager()
     k8sRequest.mockResolvedValue({ status: 200, body: '' })
-    const yaml = 'apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: web\n  namespace: shop\n'
+    const yaml =
+      'apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: web\n  namespace: shop\n'
 
     await manager.applyYaml(yaml)
 
@@ -400,13 +415,20 @@ describe('listEvents', () => {
     }))
     const manager = setClient(new K8sClientManager(), 'core', { listNamespacedEvent })
 
-    const events = await manager.listEvents({ resourceType: 'pods', namespace: 'shop', name: 'web' })
+    const events = await manager.listEvents({
+      resourceType: 'pods',
+      namespace: 'shop',
+      name: 'web',
+    })
 
     expect(listNamespacedEvent).toHaveBeenCalledWith({
       namespace: 'shop',
       fieldSelector: 'involvedObject.name=web,involvedObject.kind=Pod',
     })
-    expect(events.map((e) => (e as { metadata: { name: string } }).metadata.name)).toEqual(['b', 'a'])
+    expect(events.map((e) => (e as { metadata: { name: string } }).metadata.name)).toEqual([
+      'b',
+      'a',
+    ])
   })
 })
 
@@ -416,7 +438,9 @@ describe('listTlsSecrets', () => {
     const manager = setClient(new K8sClientManager(), 'core', { listSecretForAllNamespaces })
 
     expect(await manager.listTlsSecrets()).toEqual([{ metadata: { name: 'tls' } }])
-    expect(listSecretForAllNamespaces).toHaveBeenCalledWith({ fieldSelector: 'type=kubernetes.io/tls' })
+    expect(listSecretForAllNamespaces).toHaveBeenCalledWith({
+      fieldSelector: 'type=kubernetes.io/tls',
+    })
   })
 })
 
@@ -431,7 +455,10 @@ describe('listAllEvents', () => {
     const manager = setClient(new K8sClientManager(), 'core', { listEventForAllNamespaces })
 
     const events = await manager.listAllEvents()
-    expect(events.map((e) => (e as { metadata: { name: string } }).metadata.name)).toEqual(['new', 'old'])
+    expect(events.map((e) => (e as { metadata: { name: string } }).metadata.name)).toEqual([
+      'new',
+      'old',
+    ])
   })
 })
 
@@ -444,7 +471,8 @@ describe('listNamespaceStats', () => {
             { metadata: { namespace: 'shop', name: 'web-1' } },
             { metadata: { namespace: 'shop', name: 'web-2' } },
           ]),
-        listServiceForAllNamespaces: async () => page([{ metadata: { namespace: 'shop', name: 'web' } }]),
+        listServiceForAllNamespaces: async () =>
+          page([{ metadata: { namespace: 'shop', name: 'web' } }]),
       },
     })
     k8sRequest.mockResolvedValue({
@@ -461,7 +489,8 @@ describe('listNamespaceStats', () => {
         listPodForAllNamespaces: async () => {
           throw denied()
         },
-        listServiceForAllNamespaces: async () => page([{ metadata: { namespace: 'shop', name: 'web' } }]),
+        listServiceForAllNamespaces: async () =>
+          page([{ metadata: { namespace: 'shop', name: 'web' } }]),
       },
     })
     k8sRequest.mockResolvedValue({
@@ -536,7 +565,9 @@ describe('connection lifecycle', () => {
       contexts: [{ name: 'ctx', cluster: 'c', user: 'u' }],
       currentContext: 'ctx',
     })
-    vi.spyOn(kc, 'makeApiClient').mockReturnValue({ getCode: async () => ({ gitVersion: 'v1.2.3' }) } as never)
+    vi.spyOn(kc, 'makeApiClient').mockReturnValue({
+      getCode: async () => ({ gitVersion: 'v1.2.3' }),
+    } as never)
     const onConnection = vi.fn()
     manager.onConnection(onConnection)
 
@@ -639,7 +670,11 @@ describe('log streaming', () => {
   it('stopLogs destroys the underlying request', async () => {
     const { manager, req, request } = streamHarness(200)
 
-    const running = manager.startLogs({ streamId: 's', pod: 'p', namespace: 'n' }, () => undefined, () => undefined)
+    const running = manager.startLogs(
+      { streamId: 's', pod: 'p', namespace: 'n' },
+      () => undefined,
+      () => undefined,
+    )
     await vi.waitFor(() => expect(request).toHaveBeenCalled())
 
     manager.stopLogs('s')

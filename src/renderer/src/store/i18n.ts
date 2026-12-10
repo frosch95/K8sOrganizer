@@ -1,12 +1,6 @@
 import { create } from 'zustand'
 
-import {
-  type FlatKey,
-  initLocale,
-  type Locale,
-  persistLocale,
-  translate,
-} from '../lib/i18n'
+import { type FlatKey, initLocale, type Locale, persistLocale, translate } from '../lib/i18n'
 import { de } from '../lib/locales/de'
 import { en } from '../lib/locales/en'
 import { updateSettings } from '../lib/settings'

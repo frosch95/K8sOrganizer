@@ -47,7 +47,8 @@ export function StatusBar() {
         </>
       ) : connectingContext ? (
         <Badge variant="info">
-          <Loader2 className="h-3 w-3 animate-spin" /> {t('statusbar.connecting', { context: connectingContext })}
+          <Loader2 className="h-3 w-3 animate-spin" />{' '}
+          {t('statusbar.connecting', { context: connectingContext })}
         </Badge>
       ) : connectError ? (
         <Badge variant="error" title={connectError.message}>

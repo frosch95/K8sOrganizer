@@ -120,9 +120,7 @@ export function HelmInstallDialog({
               />
             </div>
           </div>
-          {mutation.error && (
-            <ErrorMessage message={(mutation.error as Error).message} />
-          )}
+          {mutation.error && <ErrorMessage message={(mutation.error as Error).message} />}
           <div className="flex justify-end gap-2">
             <Button variant="secondary" size="sm" onClick={() => onOpenChange(false)}>
               {t('common.cancel')}

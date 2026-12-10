@@ -15,6 +15,7 @@
 ### Task 1: Shared IPC contract — `src/shared/ipc.ts`
 
 **Files:**
+
 - Modify: `src/shared/ipc.ts`
 
 - [ ] **Step 1:** Add channel names to `IpcChannel`:
@@ -73,6 +74,7 @@ export interface KubeConfigChangedPayload {
 ### Task 2: Kubeconfig store in main — `src/main/k8s/kubeconfig-store.ts` + tests
 
 **Files:**
+
 - Create: `src/main/k8s/kubeconfig-store.ts`
 - Create: `src/main/k8s/kubeconfig-store.test.ts`
 
@@ -130,7 +132,10 @@ export class KubeConfigStore {
     return {
       currentContext: kc.getCurrentContext(),
       contexts: kc.getContexts().map((c) => ({
-        name: c.name, cluster: c.cluster, user: c.user, namespace: c.namespace,
+        name: c.name,
+        cluster: c.cluster,
+        user: c.user,
+        namespace: c.namespace,
       })),
       clusters: kc.getClusters().map((c) => ({ ...c }) as KubeConfigNamedEntry),
       users: kc.getUsers().map((u) => ({ ...u }) as KubeConfigNamedEntry),
@@ -151,7 +156,12 @@ export class KubeConfigStore {
         throw new Error(`User "${ctx.user}" does not exist in ${args.file}`)
       }
       const contexts = kc.getContexts().filter((c) => c.name !== (args.name ?? ctx.name))
-      contexts.push({ name: ctx.name, cluster: ctx.cluster, user: ctx.user, namespace: ctx.namespace })
+      contexts.push({
+        name: ctx.name,
+        cluster: ctx.cluster,
+        user: ctx.user,
+        namespace: ctx.namespace,
+      })
       this.persist(args.file, kc, { contexts })
     } else {
       if (!args.yaml) throw new Error('YAML payload required')
@@ -178,18 +188,27 @@ export class KubeConfigStore {
     if (kind === 'context') {
       const contexts = kc.getContexts().filter((c) => c.name !== name)
       if (contexts.length === kc.getContexts().length) throw new Error(`Context not found: ${name}`)
-      this.persist(file, kc, { contexts, currentContext: kc.getCurrentContext() === name ? '' : undefined })
+      this.persist(file, kc, {
+        contexts,
+        currentContext: kc.getCurrentContext() === name ? '' : undefined,
+      })
       return this.readFile(file)
     }
     const key = kind === 'cluster' ? 'clusters' : 'users'
     const list = kind === 'cluster' ? kc.getClusters() : kc.getUsers()
-    const referenced = kc.getContexts().some((c) => (kind === 'cluster' ? c.cluster : c.user) === name)
+    const referenced = kc
+      .getContexts()
+      .some((c) => (kind === 'cluster' ? c.cluster : c.user) === name)
     if (referenced) {
       throw new Error(`Cannot delete ${kind} "${name}": still referenced by a context`)
     }
     const next = list.filter((e) => e.name !== name)
     if (next.length === list.length) throw new Error(`${kind} not found: ${name}`)
-    this.persist(file, kc, { [key]: next } as Partial<{ clusters: unknown[]; users: unknown[]; contexts: unknown[] }>)
+    this.persist(file, kc, { [key]: next } as Partial<{
+      clusters: unknown[]
+      users: unknown[]
+      contexts: unknown[]
+    }>)
     return this.readFile(file)
   }
 
@@ -206,7 +225,12 @@ export class KubeConfigStore {
   private persist(
     file: string,
     kc: KubeConfig,
-    patch: { contexts?: unknown[]; clusters?: unknown[]; users?: unknown[]; currentContext?: string },
+    patch: {
+      contexts?: unknown[]
+      clusters?: unknown[]
+      users?: unknown[]
+      currentContext?: string
+    },
   ): void {
     kc.loadFromOptions({
       clusters: (patch.clusters ?? kc.getClusters()) as never,
@@ -228,6 +252,7 @@ export class KubeConfigStore {
 ### Task 3: Wire IPC handlers — `src/main/k8s/ipc.ts` + tests
 
 **Files:**
+
 - Modify: `src/main/k8s/ipc.ts`
 - Modify: `src/main/k8s/ipc.test.ts`
 
@@ -243,15 +268,18 @@ handle(IpcChannel.SaveKubeConfigEntry, (_e, args: SaveKubeConfigEntryArgs) => {
   send(IpcEvent.KubeConfigChanged, { file: args.file, content } satisfies KubeConfigChangedPayload)
   return content
 })
-handle(IpcChannel.DeleteKubeConfigEntry, (_e, args: { file: string; kind: KubeConfigEntryKind; name: string }) => {
-  if (args.kind === 'context' && manager.getConnection()?.contextName === args.name) {
-    throw new Error(`Context "${args.name}" is currently connected — disconnect first`)
-  }
-  const content = kubeConfigStore.deleteEntry(args.file, args.kind, args.name)
-  manager.loadKubeConfig()
-  send(IpcEvent.KubeConfigChanged, { file: args.file, content })
-  return content
-})
+handle(
+  IpcChannel.DeleteKubeConfigEntry,
+  (_e, args: { file: string; kind: KubeConfigEntryKind; name: string }) => {
+    if (args.kind === 'context' && manager.getConnection()?.contextName === args.name) {
+      throw new Error(`Context "${args.name}" is currently connected — disconnect first`)
+    }
+    const content = kubeConfigStore.deleteEntry(args.file, args.kind, args.name)
+    manager.loadKubeConfig()
+    send(IpcEvent.KubeConfigChanged, { file: args.file, content })
+    return content
+  },
+)
 handle(IpcChannel.SetDefaultKubeContext, (_e, args: { file: string; contextName: string }) => {
   const content = kubeConfigStore.setDefault(args.file, args.contextName)
   manager.loadKubeConfig()
@@ -276,6 +304,7 @@ function assertNotConnectedContext(manager: K8sClientManager, args: SaveKubeConf
 ```
 
 Import `KubeConfigStore`, and the new types from `@shared/ipc`.
+
 - [ ] **Step 2:** Extend `ipc.test.ts` `fakeManager()` with `loadKubeConfig: vi.fn()` and `getConnection: vi.fn(() => null)`; add tests: each new channel is registered and delegates to a stubbed `KubeConfigStore` (mock `./kubeconfig-store` with `vi.mock`); the connected-context lock throws; `KubeConfigChanged` is sent with `{ file, content }`; `manager.loadKubeConfig()` is called after mutations.
 - [ ] **Step 3:** Run `npx vitest run src/main/k8s/ipc.test.ts` — PASS; `npm run typecheck:node`; `npx biome check src/main/k8s/ipc.ts src/main/k8s/ipc.test.ts`.
 - [ ] **Step 4:** Commit — `git add src/main/k8s/ipc.ts src/main/k8s/ipc.test.ts && git commit -m "feat: IPC handlers for kubeconfig entry administration"`
@@ -283,6 +312,7 @@ Import `KubeConfigStore`, and the new types from `@shared/ipc`.
 ### Task 4: Preload API — `src/preload/index.ts`
 
 **Files:**
+
 - Modify: `src/preload/index.ts`
 - Test: extend `src/preload/index.test.ts` (follow its existing pattern of asserting exposed methods invoke the right channel)
 
@@ -303,12 +333,14 @@ onKubeConfigChanged: (cb: (payload: KubeConfigChangedPayload) => void): (() => v
 ```
 
 (`index.d.ts` picks the types up automatically via `K8sOrganizerApi`.)
+
 - [ ] **Step 2:** Run `npx vitest run src/preload/index.test.ts` and `npm run typecheck` — PASS.
 - [ ] **Step 3:** Commit — `git add src/preload && git commit -m "feat: preload API for kubeconfig administration"`
 
 ### Task 5: Management dialog — `src/renderer/src/components/KubeConfigDialog.tsx`
 
 **Files:**
+
 - Create: `src/renderer/src/components/KubeConfigDialog.tsx`
 - Create: `src/renderer/src/components/KubeConfigDialog.test.tsx`
 - Modify: `src/renderer/src/lib/locales/en.ts`, `src/renderer/src/lib/locales/de.ts` (new `kubeconfig.*` keys, see Step 4)
@@ -331,6 +363,7 @@ onKubeConfigChanged: (cb: (payload: KubeConfigChangedPayload) => void): (() => v
 ### Task 6: Sidebar entry point + App wiring
 
 **Files:**
+
 - Modify: `src/renderer/src/components/Sidebar.tsx`
 - Modify: `src/renderer/src/App.tsx`
 

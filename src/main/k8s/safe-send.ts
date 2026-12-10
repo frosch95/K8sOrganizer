@@ -16,11 +16,7 @@ export interface SendableWindow {
  * still exist while webContents is already destroyed, and send() then throws
  * "Object has been destroyed" — this guard turns that into a no-op.
  */
-export function sendToWindow(
-  win: SendableWindow | null,
-  channel: string,
-  payload: unknown,
-): void {
+export function sendToWindow(win: SendableWindow | null, channel: string, payload: unknown): void {
   if (!win || win.isDestroyed() || win.webContents.isDestroyed()) return
   win.webContents.send(channel, payload)
 }

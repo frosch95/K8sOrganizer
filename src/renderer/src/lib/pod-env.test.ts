@@ -154,7 +154,7 @@ describe('resolveFieldRef', () => {
     expect(resolveFieldRef(pod, 'status.podIP')).toBe('10.0.0.5')
   })
 
-  it("resolves label/annotation index paths with quoted keys", () => {
+  it('resolves label/annotation index paths with quoted keys', () => {
     expect(resolveFieldRef(pod, "metadata.labels['app']")).toBe('web')
     expect(resolveFieldRef(pod, 'metadata.labels["app.kubernetes.io/name"]')).toBe('web')
   })

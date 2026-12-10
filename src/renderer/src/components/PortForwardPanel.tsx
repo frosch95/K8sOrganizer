@@ -120,7 +120,11 @@ export function PortForwardPanel({
     <div className="flex h-full flex-col">
       <div className="flex items-center gap-2 border-b border-line px-4 py-2">
         {containers.length > 1 && (
-          <ContainerSelector containers={containers} value={container} onChange={onContainerChange} />
+          <ContainerSelector
+            containers={containers}
+            value={container}
+            onChange={onContainerChange}
+          />
         )}
         <div className="flex items-center gap-2">
           <Input

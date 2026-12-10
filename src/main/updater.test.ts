@@ -27,7 +27,8 @@ const mocks = vi.hoisted(() => {
 vi.mock('electron', () => ({
   app: mocks.app,
   ipcMain: {
-    handle: (channel: string, handler: (...args: unknown[]) => unknown) => mocks.handlers.set(channel, handler),
+    handle: (channel: string, handler: (...args: unknown[]) => unknown) =>
+      mocks.handlers.set(channel, handler),
   },
 }))
 vi.mock('electron-updater', () => ({ default: { autoUpdater: mocks.autoUpdater } }))
@@ -59,7 +60,12 @@ describe('registerUpdater', () => {
     mocks.listeners.get('checking-for-update')?.()
     mocks.listeners.get('update-available')?.({ version: '2.0.0' })
     mocks.listeners.get('update-not-available')?.({ version: '1.0.0' })
-    mocks.listeners.get('download-progress')?.({ percent: 42, bytesPerSecond: 10, transferred: 4, total: 100 })
+    mocks.listeners.get('download-progress')?.({
+      percent: 42,
+      bytesPerSecond: 10,
+      transferred: 4,
+      total: 100,
+    })
     mocks.listeners.get('update-downloaded')?.({ version: '2.0.0' })
     mocks.listeners.get('error')?.({ message: 'boom' })
 
@@ -100,7 +106,10 @@ describe('registerUpdater', () => {
     expect(mocks.send).toHaveBeenCalledWith(
       null,
       IpcEvent.UpdateStatus,
-      expect.objectContaining({ state: 'error', message: 'Updates are only available in packaged builds.' }),
+      expect.objectContaining({
+        state: 'error',
+        message: 'Updates are only available in packaged builds.',
+      }),
     )
   })
 

@@ -38,20 +38,35 @@ describe('statusBadge', () => {
     })
 
     it('reports Unavailable when nothing is ready', () => {
-      expect(statusBadge('deployments', workload(0, 3))).toEqual({ variant: 'warn', label: 'Unavailable' })
-      expect(statusBadge('deployments', workload(0, 0))).toEqual({ variant: 'warn', label: 'Unavailable' })
+      expect(statusBadge('deployments', workload(0, 3))).toEqual({
+        variant: 'warn',
+        label: 'Unavailable',
+      })
+      expect(statusBadge('deployments', workload(0, 0))).toEqual({
+        variant: 'warn',
+        label: 'Unavailable',
+      })
     })
 
     it('reports Progressing when some but not all replicas are ready', () => {
-      expect(statusBadge('statefulsets', workload(1, 3))).toEqual({ variant: 'warn', label: 'Progressing' })
+      expect(statusBadge('statefulsets', workload(1, 3))).toEqual({
+        variant: 'warn',
+        label: 'Progressing',
+      })
     })
   })
 
   describe('daemonsets', () => {
     it('reports Ready only when every scheduled pod is ready', () => {
       expect(statusBadge('daemonsets', daemonset(3, 3))).toEqual({ variant: 'ok', label: 'Ready' })
-      expect(statusBadge('daemonsets', daemonset(2, 3))).toEqual({ variant: 'warn', label: 'Progressing' })
-      expect(statusBadge('daemonsets', daemonset(0, 3))).toEqual({ variant: 'warn', label: 'Unavailable' })
+      expect(statusBadge('daemonsets', daemonset(2, 3))).toEqual({
+        variant: 'warn',
+        label: 'Progressing',
+      })
+      expect(statusBadge('daemonsets', daemonset(0, 3))).toEqual({
+        variant: 'warn',
+        label: 'Unavailable',
+      })
     })
   })
 
@@ -127,11 +142,21 @@ describe('statusBadge', () => {
 
   describe('certificatesigningrequests', () => {
     it('maps the condition to a badge', () => {
-      expect(statusBadge('certificatesigningrequests', withConditions([{ type: 'Approved', status: 'True' }]))).toEqual({
+      expect(
+        statusBadge(
+          'certificatesigningrequests',
+          withConditions([{ type: 'Approved', status: 'True' }]),
+        ),
+      ).toEqual({
         variant: 'ok',
         label: 'Approved',
       })
-      expect(statusBadge('certificatesigningrequests', withConditions([{ type: 'Denied', status: 'True' }]))).toEqual({
+      expect(
+        statusBadge(
+          'certificatesigningrequests',
+          withConditions([{ type: 'Denied', status: 'True' }]),
+        ),
+      ).toEqual({
         variant: 'error',
         label: 'Denied',
       })

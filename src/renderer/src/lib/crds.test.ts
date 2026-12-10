@@ -30,9 +30,14 @@ describe('crdEntriesOf', () => {
     const crd = (versions?: { name: string; storage?: boolean }[]) => ({
       spec: { group: 'g.io', names: { kind: 'K', plural: 'ks' }, versions },
     })
-    expect(crdEntriesOf([crd([{ name: 'v1', storage: false }, { name: 'v1beta1', storage: true }])])[0].version).toBe(
-      'v1beta1',
-    )
+    expect(
+      crdEntriesOf([
+        crd([
+          { name: 'v1', storage: false },
+          { name: 'v1beta1', storage: true },
+        ]),
+      ])[0].version,
+    ).toBe('v1beta1')
     expect(crdEntriesOf([crd([{ name: 'v2' }, { name: 'v1' }])])[0].version).toBe('v2')
     expect(crdEntriesOf([crd([])])[0].version).toBe('v1')
   })
@@ -45,6 +50,11 @@ describe('crdEntriesOf', () => {
   })
 
   it('tolerates a CRD without a spec', () => {
-    expect(crdEntriesOf([{}])[0]).toMatchObject({ group: '', plural: '', kind: '', scope: 'Namespaced' })
+    expect(crdEntriesOf([{}])[0]).toMatchObject({
+      group: '',
+      plural: '',
+      kind: '',
+      scope: 'Namespaced',
+    })
   })
 })

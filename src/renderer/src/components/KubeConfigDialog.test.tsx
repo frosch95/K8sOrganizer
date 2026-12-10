@@ -7,7 +7,9 @@ import { useToastStore } from '../store/toast'
 import { KubeConfigDialog } from './KubeConfigDialog'
 
 // Capture every Monaco editor instance so tests can set the YAML value.
-const h = vi.hoisted(() => ({ editors: [] as Array<{ value: string; getValue(): string; setValue(v: string): void }> }))
+const h = vi.hoisted(() => ({
+  editors: [] as Array<{ value: string; getValue(): string; setValue(v: string): void }>,
+}))
 
 vi.mock('../lib/monaco', () => ({
   monaco: {
@@ -141,9 +143,7 @@ describe('KubeConfigDialog', () => {
 
     await userEvent.click(within(rowB).getByRole('button', { name: 'Delete' }))
 
-    expect(
-      await screen.findByText('Delete "ctx-b"? This cannot be undone.'),
-    ).toBeInTheDocument()
+    expect(await screen.findByText('Delete "ctx-b"? This cannot be undone.')).toBeInTheDocument()
     const confirmDialog = screen
       .getAllByRole('dialog')
       .find((d) => d.textContent?.includes('cannot be undone')) as HTMLElement

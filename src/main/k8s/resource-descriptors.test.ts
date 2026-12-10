@@ -20,14 +20,18 @@ describe('resourceTypeToPath', () => {
   })
 
   it('builds a grouped namespaced path', () => {
-    expect(resourceTypeToPath('deployments', 'shop')).toBe('/apis/apps/v1/namespaces/shop/deployments')
+    expect(resourceTypeToPath('deployments', 'shop')).toBe(
+      '/apis/apps/v1/namespaces/shop/deployments',
+    )
     expect(resourceTypeToPath('horizontalpodautoscalers', 'shop')).toBe(
       '/apis/autoscaling/v2/namespaces/shop/horizontalpodautoscalers',
     )
   })
 
   it('builds a grouped cluster-scoped path', () => {
-    expect(resourceTypeToPath('clusterroles')).toBe('/apis/rbac.authorization.k8s.io/v1/clusterroles')
+    expect(resourceTypeToPath('clusterroles')).toBe(
+      '/apis/rbac.authorization.k8s.io/v1/clusterroles',
+    )
     expect(resourceTypeToPath('storageclasses')).toBe('/apis/storage.k8s.io/v1/storageclasses')
   })
 })

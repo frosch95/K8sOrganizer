@@ -86,7 +86,9 @@ describe('k8sRequest', () => {
     })
 
     const [url, options] = request.mock.calls[0]
-    expect(String(url)).toBe('https://127.0.0.1:6443/api/v1/namespaces/shop/pods?limit=500&continue=abc')
+    expect(String(url)).toBe(
+      'https://127.0.0.1:6443/api/v1/namespaces/shop/pods?limit=500&continue=abc',
+    )
     expect(options).toMatchObject({
       method: 'GET',
       headers: { Accept: 'application/json', Authorization: 'Bearer secret-token' },
@@ -123,7 +125,11 @@ describe('k8sRequest', () => {
     const kc = kubeConfig()
     const { respond } = requestMock(404)
 
-    const pending = k8sRequest(kc, { method: 'GET', path: '/api/v1/namespaces/shop/pods/web', throwOnError: false })
+    const pending = k8sRequest(kc, {
+      method: 'GET',
+      path: '/api/v1/namespaces/shop/pods/web',
+      throwOnError: false,
+    })
     respond()?.data('{"reason":"NotFound"}')
     respond()?.end()
 

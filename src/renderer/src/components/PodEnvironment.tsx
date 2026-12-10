@@ -140,7 +140,11 @@ function EnvRow({
     value = resolved ?? <span className="text-ink-2">-</span>
     source = t('env.fromFieldRef', { path: env.fieldRef })
   } else if (env.resourceFieldRef) {
-    const resolved = resolveResourceFieldRef(container.resources, env.resourceFieldRef, env.resourceDivisor)
+    const resolved = resolveResourceFieldRef(
+      container.resources,
+      env.resourceFieldRef,
+      env.resourceDivisor,
+    )
     value = resolved ?? <span className="text-ink-2">-</span>
     source = t('env.fromResourceFieldRef', { resource: env.resourceFieldRef })
   } else {
@@ -272,7 +276,10 @@ export function PodEnvironment({ pod, namespace }: { pod: unknown; namespace?: s
                     {caption && (
                       <div className="flex gap-2">
                         <div className="w-40 shrink-0" aria-hidden="true" />
-                        <p className="min-w-0 flex-1 truncate text-[11px] text-ink-3" title={caption}>
+                        <p
+                          className="min-w-0 flex-1 truncate text-[11px] text-ink-3"
+                          title={caption}
+                        >
                           {caption}
                           {f.prefix ? ` · ${t('env.prefix', { prefix: f.prefix })}` : ''}
                         </p>

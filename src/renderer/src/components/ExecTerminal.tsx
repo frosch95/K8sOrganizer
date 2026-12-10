@@ -161,7 +161,11 @@ export function ExecTerminal({
     <div className="flex h-full flex-col">
       <div className="flex items-center gap-2 border-b border-line px-4 py-2">
         {containers && containers.length > 1 && onContainerChange && (
-          <ContainerSelector containers={containers} value={container} onChange={onContainerChange} />
+          <ContainerSelector
+            containers={containers}
+            value={container}
+            onChange={onContainerChange}
+          />
         )}
         <span className="text-xs text-ink-2">
           {status === 'connecting' && t('terminal.connecting')}

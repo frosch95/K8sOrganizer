@@ -87,8 +87,8 @@ const toEnvVar = (raw: RawEnvVar): EnvVar | null => {
 
 /** Containers (regular first, then init) with their env and envFrom lists. */
 export function podEnvContainers(pod: unknown): PodEnvContainer[] {
-  const spec = (pod as { spec?: { containers?: RawContainer[]; initContainers?: RawContainer[] } })
-    .spec ?? {}
+  const spec =
+    (pod as { spec?: { containers?: RawContainer[]; initContainers?: RawContainer[] } }).spec ?? {}
   const build = (c: RawContainer, isInit: boolean): PodEnvContainer => ({
     name: c.name ?? '',
     isInit,
