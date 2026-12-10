@@ -342,11 +342,7 @@ export function Sidebar({ contexts }: { contexts: KubeContextInfo[] }) {
           </Button>
         </div>
       </div>
-      <SettingsDialog
-        open={settingsOpen}
-        onOpenChange={setSettingsOpen}
-        onManageKubeconfig={() => setManageOpen(true)}
-      />
+      <SettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} />
       <KubeConfigDialog
         open={manageOpen}
         onOpenChange={setManageOpen}

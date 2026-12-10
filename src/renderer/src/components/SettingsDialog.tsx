@@ -10,8 +10,6 @@ import { Separator } from './ui/separator'
 interface SettingsDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
-  /** Opens the kubeconfig management dialog on top. */
-  onManageKubeconfig: () => void
 }
 
 function SectionLabel({ children }: { children: string }) {
@@ -23,7 +21,7 @@ function SectionLabel({ children }: { children: string }) {
 }
 
 /** In-app settings: appearance, kubeconfig access and the About section. */
-export function SettingsDialog({ open, onOpenChange, onManageKubeconfig }: SettingsDialogProps) {
+export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps) {
   const t = useT()
   const theme = useThemeStore((s) => s.theme)
   const toggleTheme = useThemeStore((s) => s.toggle)
@@ -88,13 +86,6 @@ export function SettingsDialog({ open, onOpenChange, onManageKubeconfig }: Setti
             <option value="en">English</option>
           </Select>
         </div>
-        <div className="flex items-center justify-between gap-4 px-1 py-1">
-          <span className="text-xs text-ink">{t('settings.kubeconfig')}</span>
-          <Button variant="secondary" size="sm" onClick={onManageKubeconfig}>
-            {t('settings.manageKubeconfig')}
-          </Button>
-        </div>
-
         <Separator className="my-2" />
         <SectionLabel>{t('settings.about')}</SectionLabel>
         <div className="flex items-center justify-between gap-4 px-1 py-1">

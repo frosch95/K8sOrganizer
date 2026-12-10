@@ -19,8 +19,6 @@ export const en = {
     themeDark: 'Dark',
     themeLight: 'Light',
     language: 'Language',
-    kubeconfig: 'Kubeconfig',
-    manageKubeconfig: 'Manage kubeconfig',
     about: 'About',
     version: 'Version',
     license: 'License',
