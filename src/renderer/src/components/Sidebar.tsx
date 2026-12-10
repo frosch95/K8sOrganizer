@@ -12,6 +12,7 @@ import {
   Package,
   Search,
   Server,
+  Settings,
   Settings2,
   Shield,
   Stethoscope,
@@ -298,6 +299,16 @@ export function Sidebar({ contexts }: { contexts: KubeContextInfo[] }) {
       <div className="flex items-center gap-2.5 px-4 py-3">
         <img src="./icon.png" alt="" className="h-7 w-7 shrink-0 rounded-md" aria-hidden="true" />
         <h1 className="text-sm font-semibold tracking-tight text-ink">k8sorganizer</h1>
+        <Button
+          variant="ghost"
+          size="icon"
+          className="ml-auto h-7 w-7 shrink-0"
+          aria-label={t('settings.title')}
+          title={t('settings.title')}
+          onClick={() => setSettingsOpen(true)}
+        >
+          <Settings className="h-4 w-4" />
+        </Button>
       </div>
       <Separator />
       <div className="px-2 py-2">
@@ -323,19 +334,15 @@ export function Sidebar({ contexts }: { contexts: KubeContextInfo[] }) {
             variant="ghost"
             size="icon"
             className="h-8 w-8 shrink-0"
-            aria-label={t('settings.title')}
-            title={t('settings.title')}
-            onClick={() => setSettingsOpen(true)}
+            aria-label={t('kubeconfig.title')}
+            title={t('kubeconfig.title')}
+            onClick={() => setManageOpen(true)}
           >
             <Settings2 className="h-4 w-4" />
           </Button>
         </div>
       </div>
-      <SettingsDialog
-        open={settingsOpen}
-        onOpenChange={setSettingsOpen}
-        onManageKubeconfig={() => setManageOpen(true)}
-      />
+      <SettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} />
       <KubeConfigDialog
         open={manageOpen}
         onOpenChange={setManageOpen}

@@ -21,8 +21,6 @@ export const de: Messages = {
     themeDark: 'Dunkel',
     themeLight: 'Hell',
     language: 'Sprache',
-    kubeconfig: 'Kubeconfig',
-    manageKubeconfig: 'KubeConfig verwalten',
     about: 'Über',
     version: 'Version',
     license: 'Lizenz',
