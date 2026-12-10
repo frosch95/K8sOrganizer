@@ -22,8 +22,7 @@ import {
   ratioForWidth,
   toggledRatio,
 } from './lib/split'
-import { useI18nStore, useT } from './store/i18n'
-import { useThemeStore } from './store/theme'
+import { useT } from './store/i18n'
 import { useUiStore } from './store/ui'
 
 export default function App() {
@@ -92,24 +91,6 @@ export default function App() {
     window.addEventListener('k8s:refresh', handler)
     return () => window.removeEventListener('k8s:refresh', handler)
   }, [queryClient])
-
-  // Application-menu actions arrive from the main process via IPC.
-  useEffect(() => {
-    const off = window.k8sorganizer.onMenuAction((action) => {
-      if (action === 'toggle-theme') useThemeStore.getState().toggle()
-      else if (action === 'toggle-locale') {
-        const { locale, setLocale } = useI18nStore.getState()
-        setLocale(locale === 'en' ? 'de' : 'en')
-      } else if (action === 'command-palette') {
-        window.dispatchEvent(new CustomEvent('k8s:open-palette'))
-      } else if (action === 'disconnect') {
-        void window.k8sorganizer.disconnect()
-      } else if (action === 'check-for-updates') {
-        window.dispatchEvent(new CustomEvent('k8s:check-for-updates'))
-      }
-    })
-    return off
-  }, [])
 
   return (
     <TooltipProvider>

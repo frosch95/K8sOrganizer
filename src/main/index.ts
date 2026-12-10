@@ -1,10 +1,45 @@
+import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { electronApp, is, optimizer } from '@electron-toolkit/utils'
-import { app, BrowserWindow, shell } from 'electron'
+import { type AppInfo, IpcChannel } from '@shared/ipc'
+import { app, BrowserWindow, ipcMain, shell } from 'electron'
+import { registerAppSettingsIpc } from './app-settings'
 import { K8sClientManager } from './k8s/client'
 import { registerK8sIpc } from './k8s/ipc'
-import { registerMenu } from './menu'
 import { checkForUpdatesOnStartup, registerUpdater } from './updater'
+
+/** Reads app metadata (license, repository) from package.json; falls back to placeholders. */
+function readPackageMeta(): { license: string; repositoryUrl: string } {
+  try {
+    const pkg = JSON.parse(readFileSync(join(app.getAppPath(), 'package.json'), 'utf8')) as {
+      license?: unknown
+      repository?: unknown
+    }
+    const license = typeof pkg.license === 'string' ? pkg.license : 'unknown'
+    const repositoryUrl =
+      typeof pkg.repository === 'object' && pkg.repository !== null && 'url' in pkg.repository
+        ? String((pkg.repository as { url: unknown }).url)
+        : ''
+    return { license, repositoryUrl }
+  } catch {
+    return { license: 'unknown', repositoryUrl: '' }
+  }
+}
+
+/** Exposes version/license/repository/build info to the renderer (Settings dialog). */
+function registerAppInfoIpc(): void {
+  ipcMain.handle(IpcChannel.GetAppInfo, (): AppInfo => {
+    const { license, repositoryUrl } = readPackageMeta()
+    return {
+      version: app.getVersion(),
+      license,
+      repositoryUrl,
+      // Stamped at build time via `define` in electron.vite.config.ts.
+      commit: process.env.K8SORGANIZER_COMMIT ?? 'unknown',
+      buildDate: process.env.K8SORGANIZER_BUILD_DATE ?? 'dev',
+    }
+  })
+}
 
 let mainWindow: BrowserWindow | null = null
 
@@ -16,7 +51,8 @@ function createWindow(): void {
     minHeight: 640,
     icon: join(app.getAppPath(), 'build/icon.png'),
     show: false,
-    autoHideMenuBar: false,
+    // No application menu — app actions live in the in-app Settings dialog.
+    autoHideMenuBar: true,
     titleBarStyle: 'hiddenInset',
     webPreferences: {
       preload: join(__dirname, '../preload/index.mjs'),
@@ -48,7 +84,8 @@ function createWindow(): void {
 
   const manager = new K8sClientManager()
   registerK8sIpc(manager, () => mainWindow, join(app.getPath('userData'), 'analysis-runs.json'))
-  registerMenu(() => mainWindow)
+  registerAppInfoIpc()
+  registerAppSettingsIpc()
 
   if (is.dev && process.env.ELECTRON_RENDERER_URL) {
     void mainWindow.loadURL(process.env.ELECTRON_RENDERER_URL)

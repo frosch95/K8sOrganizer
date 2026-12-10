@@ -26,6 +26,7 @@ import { useT } from '../store/i18n'
 import { useUiStore } from '../store/ui'
 import { ContextSelector } from './ContextSelector'
 import { KubeConfigDialog } from './KubeConfigDialog'
+import { SettingsDialog } from './SettingsDialog'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
 import { Separator } from './ui/separator'
@@ -150,6 +151,7 @@ export function Sidebar({ contexts }: { contexts: KubeContextInfo[] }) {
   }, [setConnection])
 
   const [manageOpen, setManageOpen] = useState(false)
+  const [settingsOpen, setSettingsOpen] = useState(false)
 
   // Collapsed state per resource group; all groups start expanded.
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({})
@@ -321,14 +323,19 @@ export function Sidebar({ contexts }: { contexts: KubeContextInfo[] }) {
             variant="ghost"
             size="icon"
             className="h-8 w-8 shrink-0"
-            aria-label={t('kubeconfig.title')}
-            title={t('kubeconfig.title')}
-            onClick={() => setManageOpen(true)}
+            aria-label={t('settings.title')}
+            title={t('settings.title')}
+            onClick={() => setSettingsOpen(true)}
           >
             <Settings2 className="h-4 w-4" />
           </Button>
         </div>
       </div>
+      <SettingsDialog
+        open={settingsOpen}
+        onOpenChange={setSettingsOpen}
+        onManageKubeconfig={() => setManageOpen(true)}
+      />
       <KubeConfigDialog
         open={manageOpen}
         onOpenChange={setManageOpen}

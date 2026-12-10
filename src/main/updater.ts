@@ -1,6 +1,7 @@
 import { IpcChannel, IpcEvent, type UpdateStatusPayload } from '@shared/ipc'
 import { app, type BrowserWindow, ipcMain } from 'electron'
 import electronUpdater from 'electron-updater'
+import { isAutoUpdateEnabled } from './app-settings'
 import { sendToWindow } from './k8s/safe-send'
 
 const { autoUpdater } = electronUpdater
@@ -116,7 +117,7 @@ export function registerUpdater(getWindow: () => BrowserWindow | null): void {
 }
 
 export function checkForUpdatesOnStartup(): void {
-  if (!app.isPackaged) return
+  if (!app.isPackaged || !isAutoUpdateEnabled()) return
   setTimeout(() => {
     void autoUpdater.checkForUpdates().catch((error) => {
       console.error('[updater]', error)
