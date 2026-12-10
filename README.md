@@ -4,6 +4,23 @@ A modern, Electron-based desktop IDE for administering Kubernetes resources, wit
 
 Licensed under the [MIT License](LICENSE).
 
+<img width="1440" height="847" alt="screenshot of pods in dark mode" src="https://github.com/user-attachments/assets/af902082-4bfb-4ef9-8855-01e30bf6314e" />
+
+Screenshot of pod list in dark mode
+
+
+<img width="1440" height="847" alt="screenshot of cluster analysis in dark mode" src="https://github.com/user-attachments/assets/da80a74e-b86f-4877-af91-79dccacb6472" />
+
+Screenshot of cluster analysis in dark mode
+
+<img width="1440" height="847" alt="screenshot of helm releases in light mode" src="https://github.com/user-attachments/assets/a2afe41a-79e5-471e-b94d-b4a7c8a12e87" />
+
+Screenshot of Helm releases in light mode
+
+<img width="1440" height="847" alt="screenshot of CRD and editor in light mode" src="https://github.com/user-attachments/assets/83f5775b-9bf4-402b-9f0d-d949772ce00f" />
+
+Screenshot of CRD object and editor in light mode
+
 ## Stack
 
 - **Electron** — desktop shell (main / preload / renderer process separation)
