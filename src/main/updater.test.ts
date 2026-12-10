@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => {
   return {
     listeners,
     handlers,
+    autoUpdateEnabled: true,
     send: vi.fn(),
     app: {
       getVersion: vi.fn(() => '1.0.0'),
@@ -33,6 +34,7 @@ vi.mock('electron', () => ({
 }))
 vi.mock('electron-updater', () => ({ default: { autoUpdater: mocks.autoUpdater } }))
 vi.mock('./k8s/safe-send', () => ({ sendToWindow: mocks.send }))
+vi.mock('./app-settings', () => ({ isAutoUpdateEnabled: () => mocks.autoUpdateEnabled }))
 
 beforeEach(() => {
   mocks.handlers.clear()
@@ -43,6 +45,7 @@ beforeEach(() => {
   mocks.autoUpdater.quitAndInstall.mockReset()
   mocks.app.isPackaged = true
   mocks.app.getVersion.mockReturnValue('1.0.0')
+  mocks.autoUpdateEnabled = true
   registerUpdater(() => null)
 })
 
@@ -155,6 +158,16 @@ describe('checkForUpdatesOnStartup', () => {
   it('does nothing in an unpackaged build', () => {
     vi.useFakeTimers()
     mocks.app.isPackaged = false
+
+    checkForUpdatesOnStartup()
+    vi.advanceTimersByTime(10_000)
+
+    expect(mocks.autoUpdater.checkForUpdates).not.toHaveBeenCalled()
+  })
+
+  it('does nothing when auto-update is disabled in the settings', () => {
+    vi.useFakeTimers()
+    mocks.autoUpdateEnabled = false
 
     checkForUpdatesOnStartup()
     vi.advanceTimersByTime(10_000)

@@ -1,11 +1,27 @@
+import { execSync } from 'node:child_process'
 import { resolve } from 'node:path'
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig, externalizeDepsPlugin } from 'electron-vite'
 
+/** Short commit hash of the working tree, stamped into the main bundle. */
+function gitCommit(): string {
+  try {
+    return execSync('git rev-parse --short HEAD', { stdio: ['ignore', 'pipe', 'ignore'] })
+      .toString()
+      .trim()
+  } catch {
+    return 'unknown'
+  }
+}
+
 export default defineConfig(() => ({
   main: {
     plugins: [externalizeDepsPlugin()],
+    define: {
+      'process.env.K8SORGANIZER_COMMIT': JSON.stringify(gitCommit()),
+      'process.env.K8SORGANIZER_BUILD_DATE': JSON.stringify(new Date().toISOString()),
+    },
     resolve: {
       alias: {
         '@main': resolve('src/main'),
