@@ -1,4 +1,4 @@
-import { type MenuAction, IpcEvent } from '@shared/ipc'
+import { IpcEvent, type MenuAction } from '@shared/ipc'
 
 import { app, type BrowserWindow, Menu } from 'electron'
 

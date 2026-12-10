@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { resolveInitialLocale, translate, type FlatKey } from './i18n'
+import { type FlatKey, resolveInitialLocale, translate } from './i18n'
 import { de } from './locales/de'
 import { en } from './locales/en'
 

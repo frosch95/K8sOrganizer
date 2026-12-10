@@ -1,7 +1,4 @@
 import { describe, expect, it } from 'vitest'
-
-import { base64Encode } from './secret'
-
 import {
   configMapValue,
   envRefs,
@@ -11,6 +8,7 @@ import {
   resolveResourceFieldRef,
   secretValue,
 } from './pod-env'
+import { base64Encode } from './secret'
 
 const pod = {
   spec: {

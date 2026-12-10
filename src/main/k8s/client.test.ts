@@ -1,5 +1,5 @@
 import https from 'node:https'
-import { KubeConfig } from '@kubernetes/client-node'
+import type { KubeConfig } from '@kubernetes/client-node'
 import type { ResourceType } from '@shared/ipc'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { K8sClientManager } from './client'

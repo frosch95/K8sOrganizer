@@ -28,6 +28,7 @@ afterEach(() => {
 })
 
 function wrapper(qc: QueryClient) {
+  // biome-ignore lint/correctness/noComponentHookFactories: standard renderHook wrapper factory, created once per test
   return function Wrapper({ children }: { children: ReactNode }) {
     return <QueryClientProvider client={qc}>{children}</QueryClientProvider>
   }

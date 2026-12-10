@@ -9,9 +9,9 @@ import { useMemo, useState } from 'react'
 import {
   configMapValue,
   type EnvVar,
-  type PodEnvContainer,
   envRefId,
   envRefs,
+  type PodEnvContainer,
   podEnvContainers,
   resolveFieldRef,
   resolveResourceFieldRef,
@@ -252,7 +252,7 @@ export function PodEnvironment({ pod, namespace }: { pod: unknown; namespace?: s
                   onToggleReveal={() => toggleRevealed(`${c.name}/${e.name}`)}
                 />
               ))}
-              {c.envFrom.map((f, i) => {
+              {c.envFrom.map((f) => {
                 const cm = f.configMapRef
                 const sec = f.secretRef
                 const caption = cm
@@ -261,7 +261,7 @@ export function PodEnvironment({ pod, namespace }: { pod: unknown; namespace?: s
                     ? t('env.envFromSecret', { name: sec.name })
                     : null
                 return (
-                  <div key={i} className="py-1.5">
+                  <div key={JSON.stringify(f)} className="py-1.5">
                     <div className="flex items-center gap-2">
                       <dt className="w-40 shrink-0 truncate font-mono text-xs text-ink-2">
                         {f.prefix ? `${f.prefix}*` : 'envFrom'}

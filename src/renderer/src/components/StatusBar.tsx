@@ -1,8 +1,6 @@
 import { Languages, Loader2, Moon, Sun, Wifi } from 'lucide-react'
-
-import { useT } from '../store/i18n'
+import { useI18nStore, useT } from '../store/i18n'
 import { useThemeStore } from '../store/theme'
-import { useI18nStore } from '../store/i18n'
 import { useUiStore } from '../store/ui'
 
 import { Badge } from './ui/badge'

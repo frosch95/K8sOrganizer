@@ -98,7 +98,7 @@ describe('registerUpdater', () => {
 
   it('reports an error when checking for updates in an unpackaged build', async () => {
     mocks.app.isPackaged = false
-    const handler = mocks.handlers.get(IpcChannel.CheckForUpdates)!
+    const handler = mocks.handlers.get(IpcChannel.CheckForUpdates)
 
     const result = await handler?.()
 
@@ -115,7 +115,7 @@ describe('registerUpdater', () => {
 
   it('checks for updates when packaged', async () => {
     mocks.autoUpdater.checkForUpdates.mockResolvedValue({})
-    const handler = mocks.handlers.get(IpcChannel.CheckForUpdates)!
+    const handler = mocks.handlers.get(IpcChannel.CheckForUpdates)
 
     await handler?.()
 
@@ -123,7 +123,7 @@ describe('registerUpdater', () => {
   })
 
   it('installs only after an update is downloaded', () => {
-    const handler = mocks.handlers.get(IpcChannel.InstallUpdate)!
+    const handler = mocks.handlers.get(IpcChannel.InstallUpdate)
 
     handler?.()
     expect(mocks.autoUpdater.quitAndInstall).not.toHaveBeenCalled()
@@ -135,7 +135,7 @@ describe('registerUpdater', () => {
 
   it('exposes the latest published status', async () => {
     mocks.listeners.get('update-available')?.({ version: '2.0.0' })
-    const handler = mocks.handlers.get(IpcChannel.GetUpdateStatus)!
+    const handler = mocks.handlers.get(IpcChannel.GetUpdateStatus)
     expect(await handler?.()).toMatchObject({ state: 'available', version: '2.0.0' })
   })
 })
