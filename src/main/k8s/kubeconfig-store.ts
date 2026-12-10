@@ -8,7 +8,7 @@ import type {
   KubeConfigNamedEntry,
   SaveKubeConfigEntryArgs,
 } from '@shared/ipc'
-import { parse as parseYaml } from 'yaml'
+import { parse as parseYaml, stringify as stringifyYaml } from 'yaml'
 
 interface KubeConfigLists {
   clusters: KubeConfigNamedEntry[]
@@ -141,7 +141,9 @@ export class KubeConfigStore {
     const kc = new KubeConfig()
     kc.loadFromOptions(lists)
     const tmp = `${file}.tmp-${process.pid}`
-    writeFileSync(tmp, kc.exportConfig(), 'utf8')
+    // exportConfig() returns JSON in client-node v2; re-serialize as real YAML.
+    const configObj = JSON.parse(kc.exportConfig()) as Record<string, unknown>
+    writeFileSync(tmp, stringifyYaml(configObj), 'utf8')
     renameSync(tmp, file)
   }
 }

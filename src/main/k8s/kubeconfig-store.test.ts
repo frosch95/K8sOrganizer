@@ -2,7 +2,6 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { parse as parseYaml } from 'yaml'
 import { KubeConfigStore } from './kubeconfig-store'
 
 const KUBECONFIG_YAML = `apiVersion: v1
@@ -94,7 +93,11 @@ describe('KubeConfigStore', () => {
       })
       expect(result.contexts).toHaveLength(3)
       expect(result.contexts.map((c) => c.name)).toContain('ctx-c')
-      expect(readFileSync(file, 'utf8')).toContain('ctx-c')
+      const raw = readFileSync(file, 'utf8')
+      expect(raw).toContain('ctx-c')
+      // The file must be written as YAML, not JSON (exportConfig returns JSON).
+      expect(raw).toContain('current-context: ctx-a')
+      expect(raw).not.toContain('"current-context"')
       expect(store.readFile(file).contexts).toHaveLength(3)
     })
 
@@ -206,9 +209,10 @@ describe('KubeConfigStore', () => {
       const result = store.setDefault(file, 'ctx-b')
       expect(result.currentContext).toBe('ctx-b')
       expect(store.readFile(file).currentContext).toBe('ctx-b')
-      // exportConfig() emits JSON (valid YAML); parse the raw file to confirm persistence.
-      const raw = parseYaml(readFileSync(file, 'utf8')) as Record<string, unknown>
-      expect(raw['current-context']).toBe('ctx-b')
+      // The file must be written as YAML, not JSON (exportConfig returns JSON).
+      const raw = readFileSync(file, 'utf8')
+      expect(raw).toContain('current-context: ctx-b')
+      expect(raw).not.toContain('"current-context"')
     })
 
     it('throws for an unknown context', () => {
