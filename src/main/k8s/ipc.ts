@@ -1,11 +1,14 @@
 import type {
   ExecArgs,
   HelmInstallArgs,
+  KubeConfigChangedPayload,
+  KubeConfigEntryKind,
   LogsArgs,
   PortForwardArgs,
   ResourcePatch,
   ResourceQuery,
   ResourceRef,
+  SaveKubeConfigEntryArgs,
 } from '@shared/ipc'
 import { IpcChannel, IpcEvent } from '@shared/ipc'
 import { type BrowserWindow, ipcMain } from 'electron'
@@ -13,7 +16,19 @@ import { AnalysisRunner } from './analysis/runner'
 import { AnalysisRunStore } from './analysis/store'
 import { toReadableError } from './api-error'
 import type { K8sClientManager } from './client'
+import { KubeConfigStore } from './kubeconfig-store'
 import { sendToWindow } from './safe-send'
+
+/** Edit/delete of the currently connected context is refused. */
+function assertNotConnectedContext(
+  manager: K8sClientManager,
+  kind: KubeConfigEntryKind,
+  affectedName: string | undefined,
+): void {
+  if (kind === 'context' && affectedName && manager.getConnection()?.contextName === affectedName) {
+    throw new Error(`Context "${affectedName}" is currently connected — disconnect first`)
+  }
+}
 
 /**
  * Registers all k8s IPC handlers. The renderer never touches Node APIs
@@ -42,6 +57,8 @@ export function registerK8sIpc(
     })
   }
 
+  const kubeConfigStore = new KubeConfigStore()
+
   manager.onConnection((info) => send(IpcEvent.ConnectionChanged, info))
   manager.onPortForwards((forwards) => send(IpcEvent.PortForwardsChanged, forwards))
 
@@ -58,6 +75,45 @@ export function registerK8sIpc(
   })
 
   handle(IpcChannel.GetConnection, () => manager.getConnection())
+
+  handle(IpcChannel.ListKubeConfigFiles, () => kubeConfigStore.listFiles())
+
+  handle(IpcChannel.ListKubeConfigEntries, (_e, file: string) => kubeConfigStore.readFile(file))
+
+  handle(IpcChannel.SaveKubeConfigEntry, (_e, args: SaveKubeConfigEntryArgs) => {
+    assertNotConnectedContext(manager, args.kind, args.name ?? args.context?.name)
+    const content = kubeConfigStore.saveEntry(args)
+    manager.loadKubeConfig()
+    send(IpcEvent.KubeConfigChanged, {
+      file: args.file,
+      content,
+    } satisfies KubeConfigChangedPayload)
+    return content
+  })
+
+  handle(
+    IpcChannel.DeleteKubeConfigEntry,
+    (_e, args: { file: string; kind: KubeConfigEntryKind; name: string }) => {
+      assertNotConnectedContext(manager, args.kind, args.name)
+      const content = kubeConfigStore.deleteEntry(args.file, args.kind, args.name)
+      manager.loadKubeConfig()
+      send(IpcEvent.KubeConfigChanged, {
+        file: args.file,
+        content,
+      } satisfies KubeConfigChangedPayload)
+      return content
+    },
+  )
+
+  handle(IpcChannel.SetDefaultKubeContext, (_e, args: { file: string; contextName: string }) => {
+    const content = kubeConfigStore.setDefault(args.file, args.contextName)
+    manager.loadKubeConfig()
+    send(IpcEvent.KubeConfigChanged, {
+      file: args.file,
+      content,
+    } satisfies KubeConfigChangedPayload)
+    return content
+  })
 
   handle(IpcChannel.ListNamespaces, () => manager.listNamespaces())
 
@@ -94,24 +150,21 @@ export function registerK8sIpc(
 
   handle(IpcChannel.CreateYaml, (_e, yaml: string) => manager.createYaml(yaml))
 
-  handle(
-    IpcChannel.GetLogs,
-    async (_e, args: LogsArgs) => {
-      await manager.startLogs(
-        args,
-        (data) =>
-          send(IpcEvent.LogsChunk, {
-            streamId: args.streamId,
-            pod: args.pod,
-            namespace: args.namespace,
-            container: args.container,
-            data,
-          }),
-        () => send(IpcEvent.LogsEnded, { streamId: args.streamId }),
-      )
-      return null
-    },
-  )
+  handle(IpcChannel.GetLogs, async (_e, args: LogsArgs) => {
+    await manager.startLogs(
+      args,
+      (data) =>
+        send(IpcEvent.LogsChunk, {
+          streamId: args.streamId,
+          pod: args.pod,
+          namespace: args.namespace,
+          container: args.container,
+          data,
+        }),
+      () => send(IpcEvent.LogsEnded, { streamId: args.streamId }),
+    )
+    return null
+  })
 
   handle(IpcChannel.StopLogs, (_e, streamId: string) => {
     manager.stopLogs(streamId)

@@ -5,6 +5,11 @@
 
 export const IpcChannel = {
   ListContexts: 'k8s:list-contexts',
+  ListKubeConfigFiles: 'k8s:kubeconfig-files',
+  ListKubeConfigEntries: 'k8s:kubeconfig-list',
+  SaveKubeConfigEntry: 'k8s:kubeconfig-save-entry',
+  DeleteKubeConfigEntry: 'k8s:kubeconfig-delete-entry',
+  SetDefaultKubeContext: 'k8s:kubeconfig-set-default',
   Connect: 'k8s:connect',
   Disconnect: 'k8s:disconnect',
   GetConnection: 'k8s:get-connection',
@@ -62,6 +67,7 @@ export const IpcEvent = {
   HelmReleasesChanged: 'k8s:helm-releases-changed',
   MenuAction: 'k8s:menu-action',
   UpdateStatus: 'k8s:update-status',
+  KubeConfigChanged: 'k8s:kubeconfig-changed',
 } as const
 
 /** Actions the application menu can trigger in the renderer. */
@@ -97,6 +103,41 @@ export interface KubeContextInfo {
   cluster: string
   user: string
   current: boolean
+}
+
+export type KubeConfigEntryKind = 'context' | 'cluster' | 'user'
+
+export interface KubeConfigContextEntry {
+  name: string
+  cluster: string
+  user: string
+  namespace?: string
+}
+
+/** Raw cluster/user entry as a plain object (credentials included); always has `name`. */
+export type KubeConfigNamedEntry = Record<string, unknown> & { name: string }
+
+export interface KubeConfigFileContent {
+  currentContext: string
+  contexts: KubeConfigContextEntry[]
+  clusters: KubeConfigNamedEntry[]
+  users: KubeConfigNamedEntry[]
+}
+
+export interface SaveKubeConfigEntryArgs {
+  file: string
+  kind: KubeConfigEntryKind
+  /** Name of the entry being replaced; omit when adding a new one. */
+  name?: string
+  /** Set for kind === 'context' (structured form). */
+  context?: KubeConfigContextEntry
+  /** Set for kind === 'cluster' | 'user': a single-entry YAML document. */
+  yaml?: string
+}
+
+export interface KubeConfigChangedPayload {
+  file: string
+  content: KubeConfigFileContent
 }
 
 export interface ConnectionInfo {

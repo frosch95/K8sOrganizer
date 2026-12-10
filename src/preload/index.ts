@@ -8,6 +8,9 @@ import type {
   HelmInstallArgs,
   HelmReleaseDetail,
   HelmReleaseInfo,
+  KubeConfigChangedPayload,
+  KubeConfigEntryKind,
+  KubeConfigFileContent,
   KubeContextInfo,
   LogsArgs,
   LogsChunkPayload,
@@ -22,6 +25,7 @@ import type {
   ResourceQuery,
   ResourceRef,
   ResourcesChangedPayload,
+  SaveKubeConfigEntryArgs,
   UpdateStatusPayload,
 } from '@shared/ipc'
 import { IpcChannel, IpcEvent } from '@shared/ipc'
@@ -40,6 +44,22 @@ const api = {
     ipcRenderer.invoke(IpcChannel.Connect, contextName),
   disconnect: (): Promise<null> => ipcRenderer.invoke(IpcChannel.Disconnect),
   getConnection: (): Promise<ConnectionInfo | null> => ipcRenderer.invoke(IpcChannel.GetConnection),
+  listKubeConfigFiles: (): Promise<string[]> => ipcRenderer.invoke(IpcChannel.ListKubeConfigFiles),
+  listKubeConfigEntries: (file: string): Promise<KubeConfigFileContent> =>
+    ipcRenderer.invoke(IpcChannel.ListKubeConfigEntries, file),
+  saveKubeConfigEntry: (args: SaveKubeConfigEntryArgs): Promise<KubeConfigFileContent> =>
+    ipcRenderer.invoke(IpcChannel.SaveKubeConfigEntry, args),
+  deleteKubeConfigEntry: (args: {
+    file: string
+    kind: KubeConfigEntryKind
+    name: string
+  }): Promise<KubeConfigFileContent> => ipcRenderer.invoke(IpcChannel.DeleteKubeConfigEntry, args),
+  setDefaultKubeContext: (args: {
+    file: string
+    contextName: string
+  }): Promise<KubeConfigFileContent> => ipcRenderer.invoke(IpcChannel.SetDefaultKubeContext, args),
+  onKubeConfigChanged: (cb: (payload: KubeConfigChangedPayload) => void): (() => void) =>
+    subscribe(IpcEvent.KubeConfigChanged, cb),
   listNamespaces: (): Promise<string[]> => ipcRenderer.invoke(IpcChannel.ListNamespaces),
   listNamespaceContents: (namespace: string): Promise<NamespaceContentCount[]> =>
     ipcRenderer.invoke(IpcChannel.ListNamespaceContents, namespace),

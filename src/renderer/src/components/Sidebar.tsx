@@ -12,6 +12,7 @@ import {
   Package,
   Search,
   Server,
+  Settings2,
   Shield,
   Stethoscope,
 } from 'lucide-react'
@@ -24,6 +25,7 @@ import { iconForResourceType } from '../lib/resource-icons'
 import { useT } from '../store/i18n'
 import { useUiStore } from '../store/ui'
 import { ContextSelector } from './ContextSelector'
+import { KubeConfigDialog } from './KubeConfigDialog'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
 import { Separator } from './ui/separator'
@@ -146,6 +148,8 @@ export function Sidebar({ contexts }: { contexts: KubeContextInfo[] }) {
     const off = window.k8sorganizer.onConnectionChanged((info) => setConnection(info))
     return off
   }, [setConnection])
+
+  const [manageOpen, setManageOpen] = useState(false)
 
   // Collapsed state per resource group; all groups start expanded.
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({})
@@ -298,18 +302,38 @@ export function Sidebar({ contexts }: { contexts: KubeContextInfo[] }) {
         <p className="px-2 py-1 text-[11px] font-semibold uppercase tracking-wider text-ink-2">
           {t('sidebar.clusters')}
         </p>
-        {contexts.length === 0 ? (
+        {contexts.length === 0 && (
           <p className="px-2 py-1 text-xs text-ink-2">{t('sidebar.noContexts')}</p>
-        ) : (
-          <ContextSelector
-            contexts={contexts}
-            activeContext={connection?.contextName ?? null}
-            connectingContext={connectingContext}
-            connectError={connectError}
-            onConnect={(name) => void connect(name)}
-          />
         )}
+        <div className="flex items-center gap-1">
+          {contexts.length > 0 && (
+            <div className="min-w-0 flex-1">
+              <ContextSelector
+                contexts={contexts}
+                activeContext={connection?.contextName ?? null}
+                connectingContext={connectingContext}
+                connectError={connectError}
+                onConnect={(name) => void connect(name)}
+              />
+            </div>
+          )}
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-8 w-8 shrink-0"
+            aria-label={t('kubeconfig.title')}
+            title={t('kubeconfig.title')}
+            onClick={() => setManageOpen(true)}
+          >
+            <Settings2 className="h-4 w-4" />
+          </Button>
+        </div>
       </div>
+      <KubeConfigDialog
+        open={manageOpen}
+        onOpenChange={setManageOpen}
+        activeContext={connection?.contextName ?? null}
+      />
       <Separator />
       <nav className="flex-1 overflow-y-auto px-2 py-2">
         {connection && (

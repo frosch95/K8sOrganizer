@@ -71,6 +71,17 @@ export default function App() {
       .catch((err) => console.error('Failed to list kubeconfig contexts:', err))
   }, [])
 
+  // Reload the context list whenever the kubeconfig changes on disk.
+  useEffect(() => {
+    const off = window.k8sorganizer.onKubeConfigChanged(() => {
+      window.k8sorganizer
+        .listContexts()
+        .then(setContexts)
+        .catch((err) => console.error('Failed to list kubeconfig contexts:', err))
+    })
+    return off
+  }, [])
+
   // Watch snapshots: ResourceTable writes the fresh list into the query cache
   // itself; here only the (small, per-resource) event lists are refreshed.
   useEffect(() => {

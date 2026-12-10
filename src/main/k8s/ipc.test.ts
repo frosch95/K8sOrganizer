@@ -23,10 +23,43 @@ vi.mock('electron', () => ({
 }))
 vi.mock('./safe-send', () => ({ sendToWindow: mocks.send }))
 
+// KubeConfigStore double: every method is a vi.fn() with a stub content result.
+const storeMocks = vi.hoisted(() => {
+  const content = {
+    currentContext: 'ctx-a',
+    contexts: [{ name: 'ctx-a', cluster: 'c', user: 'u' }],
+    clusters: [{ name: 'c', server: 'https://c' }],
+    users: [{ name: 'u' }],
+  }
+  return {
+    content,
+    listFiles: vi.fn(() => ['/tmp/kubeconfig']),
+    readFile: vi.fn(() => content),
+    saveEntry: vi.fn(() => content),
+    deleteEntry: vi.fn(() => content),
+    setDefault: vi.fn(() => content),
+  }
+})
+
+vi.mock('./kubeconfig-store', () => ({
+  KubeConfigStore: class {
+    listFiles = storeMocks.listFiles
+    readFile = storeMocks.readFile
+    saveEntry = storeMocks.saveEntry
+    deleteEntry = storeMocks.deleteEntry
+    setDefault = storeMocks.setDefault
+  },
+}))
+
 afterEach(() => {
   mocks.handlers.clear()
   mocks.onHandlers.clear()
   mocks.send.mockReset()
+  storeMocks.listFiles.mockClear()
+  storeMocks.readFile.mockClear()
+  storeMocks.saveEntry.mockClear()
+  storeMocks.deleteEntry.mockClear()
+  storeMocks.setDefault.mockClear()
 })
 
 /** A manager double with every method registerK8sIpc wires up. */
@@ -45,9 +78,13 @@ function fakeManager() {
   const manager = {
     loadKubeConfig: vi.fn(),
     listContexts: vi.fn(() => [{ name: 'ctx', cluster: 'c', user: 'u', current: true }]),
-    connect: vi.fn(async (name: string) => ({ contextName: name, server: 'https://127.0.0.1', version: 'v1' })),
+    connect: vi.fn(async (name: string) => ({
+      contextName: name,
+      server: 'https://127.0.0.1',
+      version: 'v1',
+    })),
     disconnect: vi.fn(),
-    getConnection: vi.fn(() => null),
+    getConnection: vi.fn((): { contextName: string; server: string } | null => null),
     listNamespaces: vi.fn(async () => ['default']),
     countNamespaceContents: vi.fn(async () => []),
     listNamespaceStats: vi.fn(async () => ({})),
@@ -97,12 +134,17 @@ describe('registerK8sIpc', () => {
   it('maps API errors to readable messages in the handle wrapper', async () => {
     const { manager } = fakeManager()
     manager.listResources.mockRejectedValue(
-      Object.assign(new Error('x'), { code: 403, body: '{"reason":"Forbidden","message":"pods is forbidden"}' }),
+      Object.assign(new Error('x'), {
+        code: 403,
+        body: '{"reason":"Forbidden","message":"pods is forbidden"}',
+      }),
     )
     register(manager)
 
     const handler = mocks.handlers.get(IpcChannel.ListResources)
-    await expect(handler?.({}, { resourceType: 'pods' })).rejects.toThrow('403 Forbidden: pods is forbidden')
+    await expect(handler?.({}, { resourceType: 'pods' })).rejects.toThrow(
+      '403 Forbidden: pods is forbidden',
+    )
   })
 
   it('passes non-API errors through unchanged', async () => {
@@ -118,16 +160,37 @@ describe('registerK8sIpc', () => {
     const { manager } = fakeManager()
     register(manager)
 
-    await mocks.handlers.get(IpcChannel.ListResources)?.({}, { resourceType: 'pods', namespace: 'shop' })
+    await mocks.handlers.get(IpcChannel.ListResources)?.(
+      {},
+      { resourceType: 'pods', namespace: 'shop' },
+    )
     expect(manager.listResources).toHaveBeenCalledWith({ resourceType: 'pods', namespace: 'shop' })
 
-    await mocks.handlers.get(IpcChannel.GetResource)?.({}, { resourceType: 'pods', namespace: 'shop', name: 'web' })
-    expect(manager.getResource).toHaveBeenCalledWith({ resourceType: 'pods', namespace: 'shop', name: 'web' })
+    await mocks.handlers.get(IpcChannel.GetResource)?.(
+      {},
+      { resourceType: 'pods', namespace: 'shop', name: 'web' },
+    )
+    expect(manager.getResource).toHaveBeenCalledWith({
+      resourceType: 'pods',
+      namespace: 'shop',
+      name: 'web',
+    })
 
-    await mocks.handlers.get(IpcChannel.DeleteResource)?.({}, { resourceType: 'pods', namespace: 'shop', name: 'web' })
-    expect(manager.deleteResource).toHaveBeenCalledWith({ resourceType: 'pods', namespace: 'shop', name: 'web' })
+    await mocks.handlers.get(IpcChannel.DeleteResource)?.(
+      {},
+      { resourceType: 'pods', namespace: 'shop', name: 'web' },
+    )
+    expect(manager.deleteResource).toHaveBeenCalledWith({
+      resourceType: 'pods',
+      namespace: 'shop',
+      name: 'web',
+    })
 
-    const patch = { ref: { resourceType: 'pods', namespace: 'shop', name: 'web' }, patchType: 'merge', patch: { spec: {} } }
+    const patch = {
+      ref: { resourceType: 'pods', namespace: 'shop', name: 'web' },
+      patchType: 'merge',
+      patch: { spec: {} },
+    }
     await mocks.handlers.get(IpcChannel.PatchResource)?.({}, patch)
     expect(manager.patchResource).toHaveBeenCalledWith(patch)
 
@@ -168,7 +231,16 @@ describe('registerK8sIpc', () => {
       server: 'https://127.0.0.1',
     })
 
-    const forwards = [{ streamId: 'f', context: 'ctx', namespace: 'n', pod: 'p', containerPort: 80, localPort: 8080 }]
+    const forwards = [
+      {
+        streamId: 'f',
+        context: 'ctx',
+        namespace: 'n',
+        pod: 'p',
+        containerPort: 80,
+        localPort: 8080,
+      },
+    ]
     triggerForwards(forwards)
     expect(mocks.send).toHaveBeenCalledWith(null, IpcEvent.PortForwardsChanged, forwards)
   })
@@ -195,5 +267,114 @@ describe('registerK8sIpc', () => {
     expect(mocks.handlers.get(IpcChannel.ListAnalysisRuns)).toBeDefined()
     expect(mocks.handlers.get(IpcChannel.GetAnalysisRun)).toBeDefined()
     expect(mocks.handlers.get(IpcChannel.DeleteAnalysisRun)).toBeDefined()
+  })
+})
+
+describe('kubeconfig administration channels', () => {
+  const file = '/tmp/kubeconfig'
+
+  it('registers the five kubeconfig channels and delegates to the store', async () => {
+    const { manager } = fakeManager()
+    register(manager)
+
+    expect(mocks.handlers.get(IpcChannel.ListKubeConfigFiles)).toBeDefined()
+    expect(mocks.handlers.get(IpcChannel.ListKubeConfigEntries)).toBeDefined()
+    expect(mocks.handlers.get(IpcChannel.SaveKubeConfigEntry)).toBeDefined()
+    expect(mocks.handlers.get(IpcChannel.DeleteKubeConfigEntry)).toBeDefined()
+    expect(mocks.handlers.get(IpcChannel.SetDefaultKubeContext)).toBeDefined()
+
+    const files = await mocks.handlers.get(IpcChannel.ListKubeConfigFiles)?.({})
+    expect(storeMocks.listFiles).toHaveBeenCalled()
+    expect(files).toEqual(['/tmp/kubeconfig'])
+
+    const listed = await mocks.handlers.get(IpcChannel.ListKubeConfigEntries)?.({}, file)
+    expect(storeMocks.readFile).toHaveBeenCalledWith(file)
+    expect(listed).toEqual(storeMocks.content)
+
+    const saveArgs = { file, kind: 'cluster' as const, yaml: 'apiVersion: v1\nkind: Cluster\n' }
+    const saved = await mocks.handlers.get(IpcChannel.SaveKubeConfigEntry)?.({}, saveArgs)
+    expect(storeMocks.saveEntry).toHaveBeenCalledWith(saveArgs)
+    expect(saved).toEqual(storeMocks.content)
+
+    const delArgs = { file, kind: 'user' as const, name: 'u' }
+    const deleted = await mocks.handlers.get(IpcChannel.DeleteKubeConfigEntry)?.({}, delArgs)
+    expect(storeMocks.deleteEntry).toHaveBeenCalledWith(file, 'user', 'u')
+    expect(deleted).toEqual(storeMocks.content)
+
+    const defaultArgs = { file, contextName: 'ctx-a' }
+    const setDefault = await mocks.handlers.get(IpcChannel.SetDefaultKubeContext)?.({}, defaultArgs)
+    expect(storeMocks.setDefault).toHaveBeenCalledWith(file, 'ctx-a')
+    expect(setDefault).toEqual(storeMocks.content)
+  })
+
+  it('refuses to save or delete the currently connected context', async () => {
+    const { manager } = fakeManager()
+    manager.getConnection.mockReturnValue({ contextName: 'ctx-a', server: '' })
+    register(manager)
+
+    const saveArgs = {
+      file,
+      kind: 'context' as const,
+      name: 'ctx-a',
+      context: { name: 'ctx-a', cluster: 'c', user: 'u' },
+    }
+    await expect(
+      mocks.handlers.get(IpcChannel.SaveKubeConfigEntry)?.({}, saveArgs),
+    ).rejects.toThrow(/currently connected/)
+    expect(storeMocks.saveEntry).not.toHaveBeenCalled()
+
+    const delArgs = { file, kind: 'context' as const, name: 'ctx-a' }
+    await expect(
+      mocks.handlers.get(IpcChannel.DeleteKubeConfigEntry)?.({}, delArgs),
+    ).rejects.toThrow(/currently connected/)
+    expect(storeMocks.deleteEntry).not.toHaveBeenCalled()
+
+    // A different context is not affected by the guard.
+    const otherArgs = {
+      file,
+      kind: 'context' as const,
+      name: 'ctx-b',
+      context: { name: 'ctx-b', cluster: 'c', user: 'u' },
+    }
+    await mocks.handlers.get(IpcChannel.SaveKubeConfigEntry)?.({}, otherArgs)
+    expect(storeMocks.saveEntry).toHaveBeenCalledWith(otherArgs)
+  })
+
+  it('reloads the kubeconfig and notifies the renderer after each mutation', async () => {
+    const { manager } = fakeManager()
+    register(manager)
+
+    await mocks.handlers.get(IpcChannel.SaveKubeConfigEntry)?.(
+      {},
+      { file, kind: 'user', yaml: 'apiVersion: v1\nkind: User\n' },
+    )
+    expect(manager.loadKubeConfig).toHaveBeenCalledTimes(1)
+    expect(mocks.send).toHaveBeenCalledWith(null, IpcEvent.KubeConfigChanged, {
+      file,
+      content: storeMocks.content,
+    })
+
+    manager.loadKubeConfig.mockClear()
+    mocks.send.mockClear()
+
+    await mocks.handlers.get(IpcChannel.DeleteKubeConfigEntry)?.(
+      {},
+      { file, kind: 'cluster', name: 'c' },
+    )
+    expect(manager.loadKubeConfig).toHaveBeenCalledTimes(1)
+    expect(mocks.send).toHaveBeenCalledWith(null, IpcEvent.KubeConfigChanged, {
+      file,
+      content: storeMocks.content,
+    })
+
+    manager.loadKubeConfig.mockClear()
+    mocks.send.mockClear()
+
+    await mocks.handlers.get(IpcChannel.SetDefaultKubeContext)?.({}, { file, contextName: 'ctx-a' })
+    expect(manager.loadKubeConfig).toHaveBeenCalledTimes(1)
+    expect(mocks.send).toHaveBeenCalledWith(null, IpcEvent.KubeConfigChanged, {
+      file,
+      content: storeMocks.content,
+    })
   })
 })
