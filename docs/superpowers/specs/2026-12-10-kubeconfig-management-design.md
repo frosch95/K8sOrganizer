@@ -13,8 +13,8 @@ Decisions confirmed with the user:
 ## Architecture
 
 - **Main process**: `K8sClientManager` gains a kubeconfig-administration part (methods on the manager or a small helper module `kubeconfig-store.ts` in `src/main/k8s/`). Two states are kept separate:
-  - the *loaded* config backing the active connection (unchanged behavior), and
-  - the *target file* being administered (resolved from `KUBECONFIG`, path-delimited list, or `~/.kube/config`).
+  - the _loaded_ config backing the active connection (unchanged behavior), and
+  - the _target file_ being administered (resolved from `KUBECONFIG`, path-delimited list, or `~/.kube/config`).
 - The target file is read with `KubeConfig.loadFromFile(path)` and written via `exportConfig()` (YAML string) or `loadFromOptions()` with edited lists; writes are atomic (temp file + rename). The `yaml` package (already a dependency) is used for parsing/validating YAML payloads from the renderer.
 - **Renderer**: talks only through typed IPC channels. The security boundary stays intact (`nodeIntegration: false`, `contextIsolation: true`); the renderer never handles file paths beyond selecting one from the list returned by main.
 
@@ -47,7 +47,7 @@ Payload types in `src/shared/ipc.ts`, preload wrappers in `src/preload/index.ts`
 
 - The currently connected context cannot be edited or deleted while connected (actions disabled with a "disconnect first" hint); `Set as default` on another context is allowed and only changes the file, not the live connection.
 - Validation before writing: YAML must parse; required fields present (`name`; a context's `cluster`/`user` must exist in the file); names unique within their list. On delete, warn when a context references the cluster/user being deleted.
-- Missing/unreadable file → clear error in the dialog; write errors (permissions) → toast with the message. Deleting the file's current context clears `current-context` in that file (kubectl behaves the same); deleting the *connected* context is blocked as above.
+- Missing/unreadable file → clear error in the dialog; write errors (permissions) → toast with the message. Deleting the file's current context clears `current-context` in that file (kubectl behaves the same); deleting the _connected_ context is blocked as above.
 - Empty `KUBECONFIG` → only `~/.kube/config` is offered.
 
 ## Testing

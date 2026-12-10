@@ -9,9 +9,9 @@ import { useMemo, useState } from 'react'
 import {
   configMapValue,
   type EnvVar,
-  type PodEnvContainer,
   envRefId,
   envRefs,
+  type PodEnvContainer,
   podEnvContainers,
   resolveFieldRef,
   resolveResourceFieldRef,
@@ -140,7 +140,11 @@ function EnvRow({
     value = resolved ?? <span className="text-ink-2">-</span>
     source = t('env.fromFieldRef', { path: env.fieldRef })
   } else if (env.resourceFieldRef) {
-    const resolved = resolveResourceFieldRef(container.resources, env.resourceFieldRef, env.resourceDivisor)
+    const resolved = resolveResourceFieldRef(
+      container.resources,
+      env.resourceFieldRef,
+      env.resourceDivisor,
+    )
     value = resolved ?? <span className="text-ink-2">-</span>
     source = t('env.fromResourceFieldRef', { resource: env.resourceFieldRef })
   } else {
@@ -248,7 +252,7 @@ export function PodEnvironment({ pod, namespace }: { pod: unknown; namespace?: s
                   onToggleReveal={() => toggleRevealed(`${c.name}/${e.name}`)}
                 />
               ))}
-              {c.envFrom.map((f, i) => {
+              {c.envFrom.map((f) => {
                 const cm = f.configMapRef
                 const sec = f.secretRef
                 const caption = cm
@@ -257,7 +261,7 @@ export function PodEnvironment({ pod, namespace }: { pod: unknown; namespace?: s
                     ? t('env.envFromSecret', { name: sec.name })
                     : null
                 return (
-                  <div key={i} className="py-1.5">
+                  <div key={JSON.stringify(f)} className="py-1.5">
                     <div className="flex items-center gap-2">
                       <dt className="w-40 shrink-0 truncate font-mono text-xs text-ink-2">
                         {f.prefix ? `${f.prefix}*` : 'envFrom'}
@@ -272,7 +276,10 @@ export function PodEnvironment({ pod, namespace }: { pod: unknown; namespace?: s
                     {caption && (
                       <div className="flex gap-2">
                         <div className="w-40 shrink-0" aria-hidden="true" />
-                        <p className="min-w-0 flex-1 truncate text-[11px] text-ink-3" title={caption}>
+                        <p
+                          className="min-w-0 flex-1 truncate text-[11px] text-ink-3"
+                          title={caption}
+                        >
                           {caption}
                           {f.prefix ? ` · ${t('env.prefix', { prefix: f.prefix })}` : ''}
                         </p>

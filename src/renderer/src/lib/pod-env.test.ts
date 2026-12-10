@@ -1,7 +1,4 @@
 import { describe, expect, it } from 'vitest'
-
-import { base64Encode } from './secret'
-
 import {
   configMapValue,
   envRefs,
@@ -11,6 +8,7 @@ import {
   resolveResourceFieldRef,
   secretValue,
 } from './pod-env'
+import { base64Encode } from './secret'
 
 const pod = {
   spec: {
@@ -154,7 +152,7 @@ describe('resolveFieldRef', () => {
     expect(resolveFieldRef(pod, 'status.podIP')).toBe('10.0.0.5')
   })
 
-  it("resolves label/annotation index paths with quoted keys", () => {
+  it('resolves label/annotation index paths with quoted keys', () => {
     expect(resolveFieldRef(pod, "metadata.labels['app']")).toBe('web')
     expect(resolveFieldRef(pod, 'metadata.labels["app.kubernetes.io/name"]')).toBe('web')
   })

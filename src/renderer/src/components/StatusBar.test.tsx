@@ -25,7 +25,12 @@ vi.mock('./ui/dropdown-menu', () => ({
 }))
 
 beforeEach(() => {
-  useUiStore.setState({ connection: null, connectingContext: null, connectError: null, lastUpdated: null })
+  useUiStore.setState({
+    connection: null,
+    connectingContext: null,
+    connectError: null,
+    lastUpdated: null,
+  })
   useThemeStore.setState({ theme: 'dark' })
   useI18nStore.setState({ locale: 'en' })
 })
@@ -37,7 +42,9 @@ describe('StatusBar', () => {
   })
 
   it('shows the connected context and version', () => {
-    useUiStore.setState({ connection: { contextName: 'prod', server: 'https://x', version: 'v1.2.3' } })
+    useUiStore.setState({
+      connection: { contextName: 'prod', server: 'https://x', version: 'v1.2.3' },
+    })
     render(<StatusBar />)
     expect(screen.getByText('statusbar.connected')).toBeInTheDocument()
     expect(screen.getByText('prod')).toBeInTheDocument()

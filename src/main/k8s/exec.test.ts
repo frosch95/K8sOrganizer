@@ -86,7 +86,11 @@ describe('exec IPC', () => {
           status: { containerStatuses: [{ name: 'container', state: { running: {} } }] },
         }),
       })
-      registerK8sIpc(manager, () => null, join(tmpdir(), 'k8sorganizer-exec-test-analysis-runs.json'))
+      registerK8sIpc(
+        manager,
+        () => null,
+        join(tmpdir(), 'k8sorganizer-exec-test-analysis-runs.json'),
+      )
       const handler = mocks.handlers.get(IpcChannel.ExecStart)
       expect(handler).toBeDefined()
       const result = handler?.(

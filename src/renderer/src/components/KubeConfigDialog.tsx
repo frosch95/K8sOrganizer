@@ -234,7 +234,10 @@ export function KubeConfigDialog({
             openContextEditor(content?.contexts.find((c) => c.name === name))
           } else {
             const entries = kind === 'cluster' ? content?.clusters : content?.users
-            openYamlEditor(kind, entries?.find((e) => e.name === name))
+            openYamlEditor(
+              kind,
+              entries?.find((e) => e.name === name),
+            )
           }
         }}
       >
@@ -273,7 +276,11 @@ export function KubeConfigDialog({
             ))}
           </Select>
         </div>
-        <Tabs value={tab} onValueChange={(v) => setTab(v as Tab)} className="flex min-h-0 flex-1 flex-col">
+        <Tabs
+          value={tab}
+          onValueChange={(v) => setTab(v as Tab)}
+          className="flex min-h-0 flex-1 flex-col"
+        >
           <TabsList>
             <TabsTrigger value="contexts">{t('kubeconfig.tabs.contexts')}</TabsTrigger>
             <TabsTrigger value="clusters">{t('kubeconfig.tabs.clusters')}</TabsTrigger>
@@ -311,7 +318,11 @@ export function KubeConfigDialog({
                       <TableCell>{ctx.namespace ?? '—'}</TableCell>
                       <TableCell>
                         <div className="flex gap-1">
-                          <Button size="sm" variant="secondary" onClick={() => handleSetDefault(ctx.name)}>
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            onClick={() => handleSetDefault(ctx.name)}
+                          >
                             {t('kubeconfig.setDefault')}
                           </Button>
                           {rowActions('context', ctx.name, locked)}

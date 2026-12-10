@@ -27,7 +27,8 @@ const mocks = vi.hoisted(() => {
 vi.mock('electron', () => ({
   app: mocks.app,
   ipcMain: {
-    handle: (channel: string, handler: (...args: unknown[]) => unknown) => mocks.handlers.set(channel, handler),
+    handle: (channel: string, handler: (...args: unknown[]) => unknown) =>
+      mocks.handlers.set(channel, handler),
   },
 }))
 vi.mock('electron-updater', () => ({ default: { autoUpdater: mocks.autoUpdater } }))
@@ -59,7 +60,12 @@ describe('registerUpdater', () => {
     mocks.listeners.get('checking-for-update')?.()
     mocks.listeners.get('update-available')?.({ version: '2.0.0' })
     mocks.listeners.get('update-not-available')?.({ version: '1.0.0' })
-    mocks.listeners.get('download-progress')?.({ percent: 42, bytesPerSecond: 10, transferred: 4, total: 100 })
+    mocks.listeners.get('download-progress')?.({
+      percent: 42,
+      bytesPerSecond: 10,
+      transferred: 4,
+      total: 100,
+    })
     mocks.listeners.get('update-downloaded')?.({ version: '2.0.0' })
     mocks.listeners.get('error')?.({ message: 'boom' })
 
@@ -92,7 +98,7 @@ describe('registerUpdater', () => {
 
   it('reports an error when checking for updates in an unpackaged build', async () => {
     mocks.app.isPackaged = false
-    const handler = mocks.handlers.get(IpcChannel.CheckForUpdates)!
+    const handler = mocks.handlers.get(IpcChannel.CheckForUpdates)
 
     const result = await handler?.()
 
@@ -100,13 +106,16 @@ describe('registerUpdater', () => {
     expect(mocks.send).toHaveBeenCalledWith(
       null,
       IpcEvent.UpdateStatus,
-      expect.objectContaining({ state: 'error', message: 'Updates are only available in packaged builds.' }),
+      expect.objectContaining({
+        state: 'error',
+        message: 'Updates are only available in packaged builds.',
+      }),
     )
   })
 
   it('checks for updates when packaged', async () => {
     mocks.autoUpdater.checkForUpdates.mockResolvedValue({})
-    const handler = mocks.handlers.get(IpcChannel.CheckForUpdates)!
+    const handler = mocks.handlers.get(IpcChannel.CheckForUpdates)
 
     await handler?.()
 
@@ -114,7 +123,7 @@ describe('registerUpdater', () => {
   })
 
   it('installs only after an update is downloaded', () => {
-    const handler = mocks.handlers.get(IpcChannel.InstallUpdate)!
+    const handler = mocks.handlers.get(IpcChannel.InstallUpdate)
 
     handler?.()
     expect(mocks.autoUpdater.quitAndInstall).not.toHaveBeenCalled()
@@ -126,7 +135,7 @@ describe('registerUpdater', () => {
 
   it('exposes the latest published status', async () => {
     mocks.listeners.get('update-available')?.({ version: '2.0.0' })
-    const handler = mocks.handlers.get(IpcChannel.GetUpdateStatus)!
+    const handler = mocks.handlers.get(IpcChannel.GetUpdateStatus)
     expect(await handler?.()).toMatchObject({ state: 'available', version: '2.0.0' })
   })
 })

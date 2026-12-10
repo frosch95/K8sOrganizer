@@ -2,6 +2,8 @@
 
 A modern, Electron-based desktop IDE for administering Kubernetes resources, with a focused desktop experience.
 
+Licensed under the [MIT License](LICENSE).
+
 ## Stack
 
 - **Electron** — desktop shell (main / preload / renderer process separation)

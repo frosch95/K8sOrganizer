@@ -87,8 +87,8 @@ const toEnvVar = (raw: RawEnvVar): EnvVar | null => {
 
 /** Containers (regular first, then init) with their env and envFrom lists. */
 export function podEnvContainers(pod: unknown): PodEnvContainer[] {
-  const spec = (pod as { spec?: { containers?: RawContainer[]; initContainers?: RawContainer[] } })
-    .spec ?? {}
+  const spec =
+    (pod as { spec?: { containers?: RawContainer[]; initContainers?: RawContainer[] } }).spec ?? {}
   const build = (c: RawContainer, isInit: boolean): PodEnvContainer => ({
     name: c.name ?? '',
     isInit,
@@ -159,9 +159,10 @@ export function secretValue(secret: unknown, key: string): string | null {
 function fieldPathSegments(fieldPath: string): string[] {
   const segments: string[] = []
   const re = /([^.[\]]+)|\[\s*'([^']*)'\s*\]|\[\s*"([^"]*)"\s*\]/g
-  let m: RegExpExecArray | null
-  while ((m = re.exec(fieldPath)) !== null) {
+  let m: RegExpExecArray | null = re.exec(fieldPath)
+  while (m !== null) {
     segments.push(m[1] ?? m[2] ?? m[3])
+    m = re.exec(fieldPath)
   }
   return segments
 }

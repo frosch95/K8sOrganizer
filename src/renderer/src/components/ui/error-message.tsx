@@ -10,13 +10,7 @@ import { useT } from '../../store/i18n'
  * with the raw API message expandable on demand. Used wherever cluster
  * operations can fail.
  */
-export function ErrorMessage({
-  message,
-  className = '',
-}: {
-  message: string
-  className?: string
-}) {
+export function ErrorMessage({ message, className = '' }: { message: string; className?: string }) {
   const t = useT()
   const [expanded, setExpanded] = useState(false)
   const mapped = mapError(message)

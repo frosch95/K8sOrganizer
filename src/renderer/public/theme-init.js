@@ -16,8 +16,9 @@ function readSettings() {
 
 var stored = null
 var systemDark = false
+var s
 try {
-  var s = readSettings()
+  s = readSettings()
   stored = s.theme || localStorage.getItem('k8sorganizer-theme')
   systemDark = window.matchMedia('(prefers-color-scheme: dark)').matches
 } catch {

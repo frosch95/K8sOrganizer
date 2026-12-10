@@ -58,7 +58,12 @@ describe('usePersistedTableState', () => {
 
   it('persists sort and column overrides when withTable is enabled', () => {
     const { result } = renderHook(() =>
-      usePersistedTableState({ contextName: 'ctx', viewKey: 'pods', searchView: 'pods', withTable: true }),
+      usePersistedTableState({
+        contextName: 'ctx',
+        viewKey: 'pods',
+        searchView: 'pods',
+        withTable: true,
+      }),
     )
 
     act(() => result.current.setSort({ id: 'age', dir: 'asc' }))

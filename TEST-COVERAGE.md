@@ -171,8 +171,8 @@ zeigt bereits das Muster; diese drei fehlen nur. Auto-Dismiss ist ohne Fake-Time
 ### 11. React-Komponenten (mittelfristig)
 
 - [ ] Smoke-/Interaktionstests für die wichtigsten Komponenten: `ResourceTable`, `ResourceDetail`,
-  `DataEditor`, `YamlEditor`, `CommandPalette`, `ExecTerminal`, `LogViewer`, `PortForwardPanel`,
-  `HelmReleases`, `AnalysisPage`, `ContextSelector`, `NamespaceFilterDropdown`
+      `DataEditor`, `YamlEditor`, `CommandPalette`, `ExecTerminal`, `LogViewer`, `PortForwardPanel`,
+      `HelmReleases`, `AnalysisPage`, `ContextSelector`, `NamespaceFilterDropdown`
 - [ ] Voraussetzung: `jsdom`-Environment + `@testing-library/react` + `@testing-library/user-event` einrichten
 
 **Warum wichtig:** Aktuell gibt es **null** UI-Tests. Rendering-, Interaktions- und

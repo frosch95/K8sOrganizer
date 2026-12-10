@@ -1,0 +1,6 @@
+* text=auto eol=lf
+*.{cmd,[cC][mM][dD]} text eol=crlf
+*.{bat,ps1} text eol=crlf
+*.png binary
+*.ico binary
+*.icns binary

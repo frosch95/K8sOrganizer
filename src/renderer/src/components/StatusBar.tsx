@@ -1,8 +1,6 @@
 import { Languages, Loader2, Moon, Sun, Wifi } from 'lucide-react'
-
-import { useT } from '../store/i18n'
+import { useI18nStore, useT } from '../store/i18n'
 import { useThemeStore } from '../store/theme'
-import { useI18nStore } from '../store/i18n'
 import { useUiStore } from '../store/ui'
 
 import { Badge } from './ui/badge'
@@ -47,7 +45,8 @@ export function StatusBar() {
         </>
       ) : connectingContext ? (
         <Badge variant="info">
-          <Loader2 className="h-3 w-3 animate-spin" /> {t('statusbar.connecting', { context: connectingContext })}
+          <Loader2 className="h-3 w-3 animate-spin" />{' '}
+          {t('statusbar.connecting', { context: connectingContext })}
         </Badge>
       ) : connectError ? (
         <Badge variant="error" title={connectError.message}>
