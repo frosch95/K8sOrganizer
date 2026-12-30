@@ -865,7 +865,9 @@ XVmnh092IU5FO7pprPl+
   })
 
   it('flags certificates expiring within 30 days, skips valid ones and unparseable data', () => {
-    const now = Date.now()
+    // Fixed reference date within the hardcoded certs' validity window:
+    // CERT_SOON is valid 2026-12-07 → 2026-12-17, CERT_OK 2026-12-07 → 2027-12-07.
+    const now = new Date('2026-12-10T00:00:00Z').getTime()
     const findings = tlsCertsExpiring(
       [
         tlsSecret('soon', CERT_SOON),
